@@ -667,7 +667,10 @@ public class ControllerCatalogClass : MonoBehaviour
             176.5f,
             78f,
             46f,
-            true);
+            true,
+            modeToggle: true);
+        if (_stats.ModeButton != null && _production != null)
+            _production.StyleRepresentativeButton(_stats.ModeButton, Color.white, true);
         BuildPersonBoard(detailRoot.transform);
     }
 
@@ -928,14 +931,17 @@ public class ControllerCatalogClass : MonoBehaviour
         buttonObject.transform.SetParent(Panel.transform, false);
         RectTransform rect = buttonObject.GetComponent<RectTransform>();
         Place(rect, position.x, position.y, 200f, 66f);
-        buttonObject.GetComponent<Image>().color = Color.black;
+        Image image = buttonObject.GetComponent<Image>();
+        image.color = Color.white;
         Button page = buttonObject.GetComponent<Button>();
+        page.targetGraphic = image;
         page.onClick.AddListener(click);
         GameAudio.BindUi(page);
-        EnsureWhiteFrame(buttonObject.transform, FrameThin);
         Text text = CreateText("Text", buttonObject.transform, 28, TextAnchor.MiddleCenter);
         Stretch(text.rectTransform);
         text.text = label;
+        if (_production != null)
+            _production.StyleRepresentativeButton(page, Color.white, true);
         return text;
     }
 

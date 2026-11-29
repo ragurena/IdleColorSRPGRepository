@@ -26,12 +26,12 @@ public static class BattleCharacterFactory
         return unit;
     }
 
-    public static BattleUnit CreateEnemy(CharacterClass character, int x, int y, int unitId, double statMultiplier, int level, BattleBalanceConfig config)
+    public static BattleUnit CreateEnemy(CharacterClass character, int x, int y, int unitId, double statMultiplier, int level, BattleBalanceConfig config, int fusionCount = -1)
     {
         BattleUnit unit = Create(character, false, x, y, unitId);
         if (unit == null)
             return null;
-        ApplyEnemyLevel(character, unit, level, config);
+        ApplyEnemyLevel(character, unit, level, config, fusionCount);
         if (statMultiplier < 0.0)
             statMultiplier = 0.0;
         if (statMultiplier != 1.0)
@@ -97,10 +97,10 @@ public static class BattleCharacterFactory
         unit.WeaknessAttribute = ToAttribute(character.WeaknessType);
     }
 
-    static void ApplyEnemyLevel(CharacterClass character, BattleUnit unit, int level, BattleBalanceConfig config)
+    static void ApplyEnemyLevel(CharacterClass character, BattleUnit unit, int level, BattleBalanceConfig config, int fusionCount)
     {
         long levelCap = config != null ? config.MaxLevel : BattleBalanceConfig.InitialLevelCap;
-        int fusion = BattleBalanceConfig.EnemyFusionCount(levelCap);
+        int fusion = fusionCount >= 0 ? fusionCount : BattleBalanceConfig.EnemyFusionCount(levelCap);
         unit.FusionCount = fusion;
         if (character.Stats == null || character.Stats[1] == null)
             return;

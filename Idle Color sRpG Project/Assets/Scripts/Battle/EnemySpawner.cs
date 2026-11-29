@@ -7,19 +7,29 @@ public class EnemySpawnEntry
     public int MinCount;
     public int MaxCount;
     public int Level;
+    public int X;
+    public int Y;
+    // 0以上ならその合成回数。負なら、敵の通常の合成回数を使う。
+    public int FusionCount = -1;
 
     public EnemySpawnEntry(uint characterId, int weight, int minCount, int maxCount)
-        : this(characterId, weight, minCount, maxCount, 1)
+        : this(characterId, weight, minCount, maxCount, 1, -1)
     {
     }
 
     public EnemySpawnEntry(uint characterId, int weight, int minCount, int maxCount, int level)
+        : this(characterId, weight, minCount, maxCount, level, -1)
+    {
+    }
+
+    public EnemySpawnEntry(uint characterId, int weight, int minCount, int maxCount, int level, int fusionCount)
     {
         CharacterId = characterId;
         Weight = weight;
         MinCount = minCount;
         MaxCount = maxCount < minCount ? minCount : maxCount;
         Level = level < 1 ? 1 : level;
+        FusionCount = fusionCount;
     }
 }
 
@@ -36,6 +46,8 @@ public class BossFloorSpawn
     public int MinCount;
     public int MaxCount;
     public int Level;
+    // 0以上ならその合成回数。5 なら合成+5。負なら、ほかの敵と同じ合成回数。
+    public int FusionCount = -1;
 
     public BossFloorSpawn(int floor, uint characterId, int minCount, int maxCount)
     {

@@ -7,7 +7,8 @@ const MAX_PNG = 256 * 1024;
 const MAX_ENTRIES = 16;
 const MAX_RATIO = 100;
 const DAILY_UPLOADS = 30;
-const FORMAT_VERSION = 1;
+const MIN_FORMAT_VERSION = 1;
+const MAX_FORMAT_VERSION = 3;
 const GAME_VERSION = "0.0.9";
 const STAT_MAX = 1000000000000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -134,7 +135,7 @@ async function validate(files) {
   }
   if (!manifest || !stage || typeof manifest !== "object" || typeof stage !== "object")
     throw new Error("ファイルが破損しています。");
-  if (manifest.formatVersion !== FORMAT_VERSION)
+  if (!Number.isInteger(manifest.formatVersion) || manifest.formatVersion < MIN_FORMAT_VERSION || manifest.formatVersion > MAX_FORMAT_VERSION)
     throw new Error("対応していないファイル形式です。");
   if (compareVersion(manifest.gameVersion, GAME_VERSION) > 0)
     throw new Error("アプリのバージョンが古いため、このステージを読めません。");
@@ -176,6 +177,22 @@ async function validate(files) {
       throw new Error("不正なキャラクターデータです。");
     if (!stat(character.hp) || !stat(character.atk) || !stat(character.def) || !stat(character.luc) || !stat(character.obs))
       throw new Error("不正なキャラクターデータです。");
+    if (manifest.formatVersion >= 2) {
+      if (!Number.isInteger(character.sourceId) || character.sourceId < 10001 || character.sourceId >= 20000)
+        throw new Error("不正なキャラクターデータです。");
+      for (let j = 0; j < i; j++) {
+        if (ordered[j].sourceId === character.sourceId)
+          throw new Error("不正なキャラクターデータです。");
+      }
+    }
+    if (manifest.formatVersion >= 3) {
+      if (!Number.isInteger(character.cell) || character.cell < 1 || character.cell > 9)
+        throw new Error("不正なキャラクターデータです。");
+      for (let j = 0; j < i; j++) {
+        if (ordered[j].cell === character.cell)
+          throw new Error("不正なキャラクターデータです。");
+      }
+    }
     const png = files[file];
     if (!pngLooks(png, character.size))
       throw new Error("不正なキャラクターデータです。");
@@ -185,15 +202,15 @@ async function validate(files) {
     if (!used[names[i]])
       throw new Error("対応していないファイル形式です。");
   }
-  const hash = contentHash(stage, files);
+  const hash = contentHash(stage, files, manifest.formatVersion);
   if (hash !== manifest.contentHash)
     throw new Error("ファイルが破損しています。");
   return manifest;
 }
 
-async function contentHash(stage, files) {
+async function contentHash(stage, files, formatVersion) {
   const ordered = stage.characters.slice().sort((a, b) => a.slot - b.slot);
-  const parts = [new TextEncoder().encode(stageJson(stage, ordered))];
+  const parts = [new TextEncoder().encode(stageJson(stage, ordered, formatVersion))];
   for (let i = 0; i < ordered.length; i++) {
     parts.push(new TextEncoder().encode(ordered[i].file + "\n"));
     parts.push(files[ordered[i].file]);
@@ -202,16 +219,22 @@ async function contentHash(stage, files) {
   return hex(new Uint8Array(digest));
 }
 
-function stageJson(stage, ordered) {
+function stageJson(stage, ordered, formatVersion) {
   let json = "{\"background\":" + quote(stage.background) + ",\"characters\":[";
   for (let i = 0; i < ordered.length; i++) {
     if (i > 0)
       json += ",";
     const c = ordered[i];
-    json += "{\"atk\":" + c.atk + ",\"attribute\":" + quote(c.attribute) + ",\"def\":" + c.def
+    json += "{\"atk\":" + c.atk + ",\"attribute\":" + quote(c.attribute);
+    if (formatVersion >= 3)
+      json += ",\"cell\":" + c.cell;
+    json += ",\"def\":" + c.def
       + ",\"file\":" + quote(c.file) + ",\"fusionCount\":" + c.fusionCount + ",\"hp\":" + c.hp
       + ",\"level\":" + c.level + ",\"luc\":" + c.luc + ",\"name\":" + quote(c.name)
-      + ",\"obs\":" + c.obs + ",\"size\":" + c.size + ",\"slot\":" + c.slot + ",\"spd\":" + c.spd + "}";
+      + ",\"obs\":" + c.obs + ",\"size\":" + c.size + ",\"slot\":" + c.slot;
+    if (formatVersion >= 2)
+      json += ",\"sourceId\":" + c.sourceId;
+    json += ",\"spd\":" + c.spd + "}";
   }
   json += "],\"comment\":" + quote(stage.comment) + ",\"floorCount\":" + stage.floorCount
     + ",\"mainColor\":{\"b\":" + stage.mainColor.b + ",\"g\":" + stage.mainColor.g + ",\"r\":" + stage.mainColor.r

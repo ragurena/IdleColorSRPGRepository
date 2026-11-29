@@ -9,6 +9,9 @@ using UnityEngine;
 // 重み1は1%、33は33%。100以上なら、その追加の体は必ず出る。
 // レベルは 1 始まり。1 は基礎のまま。成長はレベル-1 回。
 // ボスは Boss(階, キャラID, レベル, 最少, 最多)。書いた階だけ出る。
+// 合成も決めるときは Boss(階, キャラID, レベル, 合成, 最少, 最多)。5 と書くと合成+5。
+// その合成は、1階からそのボス階まで、同じキャラの通常敵にも使う。レベルは帯のまま。
+// ボスが複数なら、前のボス階の次から次のボス階までを、そのボスの合成で見る。書かないときは、ほかの敵と同じ合成回数。
 public class StageBattleContent
 {
     public int StageIndex;
@@ -79,6 +82,26 @@ public class StageBattleContent
                 return Bosses[i];
         }
         return null;
+    }
+
+    // この階を担当するボス。1階から最初のボス階までが、そのボス。
+    // 次は前のボス階の次の階から、そのボス階まで。最後のボス階よりあとには担当がいない。
+    public BossFloorSpawn BossCovering(int floor)
+    {
+        if (floor < 1)
+            floor = 1;
+        if (Bosses == null)
+            return null;
+        BossFloorSpawn cover = null;
+        for (int i = 0; i < Bosses.Count; i++)
+        {
+            BossFloorSpawn boss = Bosses[i];
+            if (boss == null || boss.Floor < floor)
+                continue;
+            if (cover == null || boss.Floor < cover.Floor)
+                cover = boss;
+        }
+        return cover;
     }
 }
 
@@ -356,10 +379,10 @@ public static class BattleStageCatalog
 
         //この並びは 階、キャラID、レベル、最少、最多 です。
         Boss(stage, 100, 18, 5, 1, 1);
-        Boss(stage, 150, 19, 25, 1, 1);
-        Boss(stage, 200, 19, 35, 1, 1);
-        Boss(stage, 250, 20, 40, 1, 1);
-        Boss(stage, 300, 20, 50, 1, 1);
+        Boss(stage, 150, 19, 25, 5, 1, 1);
+        Boss(stage, 200, 19, 35, 5, 1, 1);
+        Boss(stage, 250, 20, 40, 5, 1, 1);
+        Boss(stage, 300, 20, 50, 15, 1, 1);
         Shards(stage);
         return stage;
     }
@@ -414,10 +437,10 @@ public static class BattleStageCatalog
 
         //この並びは 階、キャラID、レベル、最少、最多 です。
         Boss(stage, 100, 23, 15, 1, 1);
-        Boss(stage, 150, 24, 30, 1, 1);
-        Boss(stage, 200, 24, 40, 1, 1);
-        Boss(stage, 250, 25, 50, 1, 1);
-        Boss(stage, 300, 25, 70, 1, 1);
+        Boss(stage, 150, 24, 30, 5, 1, 1);
+        Boss(stage, 200, 24, 40, 5, 1, 1);
+        Boss(stage, 250, 25, 50, 5, 1, 1);
+        Boss(stage, 300, 25, 70, 15, 1, 1);
         Shards(stage);
         return stage;
     }
@@ -464,10 +487,10 @@ public static class BattleStageCatalog
 
         //この並びは 階、キャラID、レベル、最少、最多 です。
         Boss(stage, 100, 28, 50, 1, 1);
-        Boss(stage, 150, 29, 75, 1, 1);
-        Boss(stage, 200, 29, 85, 1, 1);
-        Boss(stage, 250, 30, 120, 1, 1);
-        Boss(stage, 300, 30, 130, 1, 1);
+        Boss(stage, 150, 29, 75, 5, 1, 1);
+        Boss(stage, 200, 29, 85, 15, 1, 1);
+        Boss(stage, 250, 30, 120, 15, 1, 1);
+        Boss(stage, 300, 30, 130, 25, 1, 1);
         Shards(stage);
         return stage;
     }
@@ -501,8 +524,21 @@ public static class BattleStageCatalog
 
     static void Boss(StageBattleContent stage, int floor, uint id, int level, int min, int max)
     {
+        AddBoss(stage, floor, id, level, -1, min, max);
+    }
+
+    static void Boss(StageBattleContent stage, int floor, uint id, int level, int fusion, int min, int max)
+    {
+        if (fusion < 0)
+            fusion = 0;
+        AddBoss(stage, floor, id, level, fusion, min, max);
+    }
+
+    static void AddBoss(StageBattleContent stage, int floor, uint id, int level, int fusion, int min, int max)
+    {
         var boss = new BossFloorSpawn(floor, id, min, max);
         boss.Level = level;
+        boss.FusionCount = fusion;
         stage.Bosses.Add(boss);
     }
 

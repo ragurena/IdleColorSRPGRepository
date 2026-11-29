@@ -19,6 +19,10 @@ public class ShareStagePlugin {
         open(receiverName, false, null, null);
     }
 
+    public static void pickLarge(String receiverName) {
+        open(receiverName, false, null, null, 128 * 1024 * 1024);
+    }
+
     public static void save(String receiverName, String cachePath, String displayName) {
         open(receiverName, true, cachePath, displayName);
     }
@@ -47,6 +51,10 @@ public class ShareStagePlugin {
     }
 
     static void open(String receiverName, boolean saving, String cachePath, String displayName) {
+        open(receiverName, saving, cachePath, displayName, 1024 * 1024);
+    }
+
+    static void open(String receiverName, boolean saving, String cachePath, String displayName, int maxBytes) {
         try {
             Activity activity = UnityPlayer.currentActivity;
             ShareFragment fragment = (ShareFragment) activity.getFragmentManager().findFragmentByTag("ShareStageFragment");
@@ -55,6 +63,7 @@ public class ShareStagePlugin {
                 activity.getFragmentManager().beginTransaction().add(fragment, "ShareStageFragment").commitAllowingStateLoss();
                 activity.getFragmentManager().executePendingTransactions();
             }
+            fragment.setMaxBytes(maxBytes);
             if (saving)
                 fragment.save(receiverName, cachePath, displayName);
             else
@@ -70,8 +79,13 @@ public class ShareStagePlugin {
         private boolean saving;
         private String cachePath;
         private String displayName;
+        private int maxBytes = 1024 * 1024;
         private static final int REQUEST_PICK = 62031;
         private static final int REQUEST_SAVE = 62032;
+
+        public void setMaxBytes(int bytes) {
+            maxBytes = bytes > 0 ? bytes : 1024 * 1024;
+        }
 
         public void pick(String name) {
             receiverName = name;
@@ -159,14 +173,15 @@ public class ShareStagePlugin {
                 File dir = new File(getActivity().getCacheDir(), "sharestage");
                 if (!dir.exists())
                     dir.mkdirs();
-                File out = new File(dir, "picked-" + System.nanoTime() + ".piqua");
+                String suffix = maxBytes > 1024 * 1024 ? ".icsave" : ".piqua";
+                File out = new File(dir, "picked-" + System.nanoTime() + suffix);
                 output = new FileOutputStream(out);
                 byte[] buffer = new byte[8192];
                 int read;
                 int total = 0;
                 while ((read = input.read(buffer)) != -1) {
                     total += read;
-                    if (total > 1024 * 1024)
+                    if (total > maxBytes)
                         return null;
                     output.write(buffer, 0, read);
                 }

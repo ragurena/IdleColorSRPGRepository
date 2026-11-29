@@ -9,6 +9,7 @@ using System.Text;
 public sealed class PiquaCharacter
 {
     public int Slot;
+    public int Cell;
     public string Name = "";
     public string FileName = "";
     public int Size;
@@ -351,6 +352,7 @@ public static class PiquaCodec
             }
             PiquaCharacter character = new PiquaCharacter();
             character.Slot = item.ContainsKey("slot") ? item["slot"].Int() : 0;
+            character.Cell = item.ContainsKey("cell") ? item["cell"].Int() : 0;
             character.Name = item.ContainsKey("name") ? item["name"].Text() : "";
             character.FileName = item.ContainsKey("file") ? item["file"].Text() : "";
             character.Size = item.ContainsKey("size") ? item["size"].Int() : 0;
@@ -416,6 +418,30 @@ public static class PiquaCodec
                     return false;
                 }
             }
+        }
+        if (document.FormatVersion >= 3)
+        {
+            for (int i = 0; i < document.Characters.Count; i++)
+            {
+                int cell = document.Characters[i].Cell;
+                if (!ShareStageRules.IsCell(cell))
+                {
+                    error = "不正なキャラクターデータです。";
+                    return false;
+                }
+                for (int j = 0; j < i; j++)
+                {
+                    if (document.Characters[j].Cell != cell)
+                        continue;
+                    error = "不正なキャラクターデータです。";
+                    return false;
+                }
+            }
+        }
+        else
+        {
+            for (int i = 0; i < document.Characters.Count; i++)
+                document.Characters[i].Cell = 0;
         }
         return true;
     }
@@ -528,7 +554,7 @@ public static class PiquaCodec
         {
             if (i > 0)
                 json.Append(',');
-            AppendCharacter(json, ordered[i], document.FormatVersion >= 2);
+            AppendCharacter(json, ordered[i], document.FormatVersion);
         }
         json.Append("],\"comment\":").Append(Quote(document.Comment));
         json.Append(",\"floorCount\":").Append(document.FloorCount.ToString(CultureInfo.InvariantCulture));
@@ -540,10 +566,12 @@ public static class PiquaCodec
         return json.ToString();
     }
 
-    static void AppendCharacter(StringBuilder json, PiquaCharacter character, bool includeSourceId)
+    static void AppendCharacter(StringBuilder json, PiquaCharacter character, int formatVersion)
     {
         json.Append("{\"atk\":").Append(character.Atk.ToString(CultureInfo.InvariantCulture));
         json.Append(",\"attribute\":").Append(Quote(character.Attribute));
+        if (formatVersion >= 3)
+            json.Append(",\"cell\":").Append(character.Cell.ToString(CultureInfo.InvariantCulture));
         json.Append(",\"def\":").Append(character.Def.ToString(CultureInfo.InvariantCulture));
         json.Append(",\"file\":").Append(Quote(character.FileName));
         json.Append(",\"fusionCount\":").Append(character.FusionCount.ToString(CultureInfo.InvariantCulture));
@@ -554,7 +582,7 @@ public static class PiquaCodec
         json.Append(",\"obs\":").Append(character.Obs.ToString(CultureInfo.InvariantCulture));
         json.Append(",\"size\":").Append(character.Size.ToString(CultureInfo.InvariantCulture));
         json.Append(",\"slot\":").Append(character.Slot.ToString(CultureInfo.InvariantCulture));
-        if (includeSourceId)
+        if (formatVersion >= 2)
             json.Append(",\"sourceId\":").Append(character.SourceId.ToString(CultureInfo.InvariantCulture));
         json.Append(",\"spd\":").Append(character.Spd.ToString(CultureInfo.InvariantCulture));
         json.Append('}');

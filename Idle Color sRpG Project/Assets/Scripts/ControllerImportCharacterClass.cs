@@ -29,6 +29,10 @@ public class ControllerImportCharacterClass : MonoBehaviour
     GameObject _deleteConfirm;
     Text _deletePrompt;
     uint _deleteId;
+    GameObject _renameConfirm;
+    InputField _renameInput;
+    Text _renameMessage;
+    uint _renameId;
     Sprite _confirmSprite;
     RectTransform _content;
     bool _picking;
@@ -81,6 +85,7 @@ public class ControllerImportCharacterClass : MonoBehaviour
     const float FrameThin = 3f;
     static readonly Color DeleteFill = new Color(0.78f, 0.18f, 0.16f, 1f);
     static readonly Color RetouchFill = new Color(0.14f, 0.68f, 0.28f, 1f);
+    static readonly Color RenameFill = new Color(0.2f, 0.45f, 0.86f, 1f);
     static readonly Color ImportOkFill = new Color(0.12f, 0.72f, 0.22f, 1f);
     static readonly Color ImportCancelFill = new Color(0.86f, 0.16f, 0.12f, 1f);
 
@@ -99,6 +104,8 @@ public class ControllerImportCharacterClass : MonoBehaviour
     public void Open()
     {
         Refresh();
+        if (_confirm != null && !_confirm.activeSelf && _production != null && _production.PreparedImportCharacter() != null)
+            ShowConfirm(_name != null ? _name.text : "");
         if (Panel != null)
             GameAudio.BindAllButtons(Panel.transform);
     }
@@ -109,9 +116,10 @@ public class ControllerImportCharacterClass : MonoBehaviour
             _rebirth.Halt();
         _showingRebirth = false;
         HideDelete();
-        DiscardPending();
+        HideRename();
         DiscardRetouch();
         HideAttributeChange();
+        // 画像を読み込んだ確認は、やめるまで残す。別画面から戻ったときも同じ画面を出す。
     }
 
     public void Refresh()
@@ -319,23 +327,31 @@ public class ControllerImportCharacterClass : MonoBehaviour
         bool priced = _production != null && _production.TryImportRgbCost(character, out red, out green, out blue, out affordable);
         if (!priced)
             affordable = false;
-        string shortage = priced ? _production.ImportRgbShortageText() : "このキャラのRGBを計算できません。";
+        string shortage = priced ? _production.ImportRgbShortageText(red, green, blue) : "このキャラのRGBを計算できません。";
         string status = (affordable ? "1" : "0") + "\n" + red.ToString() + "\n" + green.ToString() + "\n" + blue.ToString() + "\n" + shortage;
-        if (status == _importStatus)
+        bool changed = status != _importStatus;
+        if (changed)
+        {
+            _importStatus = status;
+            ShowImportCost(priced, red, green, blue);
+            PaintConfirmAfford(affordable);
+        }
+        // 名前のエラーが残っていても、RGBが足りないあいだは不足を出す。
+        if (!affordable)
+        {
+            if (_confirmMessage == null || _confirmMessage.text != shortage)
+                SetConfirmMessage(shortage, false);
             return;
-        _importStatus = status;
-        ShowImportCost(priced, red, green, blue);
-        PaintConfirmAfford(affordable);
+        }
+        if (!changed)
+            return;
         string shown = _confirmMessage != null ? _confirmMessage.text : "";
         bool statusMessage = shown.Length == 0
             || shown.StartsWith("RGBが足りません")
             || shown.StartsWith("このキャラのRGB");
         if (!statusMessage)
             return;
-        if (affordable)
-            SetConfirmMessage("", true);
-        else
-            SetConfirmMessage(shortage, false);
+        SetConfirmMessage("", true);
     }
 
     void BuildImportCostRow(Transform parent)
@@ -446,8 +462,12 @@ public class ControllerImportCharacterClass : MonoBehaviour
     {
         if (label == null)
             return;
+        label.supportRichText = message != null && message.IndexOf("<color", System.StringComparison.Ordinal) >= 0;
         label.text = message ?? "";
-        label.color = ok ? new Color(0.45f, 0.95f, 0.55f, 1f) : new Color(1f, 0.38f, 0.34f, 1f);
+        if (label.supportRichText)
+            label.color = Color.white;
+        else
+            label.color = ok ? new Color(0.45f, 0.95f, 0.55f, 1f) : new Color(1f, 0.38f, 0.34f, 1f);
     }
 
     void RebuildCells()
@@ -479,7 +499,7 @@ public class ControllerImportCharacterClass : MonoBehaviour
         GameObject picture = new GameObject("Picture", typeof(RectTransform));
         picture.transform.SetParent(cell.transform, false);
         RectTransform pictureRect = picture.GetComponent<RectTransform>();
-        pictureRect.anchorMin = new Vector2(0.15f, 0.58f);
+        pictureRect.anchorMin = new Vector2(0.15f, 0.66f);
         pictureRect.anchorMax = new Vector2(0.85f, 0.97f);
         pictureRect.offsetMin = Vector2.zero;
         pictureRect.offsetMax = Vector2.zero;
@@ -490,8 +510,8 @@ public class ControllerImportCharacterClass : MonoBehaviour
 
         Text label = CreateText("Label", cell.transform, 17, TextAnchor.UpperCenter);
         RectTransform labelRect = label.rectTransform;
-        labelRect.anchorMin = new Vector2(0f, 0.48f);
-        labelRect.anchorMax = new Vector2(1f, 0.58f);
+        labelRect.anchorMin = new Vector2(0f, 0.56f);
+        labelRect.anchorMax = new Vector2(1f, 0.65f);
         labelRect.offsetMin = new Vector2(4f, 0f);
         labelRect.offsetMax = new Vector2(-4f, 0f);
         label.horizontalOverflow = HorizontalWrapMode.Wrap;
@@ -504,8 +524,8 @@ public class ControllerImportCharacterClass : MonoBehaviour
         GameObject retouchObject = new GameObject("ButtonRetouch", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
         retouchObject.transform.SetParent(cell.transform, false);
         RectTransform retouchRect = retouchObject.GetComponent<RectTransform>();
-        retouchRect.anchorMin = new Vector2(0.08f, 0.33f);
-        retouchRect.anchorMax = new Vector2(0.92f, 0.46f);
+        retouchRect.anchorMin = new Vector2(0.08f, 0.43f);
+        retouchRect.anchorMax = new Vector2(0.92f, 0.54f);
         retouchRect.offsetMin = Vector2.zero;
         retouchRect.offsetMax = Vector2.zero;
         retouchObject.GetComponent<Image>().color = Color.white;
@@ -520,11 +540,30 @@ public class ControllerImportCharacterClass : MonoBehaviour
         StyleChromeButton(retouch);
         PaintRetouchFill(retouch);
 
+        GameObject renameObject = new GameObject("ButtonRename", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
+        renameObject.transform.SetParent(cell.transform, false);
+        RectTransform renameRect = renameObject.GetComponent<RectTransform>();
+        renameRect.anchorMin = new Vector2(0.08f, 0.30f);
+        renameRect.anchorMax = new Vector2(0.92f, 0.41f);
+        renameRect.offsetMin = Vector2.zero;
+        renameRect.offsetMax = Vector2.zero;
+        renameObject.GetComponent<Image>().color = Color.white;
+        Button rename = renameObject.GetComponent<Button>();
+        rename.targetGraphic = renameObject.GetComponent<Image>();
+        rename.onClick.AddListener(() => AskRename(id));
+        GameAudio.BindUi(rename);
+        Text renameLabel = CreateText("Text", renameObject.transform, 16, TextAnchor.MiddleCenter);
+        Stretch(renameLabel.rectTransform);
+        renameLabel.text = "名前変更";
+        renameLabel.color = Color.white;
+        StyleChromeButton(rename);
+        PaintRenameFill(rename);
+
         GameObject attributeObject = new GameObject("ButtonAttributeChange", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
         attributeObject.transform.SetParent(cell.transform, false);
         RectTransform attributeRect = attributeObject.GetComponent<RectTransform>();
-        attributeRect.anchorMin = new Vector2(0.08f, 0.18f);
-        attributeRect.anchorMax = new Vector2(0.92f, 0.31f);
+        attributeRect.anchorMin = new Vector2(0.08f, 0.17f);
+        attributeRect.anchorMax = new Vector2(0.92f, 0.28f);
         attributeRect.offsetMin = Vector2.zero;
         attributeRect.offsetMax = Vector2.zero;
         Image attributeImage = attributeObject.GetComponent<Image>();
@@ -556,7 +595,7 @@ public class ControllerImportCharacterClass : MonoBehaviour
         deleteObject.transform.SetParent(cell.transform, false);
         RectTransform deleteRect = deleteObject.GetComponent<RectTransform>();
         deleteRect.anchorMin = new Vector2(0.08f, 0.03f);
-        deleteRect.anchorMax = new Vector2(0.92f, 0.16f);
+        deleteRect.anchorMax = new Vector2(0.92f, 0.14f);
         deleteRect.offsetMin = Vector2.zero;
         deleteRect.offsetMax = Vector2.zero;
         deleteObject.GetComponent<Image>().color = Color.white;
@@ -613,6 +652,62 @@ public class ControllerImportCharacterClass : MonoBehaviour
         _deleteId = 0;
         if (_deleteConfirm != null)
             _deleteConfirm.SetActive(false);
+    }
+
+    void AskRename(uint id)
+    {
+        if (_showingRebirth || _picking || _production == null || id == 0)
+            return;
+        if (_confirm != null && _confirm.activeSelf)
+            return;
+        if (_deleteConfirm != null && _deleteConfirm.activeSelf)
+            return;
+        if (RetouchBusy() || AttributeBusy())
+            return;
+        CharacterClass character = ImportedCharacters.Find(id);
+        if (character == null)
+            return;
+        _renameId = id;
+        if (_renameInput != null)
+            _renameInput.text = character.Name ?? "";
+        if (_renameMessage != null)
+            _renameMessage.text = "";
+        if (_renameConfirm != null)
+            _renameConfirm.SetActive(true);
+    }
+
+    public void PushRename()
+    {
+        if (_production == null || _renameId == 0)
+            return;
+        string name = _renameInput != null ? _renameInput.text : "";
+        string message;
+        bool renamed = _production.RenameImportedCharacter(_renameId, name, out message);
+        if (!renamed)
+        {
+            PaintMessage(_renameMessage, message, false);
+            return;
+        }
+        HideRename();
+        SetMessage(message, true);
+        Refresh();
+    }
+
+    public void PushCancelRename()
+    {
+        HideRename();
+    }
+
+    void HideRename()
+    {
+        _renameId = 0;
+        if (_renameConfirm != null)
+            _renameConfirm.SetActive(false);
+    }
+
+    bool RenameBusy()
+    {
+        return _renameConfirm != null && _renameConfirm.activeSelf;
     }
 
     static Sprite SpriteOf(CharacterClass character)
@@ -691,6 +786,7 @@ public class ControllerImportCharacterClass : MonoBehaviour
         BuildConfirm();
         BuildRebirth();
         BuildDeleteConfirm();
+        BuildRenameConfirm();
         BuildRetouchPay();
         BuildRetouchConfirm();
         BuildAttributeChange();
@@ -810,7 +906,7 @@ public class ControllerImportCharacterClass : MonoBehaviour
 
     bool ImportExtraBusy()
     {
-        return RetouchBusy() || AttributeBusy();
+        return RetouchBusy() || AttributeBusy() || RenameBusy();
     }
 
     void PaintAttributeTypeButtons(CharacterType current)
@@ -1159,7 +1255,7 @@ public class ControllerImportCharacterClass : MonoBehaviour
         bool priced = _production != null && _production.TryImportRgbCost(preview, out red, out green, out blue, out affordable);
         if (!priced)
             affordable = false;
-        string shortage = priced ? _production.ImportRgbShortageText() : "このキャラのRGBを計算できません。";
+        string shortage = priced ? _production.ImportRgbShortageText(red, green, blue) : "このキャラのRGBを計算できません。";
         string status = (affordable ? "1" : "0") + "\n" + red.ToString() + "\n" + green.ToString() + "\n" + blue.ToString() + "\n" + shortage;
         if (status == _retouchCostStatus)
             return;
@@ -1457,6 +1553,94 @@ public class ControllerImportCharacterClass : MonoBehaviour
         _deleteConfirm.SetActive(false);
     }
 
+    void BuildRenameConfirm()
+    {
+        _renameConfirm = new GameObject("PanelImportRename", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        _renameConfirm.transform.SetParent(Panel.transform, false);
+        Stretch(_renameConfirm.GetComponent<RectTransform>());
+        _renameConfirm.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.72f);
+        _renameConfirm.GetComponent<Image>().raycastTarget = true;
+
+        GameObject card = new GameObject("Card", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        card.transform.SetParent(_renameConfirm.transform, false);
+        Place(card.GetComponent<RectTransform>(), 0f, 40f, 820f, 520f);
+        card.GetComponent<Image>().color = Color.black;
+        EnsureWhiteFrame(card.transform, FrameThin);
+
+        Text title = CreateText("TextImportRenameTitle", card.transform, 32, TextAnchor.MiddleCenter);
+        Place(title.rectTransform, 0f, 180f, 740f, 56f);
+        title.text = "名前を変える";
+
+        Text note = CreateText("TextImportRenameNote", card.transform, 24, TextAnchor.MiddleCenter);
+        Place(note.rectTransform, 0f, 110f, 740f, 70f);
+        note.text = "10文字以内です。アルファベットは0.5文字です。";
+        note.color = new Color(0.82f, 0.82f, 0.82f, 1f);
+
+        GameObject fieldObject = new GameObject("InputFieldImportRename", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(InputField));
+        fieldObject.transform.SetParent(card.transform, false);
+        Place(fieldObject.GetComponent<RectTransform>(), 0f, 20f, 700f, 80f);
+        Image background = fieldObject.GetComponent<Image>();
+        background.color = Color.black;
+
+        Text text = CreateText("Text", fieldObject.transform, 32, TextAnchor.MiddleLeft);
+        Place(text.rectTransform, 8f, 0f, 660f, 70f);
+        text.color = Color.white;
+        text.supportRichText = false;
+
+        Text placeholder = CreateText("Placeholder", fieldObject.transform, 28, TextAnchor.MiddleLeft);
+        Place(placeholder.rectTransform, 8f, 0f, 660f, 70f);
+        placeholder.text = "名前";
+        placeholder.color = new Color(0.55f, 0.55f, 0.58f, 1f);
+        placeholder.fontStyle = FontStyle.Italic;
+
+        _renameInput = fieldObject.GetComponent<InputField>();
+        _renameInput.textComponent = text;
+        _renameInput.placeholder = placeholder;
+        _renameInput.lineType = InputField.LineType.SingleLine;
+        _renameInput.characterLimit = 0;
+        _renameInput.onValidateInput = ValidateRenameName;
+        _renameInput.onValueChanged.AddListener(ClampRenameName);
+        _renameInput.targetGraphic = background;
+        _renameInput.customCaretColor = true;
+        _renameInput.caretColor = Color.white;
+        EnsureWhiteFrame(fieldObject.transform, FrameThin);
+
+        _renameMessage = CreateText("TextImportRenameMessage", card.transform, 24, TextAnchor.MiddleCenter);
+        Place(_renameMessage.rectTransform, 0f, -70f, 740f, 70f);
+        _renameMessage.horizontalOverflow = HorizontalWrapMode.Wrap;
+        _renameMessage.verticalOverflow = VerticalWrapMode.Overflow;
+
+        GameObject okObject = new GameObject("ButtonImportRename", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
+        okObject.transform.SetParent(card.transform, false);
+        Place(okObject.GetComponent<RectTransform>(), -170f, -170f, 280f, 80f);
+        okObject.GetComponent<Image>().color = Color.white;
+        Button ok = okObject.GetComponent<Button>();
+        ok.targetGraphic = okObject.GetComponent<Image>();
+        ok.onClick.AddListener(PushRename);
+        Text okLabel = CreateText("Text", okObject.transform, 28, TextAnchor.MiddleCenter);
+        Stretch(okLabel.rectTransform);
+        okLabel.text = "変える";
+        okLabel.color = Color.white;
+        StyleChromeButton(ok);
+        PaintRenameFill(ok);
+
+        GameObject cancelObject = new GameObject("ButtonImportRenameCancel", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
+        cancelObject.transform.SetParent(card.transform, false);
+        Place(cancelObject.GetComponent<RectTransform>(), 170f, -170f, 280f, 80f);
+        cancelObject.GetComponent<Image>().color = Color.white;
+        Button cancel = cancelObject.GetComponent<Button>();
+        cancel.targetGraphic = cancelObject.GetComponent<Image>();
+        cancel.onClick.AddListener(PushCancelRename);
+        Text cancelLabel = CreateText("Text", cancelObject.transform, 28, TextAnchor.MiddleCenter);
+        Stretch(cancelLabel.rectTransform);
+        cancelLabel.text = "やめる";
+        cancelLabel.color = Color.white;
+        StyleChromeButton(cancel);
+        EnsureWhiteFrame(card.transform, FrameThin);
+
+        _renameConfirm.SetActive(false);
+    }
+
     void BuildRebirth()
     {
         GameObject birth = new GameObject("PanelImportRebirth", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
@@ -1562,13 +1746,23 @@ public class ControllerImportCharacterClass : MonoBehaviour
 
     char ValidateImportName(string text, int index, char added)
     {
+        return ValidateNameField(_name, text, index, added);
+    }
+
+    char ValidateRenameName(string text, int index, char added)
+    {
+        return ValidateNameField(_renameInput, text, index, added);
+    }
+
+    static char ValidateNameField(InputField field, string text, int index, char added)
+    {
         if (added < ' ')
             return '\0';
-        if (_name == null)
+        if (field == null)
             return added;
         string current = text ?? "";
-        int start = Mathf.Min(_name.selectionAnchorPosition, _name.selectionFocusPosition);
-        int end = Mathf.Max(_name.selectionAnchorPosition, _name.selectionFocusPosition);
+        int start = Mathf.Min(field.selectionAnchorPosition, field.selectionFocusPosition);
+        int end = Mathf.Max(field.selectionAnchorPosition, field.selectionFocusPosition);
         int insertAt = index;
         if (start >= 0 && end > start && end <= current.Length)
         {
@@ -1587,19 +1781,29 @@ public class ControllerImportCharacterClass : MonoBehaviour
 
     void ClampImportName(string value)
     {
-        if (_clampingName || _name == null)
+        ClampNameField(_name, value);
+    }
+
+    void ClampRenameName(string value)
+    {
+        ClampNameField(_renameInput, value);
+    }
+
+    void ClampNameField(InputField field, string value)
+    {
+        if (_clampingName || field == null)
             return;
         string clamped = ImportNameRules.Clamp(value ?? "");
         if (clamped == value)
             return;
         _clampingName = true;
-        int caret = _name.caretPosition;
-        _name.text = clamped;
+        int caret = field.caretPosition;
+        field.text = clamped;
         if (caret > clamped.Length)
             caret = clamped.Length;
-        _name.caretPosition = caret;
-        _name.selectionAnchorPosition = caret;
-        _name.selectionFocusPosition = caret;
+        field.caretPosition = caret;
+        field.selectionAnchorPosition = caret;
+        field.selectionFocusPosition = caret;
         _clampingName = false;
     }
 
@@ -1628,7 +1832,7 @@ public class ControllerImportCharacterClass : MonoBehaviour
         _content.sizeDelta = new Vector2(0f, 0f);
 
         GridLayoutGroup grid = content.AddComponent<GridLayoutGroup>();
-        grid.cellSize = new Vector2(188f, 390f);
+        grid.cellSize = new Vector2(188f, 470f);
         grid.spacing = new Vector2(16f, 16f);
         grid.padding = new RectOffset(16, 16, 16, 16);
         grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
@@ -1756,6 +1960,20 @@ public class ControllerImportCharacterClass : MonoBehaviour
         colors.pressedColor = new Color(0.08f, 0.45f, 0.18f, 1f);
         colors.selectedColor = RetouchFill;
         colors.disabledColor = RetouchFill;
+        colors.colorMultiplier = 1f;
+        button.colors = colors;
+    }
+
+    static void PaintRenameFill(Button button)
+    {
+        if (button == null)
+            return;
+        ColorBlock colors = button.colors;
+        colors.normalColor = RenameFill;
+        colors.highlightedColor = new Color(0.32f, 0.58f, 0.95f, 1f);
+        colors.pressedColor = new Color(0.12f, 0.28f, 0.62f, 1f);
+        colors.selectedColor = RenameFill;
+        colors.disabledColor = RenameFill;
         colors.colorMultiplier = 1f;
         button.colors = colors;
     }

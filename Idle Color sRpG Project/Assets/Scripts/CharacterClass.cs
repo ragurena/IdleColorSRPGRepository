@@ -578,7 +578,7 @@ public class CharacterClass //: MonoBehaviour
     }
 
     /// <summary>
-    /// ピクセル生産と同じ階調へ減色する。8階調なら各色 0, 32, 64, 96, 128, 160, 192, 224。255以上は255。
+    /// ピクセル生産と同じ階調へ減色する。8階調なら各色 0, 32, 64, 96, 128, 160, 192, 224。240以上は255。
     /// </summary>
     /// <param name="srcTex">読み込んだ元画像</param>
     /// <param name="levels">色の段階数（例: 4〜8）</param>
@@ -614,13 +614,21 @@ public class CharacterClass //: MonoBehaviour
         return resultTex;
     }
 
-    // 0〜255 を、ピクセル一覧と同じ刻みのいちばん近い値にする
+    // 0〜255 を、ピクセル一覧と同じ刻みのいちばん近い値にする。
+    // 最終段の 255 は、1つ下との境より上を白にする。8階調なら 240 以上が 255、未満が 224。
     static float SnapChannel(float channel, int step, int levels)
     {
         int value = Mathf.RoundToInt(channel * 255f);
         if (value < 0)
             value = 0;
-        if (value >= 255)
+        if (value > 255)
+            value = 255;
+
+        int lastStep = (levels - 1) * step;
+        if (lastStep > 254)
+            lastStep = 254;
+        int whiteFrom = (lastStep + 255 + 1) / 2;
+        if (value >= whiteFrom)
             return 1f;
 
         int index = (value + step / 2) / step;
@@ -653,7 +661,7 @@ public class CharacterClass //: MonoBehaviour
 
         Color[] ImageColor = ImageTexture2D.GetPixels(0, 0, ImageTexture2D.width, ImageTexture2D.height);
 
-        // LUC は島の数。それ以外の基礎値は、最も大きい島のピクセルだけを数える。
+        // LUC は、メインの島と、その2.5%以上の大きさの島の数。それ以外の基礎値は、最も大きい島のピクセルだけを数える。
         uint islandCount;
         uint largestIslandSize;
         bool[] body;
@@ -855,7 +863,7 @@ public class CharacterClass //: MonoBehaviour
                 Debug.Log("諧調 : r" + ColorByte(E.Color.r) + " g" + ColorByte(E.Color.g) + " b" + ColorByte(E.Color.b));
             }
 
-            //運の算出。島の数を 1〜10 に収める。
+            //運の算出。メインの島に加え、その2.5%以上の島だけを1つにつき1。1〜10に収める。
             Stats[1].LUC = ClampLuc(islandCount);
             //観察力の算出
             Stats[1].OBS = GradationNum;
@@ -1349,6 +1357,7 @@ public class CharacterClass //: MonoBehaviour
         int[] dy = { 0, 0, 1, -1 };
         List<int> best = new List<int>();
         List<int> current = new List<int>();
+        List<int> sizes = new List<int>();
 
         for (int y = 0; y < height; y++)
         {
@@ -1358,7 +1367,6 @@ public class CharacterClass //: MonoBehaviour
                 if (visited[start] || imageColor[start].a == 0.0f)
                     continue;
 
-                islandCount++;
                 current.Clear();
                 Stack<int> stack = new Stack<int>();
                 stack.Push(start);
@@ -1384,7 +1392,9 @@ public class CharacterClass //: MonoBehaviour
                     }
                 }
 
-                if (current.Count > best.Count)
+                int size = current.Count;
+                sizes.Add(size);
+                if (size > best.Count)
                 {
                     List<int> swap = best;
                     best = current;
@@ -1396,6 +1406,24 @@ public class CharacterClass //: MonoBehaviour
         for (int i = 0; i < best.Count; i++)
             largestIsland[best[i]] = true;
         largestIslandSize = (uint)best.Count;
+        islandCount = CountLucIslands(sizes, largestIslandSize);
+    }
+
+    // メインの島は必ず1。ほかの島は、メインのピクセル数の2.5%以上あるときだけ1足す。
+    static uint CountLucIslands(List<int> sizes, uint mainSize)
+    {
+        if (sizes == null || mainSize == 0)
+            return 0;
+        uint count = 0;
+        for (int i = 0; i < sizes.Count; i++)
+        {
+            int size = sizes[i];
+            if (size < 1)
+                continue;
+            if ((ulong)size * 40ul >= mainSize)
+                count++;
+        }
+        return count;
     }
 
     static void AddColorCount(List<ExistColor> colors, Color pixel)

@@ -9,6 +9,7 @@ using UnityEngine;
 public sealed class SharedStageCharacterData
 {
     public int Slot;
+    public int Cell;
     public string Name = "";
     public int Size;
     public int Level = 1;
@@ -43,6 +44,7 @@ public sealed class SharedStageRecord
     public int Stars;
     public int LevelBonus;
     public readonly List<uint> SourceIds = new List<uint>();
+    public readonly List<int> SourceCells = new List<int>();
     public readonly List<SharedStageCharacterData> Characters = new List<SharedStageCharacterData>();
 }
 
@@ -89,6 +91,11 @@ public static class ShareStageLibrary
     static string _rewardDate = "";
     static string _activeKey = "";
     static int _loadCount;
+    static bool _draftHeld;
+    static string _draftStageId = "";
+    static string _draftBackground = "";
+    static readonly List<uint> DraftIds = new List<uint>();
+    static readonly List<int> DraftCells = new List<int>();
 
     sealed class SharedCompanion
     {
@@ -190,17 +197,6 @@ public static class ShareStageLibrary
         }
     }
 
-    public static void ForEachMine(Action<SharedStageRecord> visit)
-    {
-        if (visit == null)
-            return;
-        for (int i = 0; i < Stages.Count; i++)
-        {
-            if (Stages[i] != null && Stages[i].Mine)
-                visit(Stages[i]);
-        }
-    }
-
     public static int PlayableCount()
     {
         int count = 0;
@@ -265,6 +261,7 @@ public static class ShareStageLibrary
         _rewardDate = "";
         _activeKey = "";
         _authorName = "";
+        ClearDraft();
     }
 
     public static void ClearForReload()
@@ -327,6 +324,33 @@ public static class ShareStageLibrary
             _activeKey = value;
             return true;
         }
+        if (key == "ShareDraftHeld")
+        {
+            _draftHeld = value == "true";
+            return true;
+        }
+        if (key == "ShareDraftStageId")
+        {
+            _draftStageId = ShareStageRules.IsUuid(value) ? value : "";
+            return true;
+        }
+        if (key == "ShareDraftBackground")
+        {
+            _draftBackground = value ?? "";
+            return true;
+        }
+        if (key == "ShareDraftSources")
+        {
+            DraftIds.Clear();
+            ReadIdList(value, DraftIds);
+            return true;
+        }
+        if (key == "ShareDraftCells")
+        {
+            DraftCells.Clear();
+            ReadCellList(value, DraftCells);
+            return true;
+        }
         if (key.StartsWith("ShareSeen[", StringComparison.Ordinal) && key.EndsWith("]", StringComparison.Ordinal))
         {
             string seen = key.Substring("ShareSeen[".Length, key.Length - "ShareSeen[".Length - 1);
@@ -353,6 +377,14 @@ public static class ShareStageLibrary
         sw.WriteLine("ShareLoadCount," + _loadCount.ToString(CultureInfo.InvariantCulture));
         sw.WriteLine("ShareRewardDate," + _rewardDate);
         sw.WriteLine("ShareActiveKey," + Escape(_activeKey));
+        if (_draftHeld)
+        {
+            sw.WriteLine("ShareDraftHeld,true");
+            sw.WriteLine("ShareDraftStageId," + _draftStageId);
+            sw.WriteLine("ShareDraftBackground," + Escape(_draftBackground));
+            sw.WriteLine("ShareDraftSources," + JoinIds(DraftIds));
+            sw.WriteLine("ShareDraftCells," + JoinCells(DraftCells));
+        }
         foreach (KeyValuePair<string, string> pair in SeenDates)
             sw.WriteLine("ShareSeen[" + pair.Key + "]," + pair.Value);
         for (int i = 0; i < CharacterIds.AuthorCount; i++)
@@ -412,7 +444,7 @@ public static class ShareStageLibrary
             _activeKey = "";
     }
 
-    public static bool TryBuild(string stageName, string authorName, string comment, int mainR, int mainG, int mainB, string background, string existingStageId, IList<CharacterClass> selected, out PiquaDocument document, out string error)
+    public static bool TryBuild(string stageName, string authorName, string comment, int mainR, int mainG, int mainB, string background, string existingStageId, IList<CharacterClass> selected, IList<int> cells, out PiquaDocument document, out string error)
     {
         document = null;
         error = null;
@@ -482,8 +514,22 @@ public static class ShareStageLibrary
                 error = "不正なキャラクターデータです。";
                 return false;
             }
+            int cell = cells != null && i < cells.Count ? cells[i] : 0;
+            if (!ShareStageRules.IsCell(cell))
+            {
+                error = "キャラクターの配置が不正です。";
+                return false;
+            }
+            for (int earlier = 0; earlier < built.Characters.Count; earlier++)
+            {
+                if (built.Characters[earlier].Cell != cell)
+                    continue;
+                error = "同じマスにキャラクターが重なっています。";
+                return false;
+            }
             PiquaCharacter entry = new PiquaCharacter();
             entry.Slot = i + 1;
+            entry.Cell = cell;
             entry.Name = ShareStageRules.CleanText(character.Name, ShareStageRules.MaxNameChars);
             if (string.IsNullOrEmpty(entry.Name))
                 entry.Name = "ななし";
@@ -517,7 +563,7 @@ public static class ShareStageLibrary
         return true;
     }
 
-    public static void RememberMine(PiquaDocument document, IList<CharacterClass> selected)
+    public static void RememberMine(PiquaDocument document)
     {
         if (document == null)
             return;
@@ -539,13 +585,75 @@ public static class ShareStageLibrary
         }
         CopyMeta(stage, document);
         stage.SourceIds.Clear();
-        if (selected != null)
+        stage.SourceCells.Clear();
+        for (int i = 0; i < document.Characters.Count; i++)
         {
-            for (int i = 0; i < selected.Count; i++)
-            {
-                if (selected[i] != null)
-                    stage.SourceIds.Add(selected[i].ID);
-            }
+            PiquaCharacter character = document.Characters[i];
+            if (character == null || character.SourceId == 0 || !ShareStageRules.IsCell(character.Cell))
+                continue;
+            stage.SourceIds.Add(character.SourceId);
+            stage.SourceCells.Add(character.Cell);
+        }
+    }
+
+    public static bool HasDraft
+    {
+        get { return _draftHeld; }
+    }
+
+    public static string DraftStageId
+    {
+        get { return _draftStageId; }
+    }
+
+    public static string DraftBackground
+    {
+        get { return _draftBackground; }
+    }
+
+    public static IList<uint> DraftSourceIds
+    {
+        get { return DraftIds; }
+    }
+
+    public static IList<int> DraftSourceCells
+    {
+        get { return DraftCells; }
+    }
+
+    public static void ClearDraft()
+    {
+        _draftHeld = false;
+        _draftStageId = "";
+        _draftBackground = "";
+        DraftIds.Clear();
+        DraftCells.Clear();
+    }
+
+    // 「ステージを作る」のマス。ファイルを出しても消さない。
+    public static void RememberPlacement(string stageId, string background, IList<uint> ids, IList<int> cells)
+    {
+        _draftHeld = true;
+        _draftStageId = ShareStageRules.IsUuid(stageId) ? stageId : "";
+        _draftBackground = ShareStageRules.IsBackground(background) ? background : "";
+        CopyPlacement(DraftIds, DraftCells, ids, cells);
+    }
+
+    static void CopyPlacement(List<uint> intoIds, List<int> intoCells, IList<uint> ids, IList<int> cells)
+    {
+        intoIds.Clear();
+        intoCells.Clear();
+        if (ids == null || cells == null)
+            return;
+        int count = ids.Count < cells.Count ? ids.Count : cells.Count;
+        bool[] used = new bool[ShareStageRules.MaxCharacters + 1];
+        for (int i = 0; i < count && intoIds.Count < ShareStageRules.MaxCharacters; i++)
+        {
+            if (ids[i] == 0 || !ShareStageRules.IsCell(cells[i]) || used[cells[i]])
+                continue;
+            used[cells[i]] = true;
+            intoIds.Add(ids[i]);
+            intoCells.Add(cells[i]);
         }
     }
 
@@ -686,6 +794,7 @@ public static class ShareStageLibrary
             stage.Characters.Add(new SharedStageCharacterData
             {
                 Slot = character.Slot,
+                Cell = character.Cell,
                 Name = character.Name,
                 Size = character.Size,
                 Level = character.Level,
@@ -834,8 +943,19 @@ public static class ShareStageLibrary
         int level = ShareStageRules.EnemyLevel(floor, stage.RunBonus, cap);
         if (floor >= ShareStageRules.FloorCount)
         {
+            bool formed = FormationReady(stage);
             for (int i = 0; i < stage.Characters.Count && i < 9; i++)
-                into.Add(new EnemySpawnEntry(ShareBattleRoster.TempId(stage.Characters[i].Slot), 1, 1, 1, level));
+            {
+                EnemySpawnEntry entry = new EnemySpawnEntry(ShareBattleRoster.TempId(stage.Characters[i].Slot), 1, 1, 1, level);
+                int x;
+                int y;
+                if (formed && ShareStageRules.TryCell(stage.Characters[i].Cell, out x, out y))
+                {
+                    entry.X = x;
+                    entry.Y = y;
+                }
+                into.Add(entry);
+            }
             return;
         }
         int count = ShareStageRules.EnemyCount(floor);
@@ -848,6 +968,21 @@ public static class ShareStageLibrary
                 index = 0;
             into.Add(new EnemySpawnEntry(ShareBattleRoster.TempId(stage.Characters[index].Slot), 1, 1, 1, level));
         }
+    }
+
+    static bool FormationReady(SharedStageRecord stage)
+    {
+        if (stage == null || stage.Characters.Count == 0)
+            return false;
+        bool[] used = new bool[ShareStageRules.MaxCharacters + 1];
+        for (int i = 0; i < stage.Characters.Count && i < ShareStageRules.MaxCharacters; i++)
+        {
+            int cell = stage.Characters[i].Cell;
+            if (!ShareStageRules.IsCell(cell) || used[cell])
+                return false;
+            used[cell] = true;
+        }
+        return true;
     }
 
     public static bool CharmForces(uint tempId)
@@ -1129,6 +1264,7 @@ public static class ShareStageLibrary
             into.Characters.Add(new SharedStageCharacterData
             {
                 Slot = source.Slot,
+                Cell = source.Cell,
                 Name = source.Name,
                 Size = source.Size,
                 Level = source.Level,
@@ -1497,11 +1633,15 @@ public static class ShareStageLibrary
             sources.Append(stage.SourceIds[i].ToString(CultureInfo.InvariantCulture));
         }
         sw.WriteLine(prefix + "Sources," + sources.ToString());
+        if (stage.SourceCells.Count == stage.SourceIds.Count && stage.SourceCells.Count > 0)
+            sw.WriteLine(prefix + "Cells," + JoinCells(stage.SourceCells));
         for (int i = 0; i < stage.Characters.Count; i++)
         {
             SharedStageCharacterData character = stage.Characters[i];
             string mark = prefix + "Character[" + i.ToString(CultureInfo.InvariantCulture) + "].";
             sw.WriteLine(mark + "Slot," + character.Slot.ToString(CultureInfo.InvariantCulture));
+            if (character.Cell > 0)
+                sw.WriteLine(mark + "Cell," + character.Cell.ToString(CultureInfo.InvariantCulture));
             sw.WriteLine(mark + "Name," + Escape(character.Name));
             sw.WriteLine(mark + "Size," + character.Size.ToString(CultureInfo.InvariantCulture));
             sw.WriteLine(mark + "Level," + character.Level.ToString(CultureInfo.InvariantCulture));
@@ -1634,15 +1774,16 @@ public static class ShareStageLibrary
             stage.LevelBonus = ReadInt(value);
         else if (field == "RunCap")
             stage.RunCap = ReadInt(value);
-        else if (field == "Sources" && !string.IsNullOrEmpty(value))
+        else if (field == "Sources")
         {
-            string[] parts = value.Split('|');
-            for (int i = 0; i < parts.Length; i++)
-            {
-                uint id;
-                if (uint.TryParse(parts[i], NumberStyles.None, CultureInfo.InvariantCulture, out id))
-                    stage.SourceIds.Add(id);
-            }
+            stage.SourceIds.Clear();
+            stage.SourceCells.Clear();
+            ReadIdList(value, stage.SourceIds);
+        }
+        else if (field == "Cells")
+        {
+            stage.SourceCells.Clear();
+            ReadCellList(value, stage.SourceCells);
         }
     }
 
@@ -1656,6 +1797,8 @@ public static class ShareStageLibrary
             character.PngHash = value;
         else if (field == "Slot")
             character.Slot = ReadInt(value);
+        else if (field == "Cell")
+            character.Cell = ReadInt(value);
         else if (field == "Size")
             character.Size = ReadInt(value);
         else if (field == "Level")
@@ -1797,6 +1940,64 @@ public static class ShareStageLibrary
             record.HasStock = true;
         }
         return true;
+    }
+
+    static string JoinIds(IList<uint> ids)
+    {
+        StringBuilder text = new StringBuilder();
+        if (ids == null)
+            return "";
+        for (int i = 0; i < ids.Count; i++)
+        {
+            if (i > 0)
+                text.Append('|');
+            text.Append(ids[i].ToString(CultureInfo.InvariantCulture));
+        }
+        return text.ToString();
+    }
+
+    static string JoinCells(IList<int> cells)
+    {
+        StringBuilder text = new StringBuilder();
+        if (cells == null)
+            return "";
+        for (int i = 0; i < cells.Count; i++)
+        {
+            if (i > 0)
+                text.Append('|');
+            text.Append(cells[i].ToString(CultureInfo.InvariantCulture));
+        }
+        return text.ToString();
+    }
+
+    static void ReadIdList(string value, List<uint> into)
+    {
+        if (into == null || string.IsNullOrEmpty(value))
+            return;
+        string[] parts = value.Split('|');
+        for (int i = 0; i < parts.Length; i++)
+        {
+            uint id;
+            if (uint.TryParse(parts[i], NumberStyles.None, CultureInfo.InvariantCulture, out id) && id != 0)
+                into.Add(id);
+        }
+    }
+
+    static void ReadCellList(string value, List<int> into)
+    {
+        if (into == null || string.IsNullOrEmpty(value))
+            return;
+        string[] parts = value.Split('|');
+        for (int i = 0; i < parts.Length; i++)
+        {
+            int cell;
+            if (!int.TryParse(parts[i], NumberStyles.None, CultureInfo.InvariantCulture, out cell) || !ShareStageRules.IsCell(cell))
+            {
+                into.Clear();
+                return;
+            }
+            into.Add(cell);
+        }
     }
 
     static int ReadInt(string value)

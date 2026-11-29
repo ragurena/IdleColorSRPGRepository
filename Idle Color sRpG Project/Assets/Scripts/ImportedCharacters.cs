@@ -1425,6 +1425,46 @@ public static class ImportedCharacters
         return false;
     }
 
+    public static bool TryRename(uint id, string name, out string message)
+    {
+        message = null;
+        CharacterClass character = Find(id);
+        if (character == null || character.ID != id)
+        {
+            message = "そのキャラはいません。";
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            message = "名前を入れてください。";
+            return false;
+        }
+        name = NormalizeName(name);
+        if (name.Length == 0)
+        {
+            message = "名前を入れてください。";
+            return false;
+        }
+        if (!ImportNameRules.Fits(name))
+        {
+            message = "名前は10文字以内にしてください。";
+            return false;
+        }
+        if (SameName(character.Name, name))
+        {
+            message = "名前は変わっていません。";
+            return false;
+        }
+        if (NameTaken(name))
+        {
+            message = "同じ名前は使えません。";
+            return false;
+        }
+        character.Name = name;
+        message = "名前を " + name + " に変えました。";
+        return true;
+    }
+
     public static bool NameTaken(string name)
     {
         string key = NormalizeName(name);

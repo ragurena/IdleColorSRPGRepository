@@ -230,25 +230,36 @@ public static class SaveFiles
         return false;
     }
 
-    public static void DeleteManaged()
+    public static void DeleteExtras()
     {
         string directory = Application.persistentDataPath;
-        TryDelete(Path.Combine(directory, "ICS.csv"));
-        string[] files;
-        try
-        {
-            files = Directory.GetFiles(directory);
-        }
-        catch (Exception exception)
-        {
-            Debug.LogError("セーブファイルを確認できませんでした。 " + exception.Message);
+        string[] files = ListDirectory(directory);
+        if (files == null)
             return;
-        }
         for (int i = 0; i < files.Length; i++)
         {
             string name = Path.GetFileName(files[i]);
             if (IsManagedExtra(name))
                 TryDelete(files[i]);
+        }
+    }
+
+    public static void DeleteManaged()
+    {
+        TryDelete(Path.Combine(Application.persistentDataPath, "ICS.csv"));
+        DeleteExtras();
+    }
+
+    static string[] ListDirectory(string directory)
+    {
+        try
+        {
+            return Directory.GetFiles(directory);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogError("セーブファイルを確認できませんでした。 " + exception.Message);
+            return null;
         }
     }
 

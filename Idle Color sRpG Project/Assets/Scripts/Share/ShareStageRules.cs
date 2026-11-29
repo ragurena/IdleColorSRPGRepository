@@ -5,7 +5,7 @@ using System.Globalization;
 // 共有ステージの判定。Unity に依存しない。戦闘の敵レベル、読み込み回数、ファイルの形をここへ集める。
 public static class ShareStageRules
 {
-    public const int FormatVersion = 2;
+    public const int FormatVersion = 3;
     public const int MinFormatVersion = 1;
     public const string GameVersion = "0.0.9";
     public const int FloorCount = 300;
@@ -347,6 +347,33 @@ public static class ShareStageRules
     public static string CharacterFileName(int slot)
     {
         return "characters/character_" + slot.ToString("000", CultureInfo.InvariantCulture) + ".png";
+    }
+
+    // 作成画面のマス。1 が左上、9 が右下。x は左から、y は下が 1。
+    public static int CellIndex(int x, int y)
+    {
+        if (x < 1 || x > 3 || y < 1 || y > 3)
+            return 0;
+        return (3 - y) * 3 + x;
+    }
+
+    public static bool TryCell(int cell, out int x, out int y)
+    {
+        x = 0;
+        y = 0;
+        if (cell < 1 || cell > MaxCharacters)
+            return false;
+        int index = cell - 1;
+        x = index % 3 + 1;
+        y = 3 - index / 3;
+        return true;
+    }
+
+    public static bool IsCell(int cell)
+    {
+        int x;
+        int y;
+        return TryCell(cell, out x, out y) && x > 0 && y > 0;
     }
 
     public static bool IsSafeEntryName(string name)

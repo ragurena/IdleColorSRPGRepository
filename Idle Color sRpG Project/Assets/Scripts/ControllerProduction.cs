@@ -3117,6 +3117,8 @@ public class ControllerProduction : MonoBehaviour
     {
         CharacterClass character = PreparedImportCharacter();
         bool named = character != null && !string.IsNullOrWhiteSpace(name);
+        if (named && !ImportRgbReady(character, out message))
+            return false;
         if (named && ImportedCharacters.NameTaken(name))
         {
             message = "同じ名前は使えません。";
@@ -3450,9 +3452,42 @@ public class ControllerProduction : MonoBehaviour
         return true;
     }
 
-    public string ImportRgbShortageText()
+    public string ImportRgbShortageText(ulong red, ulong green, ulong blue)
     {
-        return "RGBが足りません。所持 R " + UiNumber.Format(CurR) + "  G " + UiNumber.Format(CurG) + "  B " + UiNumber.Format(CurB);
+        return "RGBが足りません。所持 "
+            + RgbHeldText("R", CurR, red)
+            + "  "
+            + RgbHeldText("G", CurG, green)
+            + "  "
+            + RgbHeldText("B", CurB, blue);
+    }
+
+    static string RgbHeldText(string name, ulong held, ulong need)
+    {
+        string body = name + " " + UiNumber.Format(held);
+        if (held >= need)
+            return body;
+        return "<color=#FF6157>" + body + "</color>";
+    }
+
+    bool ImportRgbReady(CharacterClass character, out string message)
+    {
+        message = null;
+        ulong red;
+        ulong green;
+        ulong blue;
+        bool affordable;
+        if (!TryImportRgbCost(character, out red, out green, out blue, out affordable))
+        {
+            message = "このキャラのRGBを計算できません。";
+            return false;
+        }
+        if (!affordable)
+        {
+            message = ImportRgbShortageText(red, green, blue);
+            return false;
+        }
+        return true;
     }
 
     bool TrySpendImportRgb(CharacterClass character, out string message)
@@ -3468,7 +3503,7 @@ public class ControllerProduction : MonoBehaviour
         }
         if (CurR < red || CurG < green || CurB < blue)
         {
-            message = ImportRgbShortageText();
+            message = ImportRgbShortageText(red, green, blue);
             return false;
         }
         CurR -= red;
@@ -3544,6 +3579,28 @@ public class ControllerProduction : MonoBehaviour
         }
         SaveGame();
         message = name + " を消しました。";
+        return true;
+    }
+
+    public bool RenameImportedCharacter(uint id, string name, out string message)
+    {
+        if (!ImportedCharacters.TryRename(id, name, out message))
+            return false;
+        CharacterClass renamed = ImportedCharacters.Find(id);
+        if (ControllerBattle != null && renamed != null)
+            ControllerBattle.RenameAlly(id, renamed.Name);
+        ShowCharacterOwnedNum();
+        if (ControllerCatalog != null && PanelCatalog != null && PanelCatalog.GetComponent<CanvasGroup>().alpha > 0f)
+            ControllerCatalog.Refresh();
+        if (ControllerFusion != null && PanelFusion != null && PanelFusion.GetComponent<CanvasGroup>().alpha > 0f)
+            ControllerFusion.Refresh();
+        if (ControllerBattleParty != null && PanelBattleParty != null)
+        {
+            CanvasGroup party = PanelBattleParty.GetComponent<CanvasGroup>();
+            if (party != null && party.alpha > 0f)
+                ControllerBattleParty.Refresh();
+        }
+        SaveGame();
         return true;
     }
 
@@ -5552,11 +5609,13 @@ public class ControllerProduction : MonoBehaviour
         {
             CharacterClass produced = ImportedCharacters.FindAny(CharactersAll, (uint)(CharactersIDProducedCharacter[argIndex]));
             int ownedBefore = produced.OwnedNumCur > int.MaxValue ? int.MaxValue : (int)produced.OwnedNumCur;
+            double rateBefore = produced.NextLifeMultiplier(PersonBalance);
             GrantCompletedCharacter(argIndex, produced);
             TryGrantEnhanceHalfCharacter(produced);
             int ownedAfter = produced.OwnedNumCur > int.MaxValue ? int.MaxValue : (int)produced.OwnedNumCur;
             if (ownedAfter > ownedBefore && ControllerBattle != null)
                 ControllerBattle.AddAllyLives(produced.ID, ownedAfter - ownedBefore);
+            NoteOwnedMultiplier(produced, rateBefore);
 
             //進捗ピクセルの初期化
             ConsumePixelsProductionCharacter[argIndex].Clear();
@@ -7357,9 +7416,112 @@ public class ControllerProduction : MonoBehaviour
                 continue;
             if (!CharacterRoster.Contains(character.ID))
                 continue;
+            int before = character.OwnedNumCur > int.MaxValue ? int.MaxValue : (int)character.OwnedNumCur;
+            double rateBefore = character.NextLifeMultiplier(PersonBalance);
             character.GainOwned(amount, cap);
+            int after = character.OwnedNumCur > int.MaxValue ? int.MaxValue : (int)character.OwnedNumCur;
+            if (after > before && ControllerBattle != null)
+                ControllerBattle.AddAllyLives(character.ID, after - before);
+            NoteOwnedMultiplier(character, rateBefore);
         }
         ShowCharacterOwnedNum();
+    }
+
+    // RELEASE_REMOVE_TEST_GRANTS: 今のセーブを .icsave ファイルにして保存ダイアログを開く。リリース用ビルドの前に消す。
+    public void ExportTestSave(Action<string> onDone)
+    {
+        if (SaveBlocked)
+        {
+            if (onDone != null)
+                onDone("今はセーブできないので書き出せません。");
+            return;
+        }
+        if (!SaveGame())
+        {
+            if (onDone != null)
+                onDone("保存できなかったので書き出せません。");
+            return;
+        }
+        byte[] body;
+        string message;
+        if (!TestSaveSnapshot.TryBuild(out body, out message))
+        {
+            if (onDone != null)
+                onDone(message);
+            return;
+        }
+        string baseName = "ICS-" + DateTime.Now.ToString("yyyyMMdd-HHmm");
+        TestSaveFiles.Save(body, baseName, saved =>
+        {
+            if (onDone != null)
+                onDone(saved ? "ファイルに書き出しました。" : "ファイルの保存を中止しました。");
+        });
+    }
+
+    // RELEASE_REMOVE_TEST_GRANTS: 選んだ .icsave を読み込んでセーブに戻す。リリース用ビルドの前に消す。
+    public void ConfirmImportTestSave(Action<string> onDone)
+    {
+        if (SaveBlocked)
+        {
+            if (onDone != null)
+                onDone("今はセーブを読み込めません。");
+            return;
+        }
+        TestSaveFiles.Pick(path =>
+        {
+            if (path == null)
+            {
+                if (onDone != null)
+                    onDone("ファイル選択を開けませんでした。");
+                return;
+            }
+            if (path.Length == 0)
+            {
+                if (onDone != null)
+                    onDone("ファイル選択を中止しました。");
+                return;
+            }
+            byte[] body;
+            try
+            {
+                FileInfo info = new FileInfo(path);
+                if (!info.Exists || info.Length > 128L * 1024L * 1024L)
+                {
+                    if (onDone != null)
+                        onDone(info.Exists ? "ファイルが大きすぎます。" : "ファイルを読めませんでした。");
+                    return;
+                }
+                body = File.ReadAllBytes(path);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("セーブファイルを読めませんでした。 " + exception.Message);
+                if (onDone != null)
+                    onDone("ファイルを読めませんでした。");
+                return;
+            }
+            string blocked;
+            if (!TestSaveSnapshot.CanApply(body, out blocked))
+            {
+                if (onDone != null)
+                    onDone(blocked);
+                return;
+            }
+            ShowConfirm("選んだファイルのセーブに戻します。\n今の進行は捨てて、再起動が必要です。", () =>
+            {
+                string restoredMessage;
+                bool restored = TestSaveSnapshot.Apply(body, out restoredMessage);
+                if (restored)
+                {
+                    SaveBlocked = true;
+                    SaveFailureNotified = true;
+                    HideSaveNotice();
+                    ShowRestartLock();
+                }
+                if (onDone != null)
+                    onDone(restoredMessage);
+            });
+        });
     }
 
     static void GrantDebugRgb(ref ulong current, ref ulong max, ulong amount)
@@ -7836,6 +7998,7 @@ public class ControllerProduction : MonoBehaviour
             lives++;
         int ownedBeforeRecruit = character.OwnedNumCur > int.MaxValue ? int.MaxValue : (int)character.OwnedNumCur;
         bool firstCompanion = character.OwnedNumMax == 0;
+        double rateBefore = character.NextLifeMultiplier(PersonBalance);
         character.SetOwnedCur(lives, BattleBalance.MaxLives);
         if (firstCompanion)
         {
@@ -7853,6 +8016,7 @@ public class ControllerProduction : MonoBehaviour
         int ownedAfterRecruit = character.OwnedNumCur > int.MaxValue ? int.MaxValue : (int)character.OwnedNumCur;
         if (ownedAfterRecruit != ownedBeforeRecruit)
             ShowCharacterOwnedNum();
+        NoteOwnedMultiplier(character, rateBefore);
         RefreshMessages();
         if (!alreadyOwned)
             return character.Name + " が仲間になった";
@@ -14419,6 +14583,15 @@ public class ControllerProduction : MonoBehaviour
         if (person == null)
             return "なし";
         return person.Name;
+    }
+
+    void NoteOwnedMultiplier(CharacterClass character, double rateBefore)
+    {
+        if (character == null || ControllerBattle == null)
+            return;
+        if (character.NextLifeMultiplier(PersonBalance) <= rateBefore)
+            return;
+        ControllerBattle.RefreshAllyOwnedMultiplier(character.ID);
     }
 
     public void ApplyPersonStatsToAllies(List<BattleUnit> units)

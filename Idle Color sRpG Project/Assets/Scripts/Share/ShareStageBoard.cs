@@ -28,6 +28,11 @@ public class ShareStageBoard : MonoBehaviour
     InputField _author;
     InputField _url;
     Button _createButton;
+    Button _loadCreate;
+    Button _loadUrl;
+    Button _loadFile;
+    Text _loadCreateTitle;
+    Text _loadCreateNote;
     Text _countLabel;
     RectTransform _list;
     readonly List<uint> _selected = new List<uint>();
@@ -47,7 +52,6 @@ public class ShareStageBoard : MonoBehaviour
     string _mineStageId = "";
     PiquaDocument _draft;
     byte[] _draftZip;
-    string _selectedKey = "";
     bool _awaitReward;
     bool _busy;
     int _listRows = -1;
@@ -146,21 +150,6 @@ public class ShareStageBoard : MonoBehaviour
         _root.SetActive(false);
     }
 
-    void OpenHome()
-    {
-        transform.SetAsLastSibling();
-        if (_production != null && _production.IsBattleRunning())
-        {
-            _root.SetActive(true);
-            ShowMessage("戦闘中は共有ステージを開けません。");
-            return;
-        }
-        _root.SetActive(true);
-        _root.transform.SetAsLastSibling();
-        SetListTop(290f);
-        ShowHome();
-    }
-
     public void Close()
     {
         HideLoadedResult();
@@ -183,6 +172,8 @@ public class ShareStageBoard : MonoBehaviour
 
     void ReturnToList()
     {
+        if (_formation != null && _formation.activeSelf)
+            PersistPlacement();
         HideFields();
         if (_url != null)
             _url.gameObject.SetActive(false);
@@ -791,104 +782,22 @@ public class ShareStageBoard : MonoBehaviour
         public bool Selected;
     }
 
-    void ShowHome()
-    {
-        HideFields();
-        SetListTop(290f);
-        _title.text = "共有ステージ";
-        _body.text = "作ったステージをファイルにして渡せます。読み込んだステージは、この一覧から出撃します。";
-        _status.text = "";
-        ClearList();
-        AddButton("ステージを作る", ShowCreate);
-        AddButton("ステージを読み込む", ShowLoad);
-        ShareStageLibrary.ForEachPlayable(stage =>
-        {
-            string mark = stage.ClearedFloor >= ShareStageRules.FloorCount ? "300階クリア  " : stage.ClearedFloor.ToString() + "階  ";
-            string label = ShownName(stage.Name, stage.AuthorName) + "\n" + stage.AuthorName + "  " + mark + "星 " + stage.Stars.ToString() + "  更新" + stage.Revision.ToString();
-            SharedStageRecord captured = stage;
-            AddButton(label, () => ShowDetail(captured));
-        });
-        ShareStageLibrary.ForEachMine(stage =>
-        {
-            SharedStageRecord captured = stage;
-            AddButton("作り直す  " + ShownName(stage.Name, stage.AuthorName) + "  更新" + stage.Revision.ToString(), () => ShowCreateFrom(captured));
-        });
-        ResizeList();
-    }
-
-    void ShowDetail(SharedStageRecord stage)
-    {
-        HideFields();
-        SetListTop(290f);
-        _selectedKey = stage.Key;
-        int from = ShareStageRules.WindowStart(stage.ClearedFloor);
-        int to = ShareStageRules.WindowEnd(stage.ClearedFloor);
-        StringBuilder text = new StringBuilder();
-        text.Append(ShownName(stage.Name, stage.AuthorName)).Append("\n投稿者 ").Append(stage.AuthorName);
-        text.Append("\n").Append(stage.Comment);
-        text.Append("\nキャラ ").Append(stage.Characters.Count.ToString()).Append("体");
-        text.Append("\n").Append(from.ToString()).Append("〜").Append(to.ToString()).Append("階");
-        text.Append("\n更新 ").Append(stage.UpdatedAt).Append("  #").Append(stage.Revision.ToString());
-        text.Append(stage.ClearedFloor >= ShareStageRules.FloorCount ? "\n300階クリア" : "\n攻略 " + stage.ClearedFloor.ToString() + "階");
-        text.Append("\n星 ").Append(stage.Stars.ToString());
-        text.Append("\n").Append(ShareStageRules.BackgroundLabel(stage.Background));
-        for (int i = 0; i < stage.Characters.Count; i++)
-            text.Append("\n").Append(stage.Characters[i].Name).Append("  Lv").Append(stage.Characters[i].Level.ToString());
-        _body.text = text.ToString();
-        _status.text = "編成セット " + (_stage != null ? _stage.SelectedPartySet().ToString() : "1") + " で出撃します。";
-        ClearList();
-        AddButton("出撃する", SortieSelected);
-        AddButton("一覧へ戻る", ReturnToList);
-        ResizeList();
-    }
-
-    void SortieSelected()
-    {
-        if (_production == null || string.IsNullOrEmpty(_selectedKey))
-            return;
-        int setIndex = _stage != null ? _stage.SelectedPartySet() : 1;
-        if (!_production.EnterSharedBattle(_selectedKey, setIndex))
-        {
-            _status.text = "出撃できません。編成にキャラがいるか確認してください。";
-            return;
-        }
-        Close();
-        if (!_production.BeginAutoBattle())
-            _production.LeaveBattle();
-    }
-
     void ShowCreate()
     {
-        ShowCreateFrom(null);
-    }
-
-    void ShowCreateFrom(SharedStageRecord mine)
-    {
-        _mineStageId = mine != null ? mine.StageId : "";
+        HideLoadButtons();
+        if (_body != null)
+            Place(_body.rectTransform, 96f, 110f, 24f, 24f);
+        _mineStageId = ShareStageLibrary.DraftStageId;
         _selected.Clear();
-        _title.text = mine != null ? "ステージを更新" : "ステージを作る";
+        _title.text = "ステージを作る";
         _body.text = "自分が作者のキャラを、マスに入れます。1〜9体。";
         ShareStageLibrary.EnsureUser();
         EnsureFields();
-        _author.text = !string.IsNullOrEmpty(ShareStageLibrary.AuthorName)
-            ? ShareStageLibrary.AuthorName
-            : (mine != null ? mine.AuthorName : "");
-        _background = BackgroundIndex(mine != null ? mine.Background : "");
+        _author.text = ShareStageLibrary.AuthorName;
+        _background = ShareStageLibrary.HasDraft ? BackgroundIndex(ShareStageLibrary.DraftBackground) : 0;
         ClearCells();
-        if (mine != null)
-        {
-            int placed = 0;
-            for (int i = 0; i < mine.SourceIds.Count && placed < MaxSelect; i++)
-            {
-                CharacterClass character = ImportedCharacters.Find(mine.SourceIds[i]);
-                if (!IsOwnCharacter(character))
-                    continue;
-                int x = placed % 3 + 1;
-                int y = 3 - placed / 3;
-                _cellIds[x, y] = character.ID;
-                placed++;
-            }
-        }
+        if (ShareStageLibrary.HasDraft)
+            PlaceSaved(ShareStageLibrary.DraftSourceIds, ShareStageLibrary.DraftSourceCells);
         ShowFields();
         RebuildCreateList();
     }
@@ -1086,6 +995,7 @@ public class ShareStageBoard : MonoBehaviour
         PaintFormation();
         if (_countLabel != null)
             _countLabel.text = "選択 " + _selected.Count.ToString() + " / 9";
+        PersistPlacement();
     }
 
     static bool TryCellPosition(Button cell, out int x, out int y)
@@ -1163,20 +1073,108 @@ public class ShareStageBoard : MonoBehaviour
         if (_background >= ShareStageRules.Backgrounds.Length)
             _background = 0;
         RebuildCreateList();
+        PersistPlacement();
+    }
+
+    void PlaceSaved(IList<uint> ids, IList<int> cells)
+    {
+        if (ids == null || _cellIds == null)
+            return;
+        bool positioned = cells != null && cells.Count == ids.Count;
+        bool[] used = new bool[ShareStageRules.MaxCharacters + 1];
+        if (positioned)
+        {
+            for (int i = 0; i < cells.Count; i++)
+            {
+                if (!ShareStageRules.IsCell(cells[i]) || used[cells[i]])
+                {
+                    positioned = false;
+                    break;
+                }
+                used[cells[i]] = true;
+            }
+        }
+        if (!positioned)
+        {
+            int placed = 0;
+            for (int i = 0; i < ids.Count && placed < MaxSelect; i++)
+            {
+                CharacterClass character = ImportedCharacters.Find(ids[i]);
+                if (!IsOwnCharacter(character))
+                    continue;
+                int packedX = placed % 3 + 1;
+                int packedY = 3 - placed / 3;
+                _cellIds[packedX, packedY] = character.ID;
+                placed++;
+            }
+            return;
+        }
+        for (int i = 0; i < ids.Count; i++)
+        {
+            CharacterClass character = ImportedCharacters.Find(ids[i]);
+            if (!IsOwnCharacter(character))
+                continue;
+            int cellX;
+            int cellY;
+            if (!ShareStageRules.TryCell(cells[i], out cellX, out cellY))
+                continue;
+            _cellIds[cellX, cellY] = character.ID;
+        }
+    }
+
+    void CollectPlacement(List<CharacterClass> characters, List<int> cells)
+    {
+        if (characters != null)
+            characters.Clear();
+        if (cells != null)
+            cells.Clear();
+        if (_cellIds == null || characters == null || cells == null)
+            return;
+        for (int y = 3; y >= 1; y--)
+        {
+            for (int x = 1; x <= 3; x++)
+            {
+                CharacterClass character = ImportedCharacters.Find(_cellIds[x, y]);
+                if (!IsOwnCharacter(character))
+                    continue;
+                characters.Add(character);
+                cells.Add(ShareStageRules.CellIndex(x, y));
+            }
+        }
+    }
+
+    void PersistPlacement()
+    {
+        List<CharacterClass> characters = new List<CharacterClass>();
+        List<int> cells = new List<int>();
+        List<uint> ids = new List<uint>();
+        CollectPlacement(characters, cells);
+        for (int i = 0; i < characters.Count; i++)
+            ids.Add(characters[i].ID);
+        string background = _background >= 0 && _background < ShareStageRules.Backgrounds.Length
+            ? ShareStageRules.Backgrounds[_background]
+            : "";
+        ShareStageLibrary.RememberPlacement(_mineStageId, background, ids, cells);
+        if (_production != null)
+            _production.SaveGame();
+    }
+
+    void KeepSavedMine()
+    {
+        if (_draft == null)
+            return;
+        ShareStageLibrary.RememberMine(_draft);
+        _mineStageId = _draft.StageId;
+        PersistPlacement();
     }
 
     void Preview()
     {
-        _picked.Clear();
-        for (int i = 0; i < _selected.Count; i++)
-        {
-            CharacterClass character = ImportedCharacters.Find(_selected[i]);
-            if (character != null)
-                _picked.Add(character);
-        }
+        List<int> cells = new List<int>();
+        CollectPlacement(_picked, cells);
         PiquaDocument document;
         string error;
-        if (!ShareStageLibrary.TryBuild("", _author.text, "", 0, 0, 0, ShareStageRules.Backgrounds[_background], _mineStageId, _picked, out document, out error))
+        if (!ShareStageLibrary.TryBuild("", _author.text, "", 0, 0, 0, ShareStageRules.Backgrounds[_background], _mineStageId, _picked, cells, out document, out error))
         {
             _status.text = error;
             return;
@@ -1209,7 +1207,7 @@ public class ShareStageBoard : MonoBehaviour
         AddButton("アップロードして共有", UploadDraft);
         AddButton("戻る", () =>
         {
-            _title.text = string.IsNullOrEmpty(_mineStageId) ? "ステージを作る" : "ステージを更新";
+            _title.text = "ステージを作る";
             _body.text = "自分が作者のキャラを、マスに入れます。1〜9体。";
             _status.text = "";
             ShowFields();
@@ -1323,9 +1321,7 @@ public class ShareStageBoard : MonoBehaviour
                 _status.text = "保存を中止しました。";
                 return;
             }
-            ShareStageLibrary.RememberMine(_draft, _picked);
-            if (_production != null)
-                _production.SaveGame();
+            KeepSavedMine();
             _status.text = "保存しました。";
         });
     }
@@ -1365,9 +1361,7 @@ public class ShareStageBoard : MonoBehaviour
                 _status.text = UploadFailure(request);
                 yield break;
             }
-            ShareStageLibrary.RememberMine(_draft, _picked);
-            if (_production != null)
-                _production.SaveGame();
+            KeepSavedMine();
             string download = ShareStageConfig.FileUrl(_draft.FileId);
             _status.text = "アップロードしました。共有シートを開きます。";
             yield return CaptureAndShare(download);
@@ -1400,19 +1394,87 @@ public class ShareStageBoard : MonoBehaviour
     {
         HideLoadedResult();
         EnsureFields();
+        EnsureLoadButtons();
         HideFields();
-        SetScrollActive(true);
-        SetListTop(420f);
+        SetScrollActive(false);
+        ClearList();
         _url.gameObject.SetActive(true);
         _url.text = "";
         _title.text = "ステージを読み込む";
         _body.text = "ダウンロードした .piqua を選ぶか、共有された URL を貼ります。";
+        if (_body != null)
+            Place(_body.rectTransform, 96f, 44f, 24f, 24f);
         _status.text = "";
-        ClearList();
-        AddButton("ファイルを選ぶ", PickFile);
-        AddButton("URLから読み込む", DownloadUrl);
-        AddButton("ステージを作る", ShowCreate);
-        ResizeList();
+        const float buttonH = 96f;
+        const float urlTop = 156f;
+        const float fieldH = 72f;
+        const float pairGap = 12f;
+        const float beforeFile = 24f;
+        const float beforeCreate = 48f;
+        const float headingH = 40f;
+        const float noteH = 72f;
+        float urlButtonTop = urlTop + fieldH + pairGap;
+        float fileTop = urlButtonTop + buttonH + beforeFile;
+        float headingTop = fileTop + buttonH + beforeCreate;
+        float noteTop = headingTop + headingH + 8f;
+        float createTop = noteTop + noteH + 12f;
+        Place(_url.GetComponent<RectTransform>(), urlTop, fieldH, 24f, 24f);
+        Place(_loadUrl.GetComponent<RectTransform>(), urlButtonTop, buttonH, 24f, 24f);
+        Place(_loadFile.GetComponent<RectTransform>(), fileTop, buttonH, 24f, 24f);
+        Place(_loadCreateTitle.rectTransform, headingTop, headingH, 24f, 24f);
+        Place(_loadCreateNote.rectTransform, noteTop, noteH, 24f, 24f);
+        Place(_loadCreate.GetComponent<RectTransform>(), createTop, buttonH, 24f, 24f);
+        if (_status != null)
+            Place(_status.rectTransform, createTop + buttonH + 12f, 70f, 24f, 24f);
+        SetActive(_loadUrl, true);
+        SetActive(_loadFile, true);
+        SetActive(_loadCreateTitle, true);
+        SetActive(_loadCreateNote, true);
+        SetActive(_loadCreate, true);
+        _url.transform.SetAsLastSibling();
+        _loadUrl.transform.SetAsLastSibling();
+        _loadFile.transform.SetAsLastSibling();
+        _loadCreateTitle.transform.SetAsLastSibling();
+        _loadCreateNote.transform.SetAsLastSibling();
+        _loadCreate.transform.SetAsLastSibling();
+    }
+
+    void EnsureLoadButtons()
+    {
+        if (_loadCreate != null)
+            return;
+        _loadCreate = CreateLoadButton("ButtonShareLoadCreate", "ステージを作る", ShowCreate);
+        _loadUrl = CreateLoadButton("ButtonShareLoadUrl", "URLから読み込む", DownloadUrl);
+        _loadFile = CreateLoadButton("ButtonShareLoadFile", "ファイルから読込", PickFile);
+        _loadCreateTitle = CreateText(_root.transform, "ステージ作成", 36, TextAnchor.MiddleCenter);
+        _loadCreateNote = CreateText(_root.transform, "自分で読み込ませたキャラでステージファイルを作成します", 28, TextAnchor.UpperLeft);
+        _loadCreateTitle.gameObject.SetActive(false);
+        _loadCreateNote.gameObject.SetActive(false);
+    }
+
+    Button CreateLoadButton(string name, string label, UnityEngine.Events.UnityAction onClick)
+    {
+        Button button = CreateButton(name, _root.transform, label, new Color(0.16f, 0.18f, 0.24f, 1f));
+        if (_production != null)
+            _production.StyleRepresentativeButton(button, Color.white, true);
+        Text labelText = button.GetComponentInChildren<Text>();
+        if (labelText != null)
+        {
+            labelText.color = Color.white;
+            labelText.transform.SetAsLastSibling();
+        }
+        button.onClick.AddListener(onClick);
+        button.gameObject.SetActive(false);
+        return button;
+    }
+
+    void HideLoadButtons()
+    {
+        SetActive(_loadCreate, false);
+        SetActive(_loadUrl, false);
+        SetActive(_loadFile, false);
+        SetActive(_loadCreateTitle, false);
+        SetActive(_loadCreateNote, false);
     }
 
     void PickFile()
@@ -1613,7 +1675,7 @@ public class ShareStageBoard : MonoBehaviour
                 PiquaCharacter character = document.Characters[i];
                 if (character == null)
                     continue;
-                int index = character.Slot - 1;
+                int index = character.Cell >= 1 ? character.Cell - 1 : character.Slot - 1;
                 if (index < 0 || index >= placed.Length)
                     continue;
                 placed[index] = character;
@@ -2389,22 +2451,15 @@ public class ShareStageBoard : MonoBehaviour
         return text.ToString();
     }
 
-    void ShowMessage(string message)
-    {
-        _title.text = "共有ステージ";
-        _body.text = message;
-        _status.text = "";
-        ClearList();
-        AddButton("閉じる", Close);
-        ResizeList();
-    }
-
     void HideFields()
     {
+        HideLoadButtons();
         SetActive(_author, false);
         SetActive(_countLabel != null ? _countLabel.gameObject : null, false);
         SetActive(_url, false);
         SetActive(_createButton, false);
+        if (_body != null)
+            Place(_body.rectTransform, 96f, 110f, 24f, 24f);
         if (_formation != null)
             _formation.SetActive(false);
         HidePreviewFormation();

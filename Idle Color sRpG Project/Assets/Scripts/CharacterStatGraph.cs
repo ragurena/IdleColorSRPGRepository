@@ -2,8 +2,8 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // 合成と図鑑で共通のステータスグラフ。
-// 棒の暗い部分が初期、色の部分が今。右端は、いまのレベル上限まで育て、そこへ合成上限を足した値。装備は含めない。
-// 合成画面は「今→次の1回」のみ（上限列なし）。図鑑は現在値と上限。初期は棒の暗い部分だけ。
+// 合成画面は「今→次の1回」のみ（上限列なし）。暗い部分が初期、色の部分が今。
+// 図鑑はボタンで切り替える。初期は生まれた値とサイズごとの上限。現状は今の値と、上限まで育てた値。装備は含めない。
 // SPD と LUC は合成で増えない。LUC はレベルでも増えないので、上限は 10。
 public sealed class CharacterStatGraph
 {
@@ -55,6 +55,12 @@ public sealed class CharacterStatGraph
     Text _bandCap;
     Text _lucBorn;
     Text _capHead;
+    Text _modeLabel;
+    Button _modeButton;
+    bool _modeToggle;
+    bool _initialView;
+    CharacterClass _paintCharacter;
+    BattleBalanceConfig _paintConfig;
 
     class StatGauge
     {
@@ -67,6 +73,7 @@ public sealed class CharacterStatGraph
     }
 
     public GameObject Root { get; private set; }
+    public Button ModeButton => _modeButton;
 
     public static CharacterStatGraph Create(
         Transform parent,
@@ -90,7 +97,8 @@ public sealed class CharacterStatGraph
         float rowPitch = 40f,
         float headGap = 36f,
         bool showBorn = false,
-        bool showCap = true)
+        bool showCap = true,
+        bool modeToggle = false)
     {
         CharacterStatGraph graph = new CharacterStatGraph();
         graph._font = font;
@@ -121,6 +129,7 @@ public sealed class CharacterStatGraph
         graph._headGap = headGap;
         graph._showBorn = showBorn;
         graph._showCap = showCap;
+        graph._modeToggle = modeToggle;
         graph._labelW = 44f * labelSize / 16f;
         graph._valueW = 104f * valueSize / 13f;
         graph._capW = showCap ? 76f * capSize / 13f : 0f;
@@ -139,6 +148,8 @@ public sealed class CharacterStatGraph
     {
         if (_gauges == null)
             return;
+        _paintCharacter = character;
+        _paintConfig = config;
         if (character == null || character.Stats == null)
         {
             Clear();
@@ -148,6 +159,8 @@ public sealed class CharacterStatGraph
         StatisticsClass now = character.Stats[0];
         StatisticsClass born = character.Stats[1];
         StatisticsClass level = character.Stats.Length > 2 ? character.Stats[2] : null;
+        bool initial = _modeToggle && _initialView;
+        StatisticsClass shown = initial ? born : now;
         long fusionCount = ToLong(character.FusionCount);
         ulong capHp;
         ulong capAtk;
@@ -156,14 +169,34 @@ public sealed class CharacterStatGraph
         ulong capR;
         ulong capG;
         ulong capB;
-        LevelCapStats(born, config, out capHp, out capAtk, out capDef, out capSpd, out capR, out capG, out capB);
-        PaintCapHead(config);
+        if (initial)
+        {
+            int side = character.Size > 0 ? character.Size : 1;
+            SizeStatCeiling sizeCap = CharacterClass.CeilingForSize(side);
+            capHp = sizeCap.HP;
+            capAtk = sizeCap.ATK;
+            capDef = sizeCap.DEF;
+            capSpd = sizeCap.SPD;
+            capR = sizeCap.R;
+            capG = sizeCap.G;
+            capB = sizeCap.B;
+            PaintSizeHead(side);
+        }
+        else
+        {
+            LevelCapStats(born, config, out capHp, out capAtk, out capDef, out capSpd, out capR, out capG, out capB);
+            PaintCapHead(config);
+        }
         ulong nextHp = NextFused(now.HPMax, born.HPMax, level != null ? level.HPMax : 0, fusionCount);
         ulong nextAtk = NextFused(now.ATK, born.ATK, level != null ? level.ATK : 0, fusionCount);
         ulong nextDef = NextFused(now.DEF, born.DEF, level != null ? level.DEF : 0, fusionCount);
-        ulong[] amounts = { now.HPMax, now.ATK, now.DEF, now.SPD };
-        ulong[] nexts = { nextHp, nextAtk, nextDef, now.SPD };
-        ulong[] bases = { born.HPMax, born.ATK, born.DEF, born.SPD };
+        ulong[] amounts = { shown.HPMax, shown.ATK, shown.DEF, shown.SPD };
+        ulong[] nexts = _modeToggle
+            ? new ulong[] { shown.HPMax, shown.ATK, shown.DEF, shown.SPD }
+            : new ulong[] { nextHp, nextAtk, nextDef, now.SPD };
+        ulong[] bases = _modeToggle
+            ? new ulong[] { 0, 0, 0, 0 }
+            : new ulong[] { born.HPMax, born.ATK, born.DEF, born.SPD };
         ulong[] ceilings = { capHp, capAtk, capDef, capSpd };
         for (int i = 0; i < _gauges.Length && i < amounts.Length; i++)
         {
@@ -197,24 +230,47 @@ public sealed class CharacterStatGraph
         ulong nextR = NextFused(now.RCreates, born.RCreates, level != null ? level.RCreates : 0, fusionCount);
         ulong nextG = NextFused(now.GCreates, born.GCreates, level != null ? level.GCreates : 0, fusionCount);
         ulong nextB = NextFused(now.BCreates, born.BCreates, level != null ? level.BCreates : 0, fusionCount);
-        if (_showBorn)
+        ulong bandBaseR = born.RCreates;
+        ulong bandBaseG = born.GCreates;
+        ulong bandBaseB = born.BCreates;
+        ulong bandNowR = now.RCreates;
+        ulong bandNowG = now.GCreates;
+        ulong bandNowB = now.BCreates;
+        if (_modeToggle)
+        {
+            nextR = shown.RCreates;
+            nextG = shown.GCreates;
+            nextB = shown.BCreates;
+            bandNowR = shown.RCreates;
+            bandNowG = shown.GCreates;
+            bandNowB = shown.BCreates;
+            bandBaseR = 0;
+            bandBaseG = 0;
+            bandBaseB = 0;
+        }
+        else if (_showBorn)
         {
             nextR = now.RCreates;
             nextG = now.GCreates;
             nextB = now.BCreates;
         }
-        PaintLuc(born.LUC, now.LUC);
-        PaintBand(born.RCreates, born.GCreates, born.BCreates, now.RCreates, now.GCreates, now.BCreates, nextR, nextG, nextB, bandCanvas);
+        if (_modeToggle)
+            PaintLuc(0, shown.LUC);
+        else
+            PaintLuc(born.LUC, now.LUC);
+        PaintBand(bandBaseR, bandBaseG, bandBaseB, bandNowR, bandNowG, bandNowB, nextR, nextG, nextB, bandCanvas);
         if (_bandBorn != null)
             _bandBorn.text = RgbTrio(born.RCreates, born.GCreates, born.BCreates);
         if (_bandValue != null)
-            _bandValue.text = _showBorn
-                ? RgbLines(now.RCreates, now.GCreates, now.BCreates)
+            _bandValue.text = _showBorn || _modeToggle
+                ? RgbLines(bandNowR, bandNowG, bandNowB)
                 : RgbTrio(now.RCreates, now.GCreates, now.BCreates) + "\n→" + RgbTrio(nextR, nextG, nextB);
         if (_bandCap != null)
-            _bandCap.text = _showBorn
+            _bandCap.text = _showBorn || _modeToggle
                 ? RgbLines(capR, capG, capB)
                 : RgbTrio(capR, capG, capB);
+        if (_modeLabel != null)
+            _modeLabel.text = _initialView ? "初期ステータス" : "現状ステータス";
     }
 
     public void Clear()
@@ -261,6 +317,48 @@ public sealed class CharacterStatGraph
             _bandCap.text = "";
         if (_capHead != null)
             _capHead.text = "上限\nLv0\n合成0";
+    }
+
+    void PaintSizeHead(int side)
+    {
+        if (_capHead == null)
+            return;
+        if (side < 1)
+            side = 1;
+        _capHead.text = "MAX\nサイズ" + side.ToString();
+    }
+
+    void ToggleStatMode()
+    {
+        _initialView = !_initialView;
+        Paint(_paintCharacter, _paintConfig);
+    }
+
+    void BuildModeButton()
+    {
+        float height = 48f;
+        float width = _trackW;
+        if (width < 220f)
+            width = 220f;
+        if (_trackW > 8f && width > _trackW)
+            width = _trackW;
+        float y = _firstRowY + _rowH * 0.5f + 12f + height * 0.5f;
+
+        GameObject buttonObject = new GameObject("ButtonStatMode", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
+        buttonObject.transform.SetParent(Root.transform, false);
+        Place(buttonObject.GetComponent<RectTransform>(), _trackX, y, width, height);
+        Image image = buttonObject.GetComponent<Image>();
+        image.sprite = _whiteSprite;
+        image.color = Color.white;
+        image.raycastTarget = true;
+        _modeButton = buttonObject.GetComponent<Button>();
+        _modeButton.targetGraphic = image;
+        _modeButton.onClick.AddListener(ToggleStatMode);
+        GameAudio.BindUi(_modeButton);
+        _modeLabel = CreateText("Label", buttonObject.transform, 22, TextAnchor.MiddleCenter);
+        Stretch(_modeLabel.rectTransform);
+        _modeLabel.raycastTarget = false;
+        _modeLabel.text = "現状ステータス";
     }
 
     void PaintCapHead(BattleBalanceConfig config)
@@ -349,6 +447,8 @@ public sealed class CharacterStatGraph
         _gauges[3] = BuildGauge("SPD", new Color(0.18f, 0.62f, 0.42f, 1f), hp - step * 3f);
         BuildLucRow(hp - step * 4f);
         BuildRgbRow(hp - step * 5f);
+        if (_modeToggle)
+            BuildModeButton();
     }
 
     StatGauge BuildGauge(string label, Color color, float y)

@@ -190,6 +190,48 @@ public class ControllerBattleClass : MonoBehaviour
         }
     }
 
+    // 戦闘中に、より高い所持倍率が付いたとき。受けているダメージは残し、最大HPの増分だけHPを足す。
+    public void RefreshAllyOwnedMultiplier(uint characterId)
+    {
+        if (!_running || characterId == 0 || _production == null)
+            return;
+        bool changed = false;
+        for (int i = 0; i < _units.Count; i++)
+        {
+            BattleUnit unit = _units[i];
+            if (unit == null || !unit.IsAlly || unit.CharacterId != characterId)
+                continue;
+            long previousMax = unit.HpMax;
+            _production.ApplyPersonStats(unit);
+            long delta = unit.HpMax - previousMax;
+            if (delta > 0 && unit.IsLiving())
+                unit.Hp += delta;
+            if (unit.Hp > unit.HpMax)
+                unit.Hp = unit.HpMax;
+            if (unit.Hp < 1 && unit.IsLiving())
+                unit.Hp = 1;
+            changed = true;
+        }
+        if (!changed)
+            return;
+        DrawSide(_allies, true);
+        PaintFrontStatus();
+    }
+
+    public void RenameAlly(uint characterId, string name)
+    {
+        if (!_running || characterId == 0)
+            return;
+        string shown = string.IsNullOrEmpty(name) ? "キャラ" + characterId.ToString() : name;
+        for (int i = 0; i < _units.Count; i++)
+        {
+            BattleUnit unit = _units[i];
+            if (unit == null || !unit.IsAlly || unit.CharacterId != characterId)
+                continue;
+            unit.Name = shown;
+        }
+    }
+
     public void ApplyAllyFusion(CharacterClass character)
     {
         if (!_running || character == null)
@@ -814,7 +856,7 @@ public class ControllerBattleClass : MonoBehaviour
         {
             int count = EnemySpawner.RollBossCount(boss, _config.MaxUnits, rng);
             for (int i = 0; i < count; i++)
-                picks.Add(new EnemySpawnEntry(boss.CharacterId, 1, 1, 1, boss.Level));
+                picks.Add(new EnemySpawnEntry(boss.CharacterId, 1, 1, 1, boss.Level, boss.FusionCount));
         }
         else
         {
@@ -826,14 +868,32 @@ public class ControllerBattleClass : MonoBehaviour
         if (picks.Count > _config.MaxUnits)
             picks.RemoveRange(_config.MaxUnits, picks.Count - _config.MaxUnits);
 
-        List<CellPosition> cells = BattlePlacement.ShuffleCells(_config.FormationSize, picks.Count, rng);
+        List<CellPosition> cells = SavedCells(picks, _config.FormationSize);
+        if (cells == null)
+            cells = BattlePlacement.ShuffleCells(_config.FormationSize, picks.Count, rng);
         for (int i = 0; i < picks.Count && i < cells.Count; i++)
         {
             CharacterClass character = _production.GetCharacter(picks[i].CharacterId);
-            BattleUnit enemy = BattleCharacterFactory.CreateEnemy(character, cells[i].X, cells[i].Y, _nextUnitId++, multiplier, picks[i].Level, _config);
+            int fusion = FusionForSpawn(content, floor, picks[i]);
+            BattleUnit enemy = BattleCharacterFactory.CreateEnemy(character, cells[i].X, cells[i].Y, _nextUnitId++, multiplier, picks[i].Level, _config, fusion);
             if (enemy != null)
                 _units.Add(enemy);
         }
+    }
+
+    // 帯の敵はレベルを帯のままにする。同じキャラの合成+だけ、その階を担当するボスの設定を使う。
+    static int FusionForSpawn(StageBattleContent content, int floor, EnemySpawnEntry pick)
+    {
+        if (pick != null && pick.FusionCount >= 0)
+            return pick.FusionCount;
+        if (content == null || pick == null)
+            return -1;
+        if (content.StageIndex == Constants.BATTLE_STAGE_SHARED || content.StageIndex == Constants.BATTLE_STAGE_GALLERY)
+            return -1;
+        BossFloorSpawn cover = content.BossCovering(floor);
+        if (cover == null || cover.FusionCount < 0 || cover.CharacterId != pick.CharacterId)
+            return -1;
+        return cover.FusionCount;
     }
 
     List<EnemySpawnEntry> RollGalleryEnemies(int floor, IBattleRandom rng)
@@ -856,6 +916,27 @@ public class ControllerBattleClass : MonoBehaviour
             picks.Add(new EnemySpawnEntry(id, 1, 1, 1, level));
         }
         return picks;
+    }
+
+    static List<CellPosition> SavedCells(List<EnemySpawnEntry> picks, int size)
+    {
+        if (picks == null || picks.Count == 0 || size < 1)
+            return null;
+        bool[] used = new bool[size * size + 1];
+        List<CellPosition> cells = new List<CellPosition>();
+        for (int i = 0; i < picks.Count; i++)
+        {
+            int x = picks[i].X;
+            int y = picks[i].Y;
+            if (x < 1 || y < 1 || x > size || y > size)
+                return null;
+            int index = (y - 1) * size + x;
+            if (used[index])
+                return null;
+            used[index] = true;
+            cells.Add(new CellPosition(x, y));
+        }
+        return cells;
     }
 
     void RemoveEnemies()
@@ -3340,7 +3421,7 @@ public class ControllerBattleClass : MonoBehaviour
         _questBoard = new QuestBoard();
         _questBoard.Build(_questOverlay, _font, _production);
         _settings = new SettingsBoard();
-        _settings.Build(_questOverlay, _font, ApplySpeedCap, WatchBattleSpeed8, ApplyAdWatchConfirm, ApplyKeepAwake, ApplyReturnToBattleStage, PushSettingsSave, PushSettingsDeleteSave, PushSettingsTestRgb, PushSettingsTestPixels, PushSettingsTestOwned);
+        _settings.Build(_questOverlay, _font, ApplySpeedCap, WatchBattleSpeed8, ApplyAdWatchConfirm, ApplyKeepAwake, ApplyReturnToBattleStage, PushSettingsSave, PushSettingsDeleteSave, PushSettingsTestRgb, PushSettingsTestPixels, PushSettingsTestOwned, PushSettingsTestExportSave, PushSettingsTestImportSave);
         _messages = new MessageBoard();
         _messages.Build(_questOverlay, _font, _production);
         _items = new ItemBoard();
@@ -3952,6 +4033,30 @@ public class ControllerBattleClass : MonoBehaviour
     void PushSettingsTestOwned()
     {
         GrantFromSettings(() => _production.DebugGrantOwned(10), "所持数を+10しました");
+    }
+
+    // RELEASE_REMOVE_TEST_GRANTS: 設定画面のテスト用セーブファイル。リリース用ビルドの前に消す。
+    void PushSettingsTestExportSave()
+    {
+        if (_production == null || _settings == null)
+            return;
+        _production.ExportTestSave(message =>
+        {
+            if (_settings != null)
+                _settings.SetSaveStatus(message);
+        });
+    }
+
+    // RELEASE_REMOVE_TEST_GRANTS: 設定画面のテスト用セーブファイル。リリース用ビルドの前に消す。
+    void PushSettingsTestImportSave()
+    {
+        if (_production == null || _settings == null)
+            return;
+        _production.ConfirmImportTestSave(message =>
+        {
+            if (_settings != null)
+                _settings.SetSaveStatus(message);
+        });
     }
 
     void GrantFromSettings(Action grant, string message)
