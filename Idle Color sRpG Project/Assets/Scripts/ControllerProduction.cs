@@ -2310,6 +2310,20 @@ public class ControllerProduction : MonoBehaviour
 
         ShowSelectScenePage(0);
         StyleSceneBarButtons();
+        for (int i = 0; i < bar.transform.childCount; i++)
+        {
+            Button button = bar.transform.GetChild(i).GetComponent<Button>();
+            if (button == null)
+                continue;
+            button.onClick.RemoveListener(CloseOpenMessages);
+            button.onClick.AddListener(CloseOpenMessages);
+        }
+    }
+
+    void CloseOpenMessages()
+    {
+        if (ControllerBattle != null)
+            ControllerBattle.CloseMessages();
     }
 
     void StyleSceneBarButtons()
@@ -7015,6 +7029,8 @@ public class ControllerProduction : MonoBehaviour
             ControllerBattleStage.RefreshFloorSliderLimit();
         if (Story != null)
             Story.CatchUp(this);
+        if (_messages != null)
+            _messages.NoteFloorCleared(stageIndex, floor);
         RefreshMessages();
         return advanced;
     }
@@ -17335,14 +17351,14 @@ public class ControllerProduction : MonoBehaviour
         return text;
     }
 
-    public string MessageCostDetail(MessageCost[] costs)
+    public string MessageCostDetail(MessageCost[] costs, bool settled)
     {
         if (costs == null || costs.Length == 0)
             return "";
         string text = "";
         for (int i = 0; i < costs.Length; i++)
         {
-            string line = CostLine(costs[i]);
+            string line = CostLine(costs[i], settled);
             if (line.Length == 0)
                 continue;
             if (text.Length > 0)
@@ -17661,19 +17677,25 @@ public class ControllerProduction : MonoBehaviour
             return CharacterLabel(gift.CharacterId) + " x" + gift.Count.ToString();
         if (gift.Kind == MessageGiftKind.Affection)
             return "好感度 +" + gift.Count.ToString();
+        if (gift.Kind == MessageGiftKind.QuestReward && gift.Reward == QuestRewardKind.GrantPalette)
+            return "全ピクセル × " + gift.RewardAmount.ToString();
         if (gift.Kind == MessageGiftKind.QuestReward)
             return gift.Reward.ToString() + " +" + gift.RewardAmount.ToString();
         return "";
     }
 
-    string CostLine(MessageCost cost)
+    string CostLine(MessageCost cost, bool settled)
     {
         if (cost == null)
             return "";
         if (cost.Kind == MessagePayKind.Rgb)
             return "渡す R " + CurR.ToString() + "/" + cost.R.ToString() + "  G " + CurG.ToString() + "/" + cost.G.ToString() + "  B " + CurB.ToString() + "/" + cost.B.ToString();
         if (cost.Kind == MessagePayKind.Pixel)
-            return "渡すピクセル " + PixelStock((int)cost.R, (int)cost.G, (int)cost.B).ToString() + "/" + cost.Count.ToString();
+        {
+            long need = cost.Count > 0 ? cost.Count : 0;
+            long have = settled ? need : (long)PixelStock((int)cost.R, (int)cost.G, (int)cost.B);
+            return have.ToString() + " / " + need.ToString();
+        }
         if (cost.Kind == MessagePayKind.Owned)
         {
             CharacterClass character = GetCharacter(cost.CharacterId);

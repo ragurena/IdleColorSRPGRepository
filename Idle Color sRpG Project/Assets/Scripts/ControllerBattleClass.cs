@@ -2127,6 +2127,8 @@ public class ControllerBattleClass : MonoBehaviour
         TickQuestBannerMarquee();
         if (_questBoard != null)
             _questBoard.Tick();
+        if (_messages != null)
+            _messages.Tick();
         if (!_stageWiping || _stageWipeMaterial == null)
             return;
         _stageWipeTime += Time.deltaTime;
@@ -3730,6 +3732,12 @@ public class ControllerBattleClass : MonoBehaviour
             }
         }
         RefreshStoryButton();
+    }
+
+    public void CloseMessages()
+    {
+        if (_messages != null && _messages.IsOpen)
+            _messages.Close();
     }
 
     void ToggleMessage()

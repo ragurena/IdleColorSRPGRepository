@@ -44,7 +44,7 @@ public sealed class MessageDirector
         for (int i = 0; i < faces.Length; i++)
         {
             MessageFace face = faces[i];
-            if (face == null || !face.Listed)
+            if (face == null || !face.Listed || MessageScripts.Find(face.Id) == null)
                 continue;
             if (Save.OrderOf(face.Id).Count > 0 || Save.PendingOf(face.Id).Count > 0)
                 return true;
@@ -61,7 +61,7 @@ public sealed class MessageDirector
         for (int i = 0; i < faces.Length; i++)
         {
             MessageFace face = faces[i];
-            if (face == null || !face.Listed)
+            if (face == null || !face.Listed || MessageScripts.Find(face.Id) == null)
                 continue;
             if (IsUnread(face.Id))
                 count++;
@@ -85,7 +85,7 @@ public sealed class MessageDirector
         for (int i = 0; i < faces.Length; i++)
         {
             MessageFace face = faces[i];
-            if (face == null || !face.Listed)
+            if (face == null || !face.Listed || MessageScripts.Find(face.Id) == null)
                 continue;
             List<int> order = Save.OrderOf(face.Id);
             List<int> pending = Save.PendingOf(face.Id);
@@ -98,24 +98,62 @@ public sealed class MessageDirector
             row.Name = face.Name;
             row.IconFile = face.IconFile;
             row.Unread = IsUnread(face.Id);
-            if (order.Count > 0)
-                row.Preview = PreviewOf(talk, order[order.Count - 1]);
-            for (int p = 0; p < pending.Count; p++)
+            string preview = "";
+            for (int n = order.Count - 1; n >= 0; n--)
             {
-                MessageOffer offer = FindOffer(talk, pending[p]);
-                if (offer == null)
+                preview = PreviewOf(talk, order[n]);
+                if (preview.Length == 0)
                     continue;
-                OfferRow item = new OfferRow();
-                item.TalkId = face.Id;
-                item.OfferId = offer.Id;
-                item.Prompt = offer.Prompt;
-                item.Detail = _game.MessageGiftDetail(offer.Gifts);
-                item.Warning = _game.MessageGiftWarning(offer.Gifts);
-                row.Offers.Add(item);
+                break;
             }
+            if (preview.Length == 0 && pending.Count == 0 && !storyReward)
+                continue;
+            row.Preview = preview;
+            List<OfferRow> offers = Offers(face.Id);
+            for (int p = 0; p < offers.Count; p++)
+                row.Offers.Add(offers[p]);
             rows.Add(row);
         }
         return rows;
+    }
+
+    public List<OfferRow> Offers(string talkId)
+    {
+        List<OfferRow> rows = new List<OfferRow>();
+        MessageTalk talk = MessageScripts.Find(talkId);
+        List<int> pending = Save.PendingOf(talkId);
+        List<int> done = Save.DoneOf(talkId);
+        for (int p = 0; p < pending.Count; p++)
+            AddOfferRow(rows, talk, talkId, pending[p], false);
+        for (int d = 0; d < done.Count; d++)
+            AddOfferRow(rows, talk, talkId, done[d], true);
+        return rows;
+    }
+
+    void AddOfferRow(List<OfferRow> rows, MessageTalk talk, string talkId, int offerId, bool accepted)
+    {
+        MessageOffer offer = FindOffer(talk, offerId);
+        if (offer == null)
+            return;
+        OfferRow item = new OfferRow();
+        item.TalkId = talkId;
+        item.OfferId = offer.Id;
+        item.Prompt = offer.Prompt;
+        item.Detail = _game != null ? _game.MessageGiftDetail(offer.Gifts) : "";
+        item.Warning = _game != null ? _game.MessageGiftWarning(offer.Gifts) : "";
+        item.Accepted = accepted;
+        item.Received = offer.Received ?? "";
+        if (offer.Hook != null)
+        {
+            for (int i = 0; i < offer.Hook.Length; i++)
+            {
+                if (offer.Hook[i] == null)
+                    continue;
+                item.HookId = offer.Hook[i].Id;
+                break;
+            }
+        }
+        rows.Add(item);
     }
 
     public List<ThreadLine> Thread(string talkId)
@@ -283,7 +321,14 @@ public sealed class MessageDirector
 
     bool CatchUpOffer(MessageTalk talk, MessageOffer offer)
     {
-        if (Save.Has(Save.PendingOf(talk.Id), offer.Id) || Save.Has(Save.DoneOf(talk.Id), offer.Id))
+        if (Save.Has(Save.DoneOf(talk.Id), offer.Id))
+        {
+            List<int> order = Save.OrderOf(talk.Id);
+            int before = order.Count;
+            AppendHook(talk.Id, offer);
+            return order.Count != before;
+        }
+        if (Save.Has(Save.PendingOf(talk.Id), offer.Id))
             return false;
         if (offer.When == null || offer.When.Length == 0)
             return false;
@@ -414,7 +459,7 @@ public sealed class MessageDirector
             }
         }
         if (quest.Costs != null && quest.Costs.Length > 0)
-            text += "\n" + _game.MessageCostDetail(quest.Costs);
+            text += "\n" + _game.MessageCostDetail(quest.Costs, state.Sent);
         if (state.Sent)
             text += "\n送信済み";
         return text;
@@ -502,5 +547,45 @@ public sealed class MessageDirector
         if (order == null || order.Contains(id))
             return;
         order.Add(id);
+    }
+
+    public bool NoteBoardClosed()
+    {
+        if (Save.GateOf(MessageScripts.AfterTastyGate) != 0)
+            return false;
+        if (!LineWasRead("itsumen", MessageScripts.TastyStampLine))
+            return false;
+        Save.SetGate(MessageScripts.AfterTastyGate, 1);
+        if (TargetFloorAlreadyCleared())
+            Save.SetGate(MessageScripts.AfterTastyGate, 2);
+        return true;
+    }
+
+    bool TargetFloorAlreadyCleared()
+    {
+        if (_game == null)
+            return false;
+        return _game.GetHighestClearedBattleFloor(2) >= 1
+            || _game.GetHighestClearedBattleFloor(1) >= 230;
+    }
+
+    public void NoteFloorCleared(int stage, int floor)
+    {
+        if (Save.GateOf(MessageScripts.AfterTastyGate) != 1)
+            return;
+        bool match = (stage == 2 && floor == 1) || (stage == 1 && floor == 230);
+        if (!match)
+            return;
+        Save.SetGate(MessageScripts.AfterTastyGate, 2);
+    }
+
+    bool LineWasRead(string talkId, int lineId)
+    {
+        List<int> order = Save.OrderOf(talkId);
+        int index = order.IndexOf(lineId);
+        if (index < 0)
+            return false;
+        int readIndex = order.IndexOf(Save.ReadOf(talkId));
+        return readIndex >= index;
     }
 }

@@ -8,7 +8,9 @@ public enum MessageLineKind
 {
     Text,
     Stamp,
-    Quest
+    Quest,
+    System,
+    Link
 }
 
 public enum MessageCondKind
@@ -23,7 +25,8 @@ public enum MessageCondKind
     AuthoredLevelAtLeast,
     CharacterLevelAtLeast,
     CompanionsAtLeast,
-    ProtagonistSpecialty
+    ProtagonistSpecialty,
+    Gate
 }
 
 public enum MessagePayKind
@@ -49,26 +52,34 @@ public sealed class MessageFace
     public readonly string IconFile;
     public readonly bool Listed;
     public readonly int PersonId;
+    // true のトークは、吹き出しに発言者の名前を出す。
+    public readonly bool Group;
     public readonly bool HasIconColor;
     public readonly Color IconColor;
 
     public MessageFace(string id, string name, string iconFile, bool listed, int personId)
-        : this(id, name, iconFile, listed, personId, false, default(Color))
+        : this(id, name, iconFile, listed, personId, false, default(Color), personId == 0)
     {
     }
 
     public MessageFace(string id, string name, string iconFile, bool listed, int personId, Color iconColor)
-        : this(id, name, iconFile, listed, personId, true, iconColor)
+        : this(id, name, iconFile, listed, personId, true, iconColor, personId == 0)
     {
     }
 
-    MessageFace(string id, string name, string iconFile, bool listed, int personId, bool hasIconColor, Color iconColor)
+    public MessageFace(string id, string name, string iconFile, bool listed, int personId, Color iconColor, bool group)
+        : this(id, name, iconFile, listed, personId, true, iconColor, group)
+    {
+    }
+
+    MessageFace(string id, string name, string iconFile, bool listed, int personId, bool hasIconColor, Color iconColor, bool group)
     {
         Id = id;
         Name = name;
         IconFile = iconFile;
         Listed = listed;
         PersonId = personId;
+        Group = group;
         HasIconColor = hasIconColor;
         IconColor = iconColor;
     }
@@ -189,14 +200,22 @@ public sealed class MessageOffer
     public readonly string Prompt;
     public readonly MessageGift[] Gifts;
     public readonly MessageLine[] Hook;
+    // 受け取ったあとに出すアナウンス。空なら出さない。
+    public readonly string Received;
 
     public MessageOffer(int id, MessageCond[] when, string prompt, MessageGift[] gifts, MessageLine[] hook)
+        : this(id, when, prompt, gifts, hook, "")
+    {
+    }
+
+    public MessageOffer(int id, MessageCond[] when, string prompt, MessageGift[] gifts, MessageLine[] hook, string received)
     {
         Id = id;
         When = when ?? new MessageCond[0];
         Prompt = string.IsNullOrEmpty(prompt) ? "受け取りますか？" : prompt;
         Gifts = gifts ?? new MessageGift[0];
         Hook = hook ?? new MessageLine[0];
+        Received = received ?? "";
     }
 }
 
@@ -308,6 +327,8 @@ public sealed class MessageSave
     public readonly Dictionary<string, List<int>> Pending = new Dictionary<string, List<int>>();
     public readonly Dictionary<string, List<int>> Done = new Dictionary<string, List<int>>();
     public readonly Dictionary<string, MessageQuestState> Quests = new Dictionary<string, MessageQuestState>();
+    // 0 は未着手。1 は見たあとに画面を閉じた。2 は、そのあと条件のクリアが起きた。
+    public readonly Dictionary<string, int> Gates = new Dictionary<string, int>();
 
     public void Clear()
     {
@@ -316,6 +337,7 @@ public sealed class MessageSave
         Pending.Clear();
         Done.Clear();
         Quests.Clear();
+        Gates.Clear();
     }
 
     public MessageSave Copy()
@@ -335,6 +357,8 @@ public sealed class MessageSave
                 state.Baselines.Add(pair.Value.Baselines[i]);
             copy.Quests[pair.Key] = state;
         }
+        foreach (KeyValuePair<string, int> pair in Gates)
+            copy.Gates[pair.Key] = pair.Value;
         return copy;
     }
 
@@ -357,6 +381,8 @@ public sealed class MessageSave
                 state.Baselines.Add(pair.Value.Baselines[i]);
             Quests[pair.Key] = state;
         }
+        foreach (KeyValuePair<string, int> pair in source.Gates)
+            Gates[pair.Key] = pair.Value;
     }
 
     public List<int> OrderOf(string talkId)
@@ -398,6 +424,21 @@ public sealed class MessageSave
         return state;
     }
 
+    public int GateOf(string gateId)
+    {
+        int value;
+        if (string.IsNullOrEmpty(gateId) || !Gates.TryGetValue(gateId, out value))
+            return 0;
+        return value;
+    }
+
+    public void SetGate(string gateId, int value)
+    {
+        if (string.IsNullOrEmpty(gateId))
+            return;
+        Gates[gateId] = value;
+    }
+
     public void Write(System.IO.StreamWriter sw)
     {
         if (sw == null)
@@ -423,6 +464,12 @@ public sealed class MessageSave
                     line += "," + state.Baselines[i].ToString(CultureInfo.InvariantCulture);
             }
             sw.WriteLine(line);
+        }
+        foreach (KeyValuePair<string, int> pair in Gates)
+        {
+            if (pair.Value <= 0 || string.IsNullOrEmpty(pair.Key))
+                continue;
+            sw.WriteLine("MessageGate[" + pair.Key + "]," + pair.Value.ToString(CultureInfo.InvariantCulture));
         }
     }
 
@@ -467,6 +514,18 @@ public sealed class MessageSave
                     state.Baselines.Add(number);
                 }
             }
+            return true;
+        }
+        if (key.StartsWith("MessageGate[", StringComparison.Ordinal) && key.EndsWith("]"))
+        {
+            string gateId = Inside(key, "MessageGate[");
+            if (values.Length < 2)
+                return true;
+            int value;
+            if (!int.TryParse(values[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out value) || value < 1)
+                value = 0;
+            if (value > 0)
+                Gates[gateId] = value;
             return true;
         }
         return false;

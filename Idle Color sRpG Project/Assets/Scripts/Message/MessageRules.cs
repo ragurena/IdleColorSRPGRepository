@@ -54,6 +54,8 @@ public static class MessageRules
             return save != null && save.Has(save.DoneOf(TalkIdOfOffer(cond.Arg)), cond.Arg) ? 1 : 0;
         if (cond.Kind == MessageCondKind.ProtagonistSpecialty)
             return game.ProtagonistHasSpecialty((CharacterAttribute)cond.Arg) ? 1 : 0;
+        if (cond.Kind == MessageCondKind.Gate)
+            return save != null && save.GateOf(cond.Key) >= 2 ? 1 : 0;
         MessageFace face = MessageRoster.Find(cond.Key);
         int personId = face != null ? face.PersonId : 0;
         if (cond.Kind == MessageCondKind.AffectionAtLeast)
@@ -85,6 +87,8 @@ public static class MessageRules
         if (cond == null)
             return "";
         if (cond.Kind == MessageCondKind.Always)
+            return "";
+        if (cond.Kind == MessageCondKind.Gate)
             return "";
         long current = Raw(cond, game, save);
         long target = cond.Target < 0 ? 0 : cond.Target;
@@ -127,6 +131,8 @@ public static class MessageRules
             return "仲間にした種類";
         if (cond.Kind == MessageCondKind.ProtagonistSpecialty)
             return "得意属性";
+        if (cond.Kind == MessageCondKind.Gate)
+            return "確認後のクリア";
         return "";
     }
 
@@ -140,6 +146,14 @@ public static class MessageRules
             return "";
         if (line.Kind == MessageLineKind.Stamp)
             return "スタンプ";
+        if (line.Kind == MessageLineKind.System)
+            return Short(line.Body);
+        if (line.Kind == MessageLineKind.Link)
+        {
+            if (!string.IsNullOrEmpty(line.Body) && line.Body.IndexOf('@') >= 0)
+                return line.Body;
+            return "Xアカウント";
+        }
         if (quest != null && line.Id == quest.SendId)
             return Short(quest.SendText);
         return Short(line.Body);
@@ -215,6 +229,9 @@ public sealed class OfferRow
     public string Prompt;
     public string Detail;
     public string Warning;
+    public bool Accepted;
+    public int HookId;
+    public string Received;
 }
 
 public sealed class ThreadLine

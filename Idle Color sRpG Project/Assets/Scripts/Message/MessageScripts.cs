@@ -1,55 +1,96 @@
 // 各トークの中身。一覧の id と Talk の id を揃える。
 // 発言番号と差し出し番号は、そのトークの中で重ならないようにする。一度付けた番号は変えない。
 // まとまりは上から順。前のまとまりが届いてから、条件がそろったときに末尾へ足す。
-// 差し出しは前を待たない。条件がそろったら一覧の直下で「はい」を待つ。
+// 差し出しは前を待たない。条件がそろったら、トークの末尾にアナウンスで「はい」を待つ。
+// プレゼントは Present で作る。案内文、中身、受け取り後のアナウンスを渡す。そのあとの発言は続けて書ける。
 // ピクセルの色は 0, 32, 64, 96, 128, 160, 192, 224, 255。
-// スタンプ画像は Assets/StreamingAssets/message/stamp/ 。
+// スタンプ画像は Assets/StreamingAssets/message/stamp/ 。楽しみスタンプ.png、それなのスタンプ.png、お願いスタンプ.png、感謝スタンプ.png、美味しいスタンプ.png は仮画像。
 public static class MessageScripts
 {
+    // 美味しいスタンプ（いつメンの発言8）を見て画面を閉じたとき、スライムの森1階かチュートリアル230階をすでにクリアしていれば届く。まだなら、そのあとクリアしたときに届く。
+    public const string AfterTastyGate = "itsumen_after_tasty";
+    public const int TastyStampLine = 8;
+
     public static readonly MessageTalk[] All =
     {
-        Talk("chigusa", new MessageQuest[]
-        {
-            Quest("chigusa_q1", 3, 4, "あいさつを返す", new MessageCond[] { Cond.Always() }, false,
-                "おはよう",
-                new MessageCost[0],
-                new MessageGift[] { Gift.Rgb(100, 100, 100), Gift.Affection("chigusa", 1) }),
-        },
+        Talk("office", new MessageQuest[0],
             Chapter(new MessageCond[] { Cond.Always() },
-                Line.Say(1, "chigusa", "おはよう。メッセージ、届いてる？"),
-                Line.Say(2, "chigusa", "届いてたら、あいさつを返して。")),
-            Chapter(new MessageCond[] { Cond.Always() },
-                Line.Quest(3, "chigusa_q1")),
-            Chapter(new MessageCond[] { Cond.QuestSent("chigusa_q1") },
-                Line.Say(5, "chigusa", "報告ありがとう。")),
-            Offer(80, new MessageCond[] { Cond.Affection("chigusa", 1) }, "受け取りますか？",
-                new MessageGift[] { Gift.Rgb(50, 0, 0) },
-                Line.Mine(81, "ありがとう"),
-                Line.Say(82, "chigusa", "どういたしまして。"))),
+                Line.Say(1, "office", "ピクセルアカデミー ピクア！のダウンロードありがとうございます。")),
+            Chapter(new MessageCond[] { Cond.Stage(1, 100) },
+                Line.Say(2, "office", "チュートリアルクリアおめでとうございます\n引き続きピクア！をお楽しみください。")),
+            Present(10, new MessageCond[] { Cond.Stage(1, 100) },
+                "ダウンロード記念プレゼントを受け取りますか？",
+                new MessageGift[]
+                {
+                    Gift.Rgb(10000, 10000, 10000),
+                    Gift.Reward(QuestRewardKind.GrantPalette, 100, 0),
+                },
+                "プレゼントを受け取りました",
+                Line.Say(11, "office", "ご感想やご意見、お問い合わせは開発者Xアカウントまたはメールにお寄せいただけますと幸いです。"),
+                Line.Link(12, "office", "https://x.com/Rag_gamediv"),
+                Line.Link(13, "office", "pixapikua@gmail.com"))),
 
-        Talk("present", new MessageQuest[0],
-            // 100000以上の番号は、ストーリー報酬のログが使う。ここには付けない。
+        Talk("academy", new MessageQuest[0],
             Notice(new MessageCond[] { Cond.ProtagonistSpecialty(CharacterAttribute.Fire) },
-                Line.Say(1, "present", "火属性のキャラを5体読み込んだか、モアを作者とするキャラが500回以上生成されました。"),
-                Line.Say(2, "present", "条件を達成したので、主人公の得意属性に火が加わりました。")),
+                Line.Say(1, "academy", "火属性のキャラを5体読み込んだか、モアを作者とするキャラが500回以上生成されました。"),
+                Line.Say(2, "academy", "条件を達成したので、主人公の得意属性に火が加わりました。")),
             Notice(new MessageCond[] { Cond.ProtagonistSpecialty(CharacterAttribute.Grass) },
-                Line.Say(3, "present", "草属性のキャラを5体読み込んだか、チグサを作者とするキャラが500回以上生成されました。"),
-                Line.Say(4, "present", "条件を達成したので、主人公の得意属性に草が加わりました。")),
+                Line.Say(3, "academy", "草属性のキャラを5体読み込んだか、チグサを作者とするキャラが500回以上生成されました。"),
+                Line.Say(4, "academy", "条件を達成したので、主人公の得意属性に草が加わりました。")),
             Notice(new MessageCond[] { Cond.ProtagonistSpecialty(CharacterAttribute.Water) },
-                Line.Say(5, "present", "水属性のキャラを5体読み込んだか、ソウガを作者とするキャラが500回以上生成されました。"),
-                Line.Say(6, "present", "条件を達成したので、主人公の得意属性に水が加わりました。")),
+                Line.Say(5, "academy", "水属性のキャラを5体読み込んだか、ソウガを作者とするキャラが500回以上生成されました。"),
+                Line.Say(6, "academy", "条件を達成したので、主人公の得意属性に水が加わりました。")),
             Notice(new MessageCond[] { Cond.ProtagonistSpecialty(CharacterAttribute.Light) },
-                Line.Say(7, "present", "光属性のキャラを5体読み込みました。"),
-                Line.Say(8, "present", "条件を達成したので、主人公の得意属性に光が加わりました。")),
+                Line.Say(7, "academy", "光属性のキャラを5体読み込みました。"),
+                Line.Say(8, "academy", "条件を達成したので、主人公の得意属性に光が加わりました。")),
             Notice(new MessageCond[] { Cond.ProtagonistSpecialty(CharacterAttribute.Dark) },
-                Line.Say(9, "present", "闇属性のキャラを5体読み込みました。"),
-                Line.Say(10, "present", "条件を達成したので、主人公の得意属性に闇が加わりました。"))),
+                Line.Say(9, "academy", "闇属性のキャラを5体読み込みました。"),
+                Line.Say(10, "academy", "条件を達成したので、主人公の得意属性に闇が加わりました。"))),
 
-        Talk("class", new MessageQuest[0],
+        Talk("itsumen", new MessageQuest[0],
             Chapter(new MessageCond[] { Cond.Always() },
-                Line.Say(1, "chigusa", "みんな、集合しよ。"),
-                Line.Say(2, "moa", "いま行く。"),
-                Line.Stamp(3, "moa", "stamp_hi.png"))),
+                Line.System(1, "以前のメッセージは復元できませんでした"),
+                Line.Say(2, "hinata", "やっと実習！"),
+                Line.Stamp(3, "asagi", "楽しみスタンプ.png")),
+            Chapter(new MessageCond[] { Cond.Stage(1, 80) },
+                Line.Say(4, "hinata", "なんか、一回撤退してから出撃し直すと、キャラの体力回復するな"),
+                Line.Stamp(5, "asagi", "それなのスタンプ.png")),
+            Chapter(new MessageCond[] { Cond.MainCleared(46) },
+                Line.Say(6, "hinata", "敵から時々ドロップしてるやつ、経験値のアイテムなのな"),
+                Line.Say(7, "asagi", "アイテム一覧から使える"),
+                Line.Stamp(8, "asagi", "美味しいスタンプ.png")),
+            Chapter(new MessageCond[] { Cond.Gate(AfterTastyGate) },
+                Line.Say(9, "hinata", "敵、急に強くなったな"),
+                Line.Stamp(10, "asagi", "それなのスタンプ.png"),
+                Line.Say(11, "hinata", "回復機能、気になるな"),
+                Line.Say(12, "asagi", "味方倒されても復活できるらしい"))),
+
+        Talk("chigusa", new MessageQuest[0],
+            Chapter(new MessageCond[] { Cond.Stage(1, 110) },
+                Line.Say(1, "chigusa", "次の実習、よろしくね")),
+            Chapter(new MessageCond[] { Cond.Stage(1, 130) },
+                Line.Say(2, "chigusa", "こっちは草キャラを使うから、炎キャラを育てておくといいかもね"))),
+
+        Talk("asagi", new MessageQuest[]
+        {
+            Quest("asagi_black", 16, 17, "黒ピクセルを2500個渡す", new MessageCond[] { Cond.Always() }, false,
+                "どうぞ",
+                new MessageCost[] { Cost.Pixel(0, 0, 0, 2500) },
+                new MessageGift[0]),
+        },
+            Chapter(new MessageCond[] { Cond.MainClaimed(32) },
+                Line.System(10, "以前のメッセージは復元できませんでした"),
+                Line.Say(11, "asagi", "課題ちょいムズ"),
+                Line.Say(12, "asagi", "作者が生産担当するとレベルが上がるの知ってる？"),
+                Line.Say(13, "asagi", "試しに黒ピクセル生産してみてよ"),
+                Line.Say(14, "asagi", "そして2500ピクセルください"),
+                Line.Stamp(15, "asagi", "お願いスタンプ.png"),
+                Line.Quest(16, "asagi_black")),
+            Chapter(new MessageCond[] { Cond.QuestSent("asagi_black") },
+                Line.Stamp(18, "asagi", "感謝スタンプ.png"))),
+
+        // 100000以上の番号は、ストーリー報酬のログが使う。属性のお知らせはアカデミーからのお知らせへ移した。
+        Talk("present", new MessageQuest[0]),
     };
 
     public static MessageTalk Find(string id)
@@ -79,9 +120,11 @@ public static class MessageScripts
         return new MessageChapterBlock(new MessageChapter(when, lines, true));
     }
 
-    static MessageBlock Offer(int id, MessageCond[] when, string prompt, MessageGift[] gifts, params MessageLine[] hook)
+    // 案内文、中身、受け取り後のアナウンス。受け取ったあとも案内は残り、「はい」は押せなくなる。
+    // そのあとに書く発言は、受け取り後のアナウンスの次に届く。
+    static MessageBlock Present(int id, MessageCond[] when, string announce, MessageGift[] gifts, string received, params MessageLine[] after)
     {
-        return new MessageOfferBlock(new MessageOffer(id, when, prompt, gifts, hook));
+        return new MessageOfferBlock(new MessageOffer(id, when, announce, gifts, after, received));
     }
 
     static MessageQuest Quest(string id, int plateId, int sendId, string title, MessageCond[] when, bool fromNow, string sendText, MessageCost[] costs, MessageGift[] reward)
@@ -146,6 +189,11 @@ public static class Cond
     {
         return new MessageCond(MessageCondKind.ProtagonistSpecialty, (int)attribute, 0, 1, "", 0);
     }
+
+    public static MessageCond Gate(string gateId)
+    {
+        return new MessageCond(MessageCondKind.Gate, 0, 0, 1, gateId, 0);
+    }
 }
 
 public static class Line
@@ -163,6 +211,16 @@ public static class Line
     public static MessageLine Stamp(int id, string speakerId, string fileName)
     {
         return new MessageLine(id, speakerId, false, MessageLineKind.Stamp, fileName, "");
+    }
+
+    public static MessageLine System(int id, string text)
+    {
+        return new MessageLine(id, "", false, MessageLineKind.System, text, "");
+    }
+
+    public static MessageLine Link(int id, string speakerId, string url)
+    {
+        return new MessageLine(id, speakerId, false, MessageLineKind.Link, url, "");
     }
 
     public static MessageLine Quest(int id, string questId)

@@ -27,6 +27,13 @@ public sealed class MessageBoard
     Button _jumpBottom;
     string _talkId = "";
     readonly List<PlateView> _plates = new List<PlateView>();
+    readonly List<int> _heldLineIds = new List<int>();
+    GameObject _typingRow;
+    readonly Text[] _typingDots = new Text[3];
+    Text _typingName;
+    float _typingUntil;
+    float _typingStepAt;
+    int _typingPhase;
 
     public bool IsOpen
     {
@@ -76,9 +83,15 @@ public sealed class MessageBoard
 
     public void Close()
     {
+        ClearTyping();
+        bool noted = _game != null && _game.Messages != null && _game.Messages.NoteBoardClosed();
         if (_root != null)
             _root.SetActive(false);
         _talkId = "";
+        if (!noted || _game == null)
+            return;
+        _game.RefreshMessages();
+        _game.NoteMessageRead();
     }
 
     public void Refresh()
@@ -227,6 +240,7 @@ public sealed class MessageBoard
         sendRect.sizeDelta = new Vector2(128f, 60f);
         _send.onClick.AddListener(PushSend);
         _sendLabel = _send.GetComponentInChildren<Text>();
+        BuildTyping(bar.transform);
 
         _jumpTop.transform.SetAsLastSibling();
         _jumpBottom.transform.SetAsLastSibling();
@@ -236,6 +250,7 @@ public sealed class MessageBoard
 
     void ShowList()
     {
+        ClearTyping();
         _talkId = "";
         if (_talkPage != null)
             _talkPage.SetActive(false);
@@ -341,41 +356,6 @@ public sealed class MessageBoard
             dotRect.anchoredPosition = new Vector2(-20f, 0f);
             dotRect.sizeDelta = new Vector2(18f, 18f);
         }
-
-        for (int i = 0; i < row.Offers.Count; i++)
-            CreateOffer(box.transform, row.Offers[i]);
-    }
-
-    void CreateOffer(Transform parent, OfferRow offer)
-    {
-        Image plate = CreateImage("Offer_" + offer.OfferId.ToString(), parent, new Color(0.86f, 0.88f, 0.9f, 1f));
-        LayoutElement layout = plate.gameObject.AddComponent<LayoutElement>();
-        layout.minHeight = 132f;
-        layout.preferredHeight = 132f;
-        Text body = CreateText("Text", plate.transform, 25, TextAnchor.UpperLeft);
-        body.color = new Color(0.25f, 0.28f, 0.32f, 1f);
-        string text = offer.Prompt;
-        if (!string.IsNullOrEmpty(offer.Detail))
-            text += "\n" + offer.Detail;
-        if (!string.IsNullOrEmpty(offer.Warning))
-            text += "\n" + offer.Warning;
-        body.text = text;
-        RectTransform bodyRect = body.rectTransform;
-        bodyRect.anchorMin = Vector2.zero;
-        bodyRect.anchorMax = Vector2.one;
-        bodyRect.offsetMin = new Vector2(16f, 12f);
-        bodyRect.offsetMax = new Vector2(-150f, -8f);
-
-        Button yes = CreateButton("ButtonMessageAccept_" + offer.TalkId + "_" + offer.OfferId.ToString(), plate.transform, "はい", new Color(0.28f, 0.55f, 0.34f, 1f));
-        RectTransform yesRect = yes.GetComponent<RectTransform>();
-        yesRect.anchorMin = new Vector2(1f, 0.5f);
-        yesRect.anchorMax = new Vector2(1f, 0.5f);
-        yesRect.pivot = new Vector2(1f, 0.5f);
-        yesRect.anchoredPosition = new Vector2(-16f, 0f);
-        yesRect.sizeDelta = new Vector2(120f, 64f);
-        string talkId = offer.TalkId;
-        int offerId = offer.OfferId;
-        yes.onClick.AddListener(() => PushAccept(talkId, offerId));
     }
 
     void FillTalk()
@@ -385,10 +365,34 @@ public sealed class MessageBoard
         Clear(_talkContent);
         _plates.Clear();
         MessageFace talkFace = MessageRoster.Find(_talkId);
-        bool group = talkFace == null || talkFace.PersonId == 0;
+        bool group = talkFace == null || talkFace.Group;
         List<ThreadLine> lines = _game.Messages.Thread(_talkId);
+        List<OfferRow> offers = _game.Messages.Offers(_talkId);
+        List<int> shown = new List<int>();
         for (int i = 0; i < lines.Count; i++)
+        {
+            for (int o = 0; o < offers.Count; o++)
+            {
+                OfferRow offer = offers[o];
+                if (offer == null || !offer.Accepted || offer.HookId != lines[i].LineId || shown.Contains(offer.OfferId))
+                    continue;
+                CreateOffer(offer);
+                if (!string.IsNullOrEmpty(offer.Received))
+                    CreateReceivedAnnounce(offer.Received);
+                shown.Add(offer.OfferId);
+            }
+            if (string.IsNullOrEmpty(lines[i].Text) && lines[i].Kind != MessageLineKind.Stamp)
+                continue;
+            if (_heldLineIds.Contains(lines[i].LineId))
+                continue;
             CreateBubble(lines[i], group);
+        }
+        for (int o = 0; o < offers.Count; o++)
+        {
+            if (offers[o] == null || offers[o].Accepted || shown.Contains(offers[o].OfferId))
+                continue;
+            CreateOffer(offers[o]);
+        }
         PaintPrompt();
         Canvas.ForceUpdateCanvases();
         if (_talkScroll != null)
@@ -399,11 +403,13 @@ public sealed class MessageBoard
     void CreateBubble(ThreadLine line, bool group)
     {
         bool player = line.FromPlayer;
-        bool showName = group && !player && line.Kind == MessageLineKind.Text && !string.IsNullOrEmpty(line.SpeakerName);
-        float height = BubbleHeight(line.Text, line.Kind == MessageLineKind.Stamp);
+        bool system = line.Kind == MessageLineKind.System;
+        bool link = line.Kind == MessageLineKind.Link;
+        bool showName = group && !player && !system && (line.Kind == MessageLineKind.Text || link) && !string.IsNullOrEmpty(line.SpeakerName);
+        float height = system ? 80f : BubbleHeight(line.Text, line.Kind == MessageLineKind.Stamp);
         if (showName)
             height += 28f;
-        if (!player && line.Kind != MessageLineKind.Quest && height < 100f)
+        if (!player && line.Kind != MessageLineKind.Quest && !system && height < 100f)
             height = 100f;
         GameObject row = new GameObject("Line_" + line.LineId.ToString(), typeof(RectTransform), typeof(LayoutElement));
         row.transform.SetParent(_talkContent, false);
@@ -412,7 +418,7 @@ public sealed class MessageBoard
         layout.preferredHeight = height;
         RectTransform rowRect = row.GetComponent<RectTransform>();
 
-        if (!player && line.Kind != MessageLineKind.Quest)
+        if (!player && line.Kind != MessageLineKind.Quest && !system)
         {
             Image icon = CreateImage("Icon", row.transform, Color.white);
             PaintFace(icon, MessageRoster.Find(line.SpeakerId), line.IconFile);
@@ -427,6 +433,11 @@ public sealed class MessageBoard
         if (line.Kind == MessageLineKind.Quest)
         {
             CreateQuestPlate(line, rowRect);
+            return;
+        }
+        if (system)
+        {
+            CreateSystemLine(line, rowRect);
             return;
         }
         if (line.Kind == MessageLineKind.Stamp)
@@ -493,13 +504,210 @@ public sealed class MessageBoard
 
         Text body = CreateText("Text", bubble.transform, 27, TextAnchor.MiddleLeft);
         body.text = line.Text;
-        body.color = new Color(0.12f, 0.14f, 0.18f, 1f);
+        body.color = link
+            ? new Color(0.12f, 0.35f, 0.75f, 1f)
+            : new Color(0.12f, 0.14f, 0.18f, 1f);
         body.alignByGeometry = true;
         RectTransform bodyRect = body.rectTransform;
         bodyRect.anchorMin = Vector2.zero;
         bodyRect.anchorMax = Vector2.one;
         bodyRect.offsetMin = new Vector2(16f, pad);
         bodyRect.offsetMax = new Vector2(-16f, -textTop);
+        if (!link)
+            return;
+        Button open = bubble.gameObject.AddComponent<Button>();
+        open.targetGraphic = bubble;
+        string url = OpenAddress(line.Text);
+        open.onClick.AddListener(() => Application.OpenURL(url));
+        GameAudio.BindUi(open);
+    }
+
+    static string OpenAddress(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return "";
+        string trimmed = text.Trim();
+        if (trimmed.IndexOf('@') >= 0 && trimmed.IndexOf(':') < 0)
+            return "mailto:" + trimmed;
+        return trimmed;
+    }
+
+    void CreateOffer(OfferRow offer)
+    {
+        List<string> lines = new List<string>();
+        if (!string.IsNullOrEmpty(offer.Prompt))
+            lines.Add(offer.Prompt);
+        AppendLines(lines, offer.Detail);
+        AppendLines(lines, offer.Warning);
+        if (lines.Count == 0)
+            lines.Add("");
+        float width = 420f;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            float lineWidth = QuestWidth(lines[i]);
+            if (OfferLineIcon(lines[i]) != null)
+                lineWidth += 44f;
+            if (lineWidth > width)
+                width = lineWidth;
+        }
+        float height = 20f + lines.Count * 40f + 84f;
+        GameObject row = new GameObject("Offer_" + offer.OfferId.ToString(), typeof(RectTransform), typeof(LayoutElement));
+        row.transform.SetParent(_talkContent, false);
+        LayoutElement layout = row.GetComponent<LayoutElement>();
+        layout.minHeight = height;
+        layout.preferredHeight = height;
+
+        Image bubble = CreateImage("Bubble", row.transform, new Color(0.82f, 0.84f, 0.86f, 1f));
+        bubble.sprite = MessageImages.Round();
+        bubble.type = Image.Type.Sliced;
+        RectTransform bubbleRect = bubble.rectTransform;
+        bubbleRect.anchorMin = new Vector2(0.5f, 0f);
+        bubbleRect.anchorMax = new Vector2(0.5f, 1f);
+        bubbleRect.pivot = new Vector2(0.5f, 0.5f);
+        bubbleRect.offsetMin = new Vector2(-width * 0.5f, 8f);
+        bubbleRect.offsetMax = new Vector2(width * 0.5f, -8f);
+
+        for (int i = 0; i < lines.Count; i++)
+            CreateOfferLine(bubble.transform, lines[i], i);
+
+        Button yes = CreateButton("ButtonMessageAccept_" + offer.TalkId + "_" + offer.OfferId.ToString(), bubble.transform, "はい", new Color(0.28f, 0.55f, 0.34f, 1f));
+        RectTransform yesRect = yes.GetComponent<RectTransform>();
+        yesRect.anchorMin = new Vector2(0.5f, 0f);
+        yesRect.anchorMax = new Vector2(0.5f, 0f);
+        yesRect.pivot = new Vector2(0.5f, 0f);
+        yesRect.anchoredPosition = new Vector2(0f, 12f);
+        yesRect.sizeDelta = new Vector2(120f, 56f);
+        string talkId = offer.TalkId;
+        int offerId = offer.OfferId;
+        if (offer.Accepted)
+        {
+            Color dark = new Color(0.45f, 0.48f, 0.52f, 1f);
+            ColorBlock colors = yes.colors;
+            colors.normalColor = dark;
+            colors.highlightedColor = dark;
+            colors.pressedColor = dark;
+            colors.selectedColor = dark;
+            colors.disabledColor = dark;
+            yes.colors = colors;
+            yes.interactable = false;
+            Image image = yes.GetComponent<Image>();
+            if (image != null)
+                image.color = dark;
+            Text label = yes.GetComponentInChildren<Text>();
+            if (label != null)
+                label.color = new Color(0.78f, 0.8f, 0.82f, 1f);
+            return;
+        }
+        yes.onClick.AddListener(() => PushAccept(talkId, offerId));
+    }
+
+    void CreateReceivedAnnounce(string text)
+    {
+        ThreadLine line = new ThreadLine();
+        line.Kind = MessageLineKind.System;
+        line.Text = text ?? "";
+        CreateBubble(line, false);
+    }
+
+    void CreateOfferLine(Transform parent, string text, int index)
+    {
+        Sprite icon = OfferLineIcon(text);
+        float textWidth = OfferTextWidth(text, 24);
+        float iconSize = icon != null ? 36f : 0f;
+        float gap = icon != null ? 8f : 0f;
+        float total = iconSize + gap + textWidth;
+        float start = -total * 0.5f;
+
+        GameObject line = new GameObject("Line", typeof(RectTransform));
+        line.transform.SetParent(parent, false);
+        RectTransform lineRect = line.GetComponent<RectTransform>();
+        lineRect.anchorMin = new Vector2(0f, 1f);
+        lineRect.anchorMax = new Vector2(1f, 1f);
+        lineRect.pivot = new Vector2(0.5f, 1f);
+        lineRect.anchoredPosition = new Vector2(0f, -8f - index * 40f);
+        lineRect.sizeDelta = new Vector2(-24f, 40f);
+
+        if (icon != null)
+        {
+            Image image = CreateImage("Icon", line.transform, Color.white);
+            image.sprite = icon;
+            image.preserveAspect = true;
+            RectTransform iconRect = image.rectTransform;
+            iconRect.anchorMin = new Vector2(0.5f, 0.5f);
+            iconRect.anchorMax = new Vector2(0.5f, 0.5f);
+            iconRect.pivot = new Vector2(0.5f, 0.5f);
+            iconRect.anchoredPosition = new Vector2(start + iconSize * 0.5f, 0f);
+            iconRect.sizeDelta = new Vector2(iconSize, iconSize);
+        }
+
+        Text body = CreateText("Text", line.transform, 24, TextAnchor.MiddleCenter);
+        body.text = text;
+        body.color = new Color(0.28f, 0.30f, 0.34f, 1f);
+        RectTransform bodyRect = body.rectTransform;
+        bodyRect.anchorMin = new Vector2(0.5f, 0.5f);
+        bodyRect.anchorMax = new Vector2(0.5f, 0.5f);
+        bodyRect.pivot = new Vector2(0.5f, 0.5f);
+        bodyRect.anchoredPosition = new Vector2(start + iconSize + gap + textWidth * 0.5f, 0f);
+        bodyRect.sizeDelta = new Vector2(textWidth, 40f);
+    }
+
+    static void AppendLines(List<string> lines, string text)
+    {
+        if (string.IsNullOrEmpty(text) || lines == null)
+            return;
+        int start = 0;
+        for (int i = 0; i <= text.Length; i++)
+        {
+            if (i < text.Length && text[i] != '\n')
+                continue;
+            if (i > start)
+                lines.Add(text.Substring(start, i - start));
+            start = i + 1;
+        }
+    }
+
+    static Sprite OfferLineIcon(string line)
+    {
+        if (string.IsNullOrEmpty(line))
+            return null;
+        if (line.StartsWith("R ", System.StringComparison.Ordinal) && line.Contains("G ") && line.Contains("B "))
+            return ControllerProduction.ProductionPlaceIcon(Place.CreateR);
+        if (line.StartsWith("全ピクセル", System.StringComparison.Ordinal) || line.StartsWith("ピクセル", System.StringComparison.Ordinal))
+            return ControllerProduction.ProductionPlaceIcon(Place.CreatePixel);
+        return null;
+    }
+
+    static float OfferTextWidth(string text, int fontSize)
+    {
+        if (string.IsNullOrEmpty(text))
+            return 0f;
+        float width = 0f;
+        for (int i = 0; i < text.Length; i++)
+            width += text[i] <= 0x7f ? fontSize * 0.62f : fontSize;
+        return width + 8f;
+    }
+
+    void CreateSystemLine(ThreadLine line, RectTransform rowRect)
+    {
+        Image bubble = CreateImage("Bubble", rowRect, new Color(0.82f, 0.84f, 0.86f, 1f));
+        bubble.sprite = MessageImages.Round();
+        bubble.type = Image.Type.Sliced;
+        RectTransform bubbleRect = bubble.rectTransform;
+        float width = QuestWidth(line.Text);
+        bubbleRect.anchorMin = new Vector2(0.5f, 0f);
+        bubbleRect.anchorMax = new Vector2(0.5f, 1f);
+        bubbleRect.pivot = new Vector2(0.5f, 0.5f);
+        bubbleRect.offsetMin = new Vector2(-width * 0.5f, 8f);
+        bubbleRect.offsetMax = new Vector2(width * 0.5f, -8f);
+
+        Text body = CreateText("Text", bubble.transform, 24, TextAnchor.MiddleCenter);
+        body.text = line.Text;
+        body.color = new Color(0.28f, 0.30f, 0.34f, 1f);
+        RectTransform bodyRect = body.rectTransform;
+        bodyRect.anchorMin = Vector2.zero;
+        bodyRect.anchorMax = Vector2.one;
+        bodyRect.offsetMin = new Vector2(20f, 6f);
+        bodyRect.offsetMax = new Vector2(-20f, -6f);
     }
 
     void CreateQuestPlate(ThreadLine line, RectTransform rowRect)
@@ -508,7 +716,9 @@ public sealed class MessageBoard
         bubble.sprite = MessageImages.Round();
         bubble.type = Image.Type.Sliced;
         RectTransform bubbleRect = bubble.rectTransform;
-        float width = QuestWidth(line.Text);
+        float width = QuestWidth(line.Text) + 32f;
+        if (width > 680f)
+            width = 680f;
         bubbleRect.anchorMin = new Vector2(0.5f, 0f);
         bubbleRect.anchorMax = new Vector2(0.5f, 1f);
         bubbleRect.pivot = new Vector2(0.5f, 0.5f);
@@ -516,7 +726,8 @@ public sealed class MessageBoard
         bubbleRect.offsetMax = new Vector2(width * 0.5f, -6f);
 
         Text body = CreateText("Text", bubble.transform, 27, TextAnchor.MiddleCenter);
-        body.text = line.Text;
+        body.supportRichText = true;
+        body.text = PlateRich(line.Text);
         body.color = new Color(0.18f, 0.2f, 0.24f, 1f);
         RectTransform bodyRect = body.rectTransform;
         bodyRect.anchorMin = Vector2.zero;
@@ -528,6 +739,44 @@ public sealed class MessageBoard
         plate.Rect = rowRect;
         plate.Open = line.QuestOpen;
         _plates.Add(plate);
+    }
+
+    static string PlateRich(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return "";
+        string[] lines = text.Split('\n');
+        string result = "";
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (i > 0)
+                result += "\n";
+            if (i == 0)
+            {
+                result += "<b>" + lines[i] + "</b>";
+                continue;
+            }
+            long have;
+            long need;
+            if (CountPair(lines[i], out have, out need) && have < need)
+                result += "<color=#C62828>" + lines[i] + "</color>";
+            else
+                result += lines[i];
+        }
+        return result;
+    }
+
+    static bool CountPair(string line, out long have, out long need)
+    {
+        have = 0;
+        need = 0;
+        if (string.IsNullOrEmpty(line))
+            return false;
+        int slash = line.IndexOf('/');
+        if (slash <= 0 || slash >= line.Length - 1)
+            return false;
+        return long.TryParse(line.Substring(0, slash).Trim(), out have)
+            && long.TryParse(line.Substring(slash + 1).Trim(), out need);
     }
 
     static float QuestWidth(string text)
@@ -619,6 +868,146 @@ public sealed class MessageBoard
             _inputField.offsetMax = new Vector2(fieldRight, 84f);
     }
 
+    void BuildTyping(Transform bar)
+    {
+        _typingRow = new GameObject("MessageTyping", typeof(RectTransform));
+        _typingRow.transform.SetParent(bar, false);
+        RectTransform row = _typingRow.GetComponent<RectTransform>();
+        row.anchorMin = new Vector2(0f, 1f);
+        row.anchorMax = new Vector2(0f, 1f);
+        row.pivot = new Vector2(0f, 1f);
+        row.anchoredPosition = new Vector2(16f, -2f);
+        row.sizeDelta = new Vector2(560f, 36f);
+
+        Image chip = CreateImage("Dots", _typingRow.transform, new Color(0.28f, 0.32f, 0.38f, 1f));
+        chip.sprite = MessageImages.Round();
+        chip.type = Image.Type.Sliced;
+        chip.raycastTarget = false;
+        RectTransform chipRect = chip.rectTransform;
+        chipRect.anchorMin = new Vector2(0f, 0.5f);
+        chipRect.anchorMax = new Vector2(0f, 0.5f);
+        chipRect.pivot = new Vector2(0f, 0.5f);
+        chipRect.anchoredPosition = Vector2.zero;
+        chipRect.sizeDelta = new Vector2(78f, 32f);
+        for (int i = 0; i < _typingDots.Length; i++)
+        {
+            Text dot = CreateText("Dot" + i.ToString(), chip.transform, 26, TextAnchor.MiddleCenter);
+            dot.text = "。";
+            dot.raycastTarget = false;
+            RectTransform dotRect = dot.rectTransform;
+            dotRect.anchorMin = new Vector2(0f, 0f);
+            dotRect.anchorMax = new Vector2(0f, 1f);
+            dotRect.pivot = new Vector2(0f, 0.5f);
+            dotRect.anchoredPosition = new Vector2(6f + i * 22f, 0f);
+            dotRect.sizeDelta = new Vector2(22f, 0f);
+            _typingDots[i] = dot;
+        }
+
+        _typingName = CreateText("TypingName", _typingRow.transform, 22, TextAnchor.MiddleLeft);
+        _typingName.color = new Color(0.16f, 0.18f, 0.22f, 1f);
+        _typingName.raycastTarget = false;
+        RectTransform nameRect = _typingName.rectTransform;
+        nameRect.anchorMin = new Vector2(0f, 0f);
+        nameRect.anchorMax = new Vector2(1f, 1f);
+        nameRect.offsetMin = new Vector2(86f, 0f);
+        nameRect.offsetMax = Vector2.zero;
+        _typingRow.SetActive(false);
+    }
+
+    void BeginReplyWait(int previousCount)
+    {
+        ClearTyping();
+        if (_game == null || _game.Messages == null)
+            return;
+        List<int> order = _game.Messages.Save.OrderOf(_talkId);
+        if (order.Count <= previousCount + 1)
+            return;
+        List<ThreadLine> lines = _game.Messages.Thread(_talkId);
+        string name = "";
+        for (int i = previousCount + 1; i < order.Count; i++)
+        {
+            _heldLineIds.Add(order[i]);
+            if (name.Length > 0)
+                continue;
+            for (int n = 0; n < lines.Count; n++)
+            {
+                if (lines[n].LineId != order[i] || string.IsNullOrEmpty(lines[n].SpeakerName))
+                    continue;
+                name = lines[n].SpeakerName;
+                break;
+            }
+        }
+        if (name.Length == 0)
+            name = "アサギ";
+        if (_typingName != null)
+            _typingName.text = name + "が入力中";
+        _typingPhase = 0;
+        _typingStepAt = Time.unscaledTime;
+        _typingUntil = Time.unscaledTime + 0.5f;
+        if (_typingRow != null)
+            _typingRow.SetActive(true);
+        PaintTyping();
+    }
+
+    public void Tick()
+    {
+        if (_heldLineIds.Count == 0)
+            return;
+        float now = Time.unscaledTime;
+        if (now >= _typingStepAt + 0.08f)
+        {
+            _typingStepAt = now;
+            _typingPhase = (_typingPhase + 1) % 6;
+            PaintTyping();
+        }
+        if (now >= _typingUntil)
+            FinishReplyWait();
+    }
+
+    void PaintTyping()
+    {
+        for (int i = 0; i < _typingDots.Length; i++)
+        {
+            if (_typingDots[i] == null)
+                continue;
+            bool white = TypingWhite(_typingPhase, i);
+            _typingDots[i].color = white
+                ? Color.white
+                : new Color(0.55f, 0.58f, 0.62f, 1f);
+        }
+    }
+
+    static bool TypingWhite(int phase, int index)
+    {
+        if (phase == 1)
+            return index == 0;
+        if (phase == 2)
+            return index <= 1;
+        if (phase == 3)
+            return true;
+        if (phase == 4)
+            return index >= 1;
+        if (phase == 5)
+            return index == 2;
+        return false;
+    }
+
+    void FinishReplyWait()
+    {
+        _heldLineIds.Clear();
+        if (_typingRow != null)
+            _typingRow.SetActive(false);
+        if (_talkPage != null && _talkPage.activeSelf)
+            FillTalk();
+    }
+
+    void ClearTyping()
+    {
+        _heldLineIds.Clear();
+        if (_typingRow != null)
+            _typingRow.SetActive(false);
+    }
+
     void PushSend()
     {
         if (_game == null || _game.Messages == null)
@@ -631,7 +1020,10 @@ public sealed class MessageBoard
             _game.RefreshMessageButton();
             return;
         }
+        int before = _game.Messages.Save.OrderOf(_talkId).Count;
         bool sent = _game.Messages.TrySend(_talkId);
+        if (sent)
+            BeginReplyWait(before);
         if (_game.Messages.IsUnread(_talkId))
         {
             _game.Messages.MarkRead(_talkId);
@@ -649,6 +1041,8 @@ public sealed class MessageBoard
         if (_game == null || _game.Messages == null)
             return;
         _game.Messages.TryAccept(talkId, offerId);
+        if (_talkPage != null && _talkPage.activeSelf && _talkId == talkId)
+            FillTalk();
         FillList();
         _game.RefreshMessageButton();
     }
@@ -848,7 +1242,9 @@ public sealed class MessageBoard
             return;
         }
         icon.sprite = MessageImages.Circle();
-        icon.color = new Color(0.75f, 0.77f, 0.8f, 1f);
+        icon.color = face != null && face.HasIconColor
+            ? face.IconColor
+            : new Color(0.75f, 0.77f, 0.8f, 1f);
     }
 
     static Image CreateImage(string name, Transform parent, Color color)
