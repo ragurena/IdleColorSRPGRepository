@@ -1410,12 +1410,15 @@ public class ShareStageBoard : MonoBehaviour
         const float fieldH = 72f;
         const float pairGap = 12f;
         const float beforeFile = 24f;
-        const float beforeCreate = 48f;
+        const float statusGap = 16f;
+        const float statusH = 96f;
+        const float beforeHeading = 20f;
         const float headingH = 40f;
         const float noteH = 72f;
         float urlButtonTop = urlTop + fieldH + pairGap;
         float fileTop = urlButtonTop + buttonH + beforeFile;
-        float headingTop = fileTop + buttonH + beforeCreate;
+        float statusTop = fileTop + buttonH + statusGap;
+        float headingTop = statusTop + statusH + beforeHeading;
         float noteTop = headingTop + headingH + 8f;
         float createTop = noteTop + noteH + 12f;
         Place(_url.GetComponent<RectTransform>(), urlTop, fieldH, 24f, 24f);
@@ -1425,7 +1428,10 @@ public class ShareStageBoard : MonoBehaviour
         Place(_loadCreateNote.rectTransform, noteTop, noteH, 24f, 24f);
         Place(_loadCreate.GetComponent<RectTransform>(), createTop, buttonH, 24f, 24f);
         if (_status != null)
-            Place(_status.rectTransform, createTop + buttonH + 12f, 70f, 24f, 24f);
+        {
+            Place(_status.rectTransform, statusTop, statusH, 24f, 24f);
+            _status.transform.SetAsLastSibling();
+        }
         SetActive(_loadUrl, true);
         SetActive(_loadFile, true);
         SetActive(_loadCreateTitle, true);
