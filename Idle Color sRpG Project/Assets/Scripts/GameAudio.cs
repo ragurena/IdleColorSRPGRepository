@@ -16,9 +16,9 @@ public sealed class GameAudio : MonoBehaviour
     public const int VolumeMax = 10;
     public const int DefaultBgmVolume = 5;
     public const int DefaultSeVolume = 3;
-    // MAX 時の実音量上限。SE は以前の 80% からさらに 70%（= 56%）。
+    // MAX 時の実音量上限。SE は 56% からさらに 10% 下げた 50.4%。
     const float BgmVolumeScale = 0.8f;
-    const float SeVolumeScale = 0.56f;
+    const float SeVolumeScale = 0.504f;
     // スライダー段階 0〜10 → 実音量(0〜1)。低域を抑えて湾曲させる。
     static readonly float[] VolumeCurve =
     {

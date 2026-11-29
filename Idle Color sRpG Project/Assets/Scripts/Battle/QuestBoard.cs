@@ -3,19 +3,33 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-// 画面の一番手前に出すクエスト一覧。バトル画面が閉じていても開ける。行は定義の数だけ作る。
+// 画面の一番手前に出すクエスト一覧。バトル画面が閉じていても開ける。
+// 上のタブでメインとサブを分ける。メインは定義をすべて、サブは進んでいるものだけ。
 public sealed class QuestBoard
 {
     const float TitlePad = 4f;
     const float TitleScrollSpeed = 42f;
     const float TitleStartHold = 0.9f;
     const float TitleEndHold = 1.1f;
+    const float TabBarTop = 88f;
+    const float TabBarHeight = 72f;
+    const float ListTop = 172f;
+    static readonly Color TabOn = new Color(0.27f, 0.55f, 0.92f, 1f);
+    static readonly Color TabOff = new Color(0.13f, 0.20f, 0.34f, 1f);
 
     ControllerProduction _production;
     Font _font;
     GameObject _root;
     RectTransform _content;
     ScrollRect _scroll;
+    Button _mainTab;
+    Button _subTab;
+    GameObject _mainBadge;
+    Text _mainBadgeText;
+    GameObject _subBadge;
+    Text _subBadgeText;
+    static Sprite _circle;
+    bool _showMain = true;
     int _choiceId;
     readonly List<QuestDef> _visible = new List<QuestDef>();
     readonly List<Row> _rows = new List<Row>();
@@ -44,6 +58,24 @@ public sealed class QuestBoard
         PlaceTop(close.GetComponent<RectTransform>(), 12f, 430f, 140f, 68f);
         close.onClick.AddListener(Close);
 
+        GameObject tabs = new GameObject("QuestTabs", typeof(RectTransform));
+        tabs.transform.SetParent(_root.transform, false);
+        RectTransform tabBar = tabs.GetComponent<RectTransform>();
+        tabBar.anchorMin = new Vector2(0f, 1f);
+        tabBar.anchorMax = new Vector2(1f, 1f);
+        tabBar.pivot = new Vector2(0.5f, 1f);
+        tabBar.offsetMin = new Vector2(24f, -(TabBarTop + TabBarHeight));
+        tabBar.offsetMax = new Vector2(-24f, -TabBarTop);
+        _mainTab = CreateButton("ButtonQuestMain", tabs.transform, "メインクエスト", TabOn, 30);
+        _subTab = CreateButton("ButtonQuestSub", tabs.transform, "サブクエスト", TabOff, 30);
+        PlaceTab(_mainTab.GetComponent<RectTransform>(), true);
+        PlaceTab(_subTab.GetComponent<RectTransform>(), false);
+        _mainTab.onClick.AddListener(ShowMainTab);
+        _subTab.onClick.AddListener(ShowSubTab);
+        BuildTabBadge(_mainTab, out _mainBadge, out _mainBadgeText);
+        BuildTabBadge(_subTab, out _subBadge, out _subBadgeText);
+        PaintTabs();
+
         GameObject scrollObject = new GameObject("QuestScroll", typeof(RectTransform), typeof(Image), typeof(ScrollRect));
         scrollObject.transform.SetParent(_root.transform, false);
         Image scrollImage = scrollObject.GetComponent<Image>();
@@ -52,7 +84,7 @@ public sealed class QuestBoard
         scrollRect.anchorMin = Vector2.zero;
         scrollRect.anchorMax = Vector2.one;
         scrollRect.offsetMin = new Vector2(24f, 24f);
-        scrollRect.offsetMax = new Vector2(-24f, -88f);
+        scrollRect.offsetMax = new Vector2(-24f, -ListTop);
         _scroll = scrollObject.GetComponent<ScrollRect>();
         _scroll.horizontal = false;
         _scroll.vertical = true;
@@ -95,6 +127,8 @@ public sealed class QuestBoard
         if (_root == null || _production == null)
             return;
         _choiceId = 0;
+        _showMain = true;
+        PaintTabs();
         _root.SetActive(true);
         Transform overlay = _root.transform.parent;
         if (overlay != null && overlay.parent != null)
@@ -132,6 +166,8 @@ public sealed class QuestBoard
         if (!toTop && _scroll != null)
             position = _scroll.verticalNormalizedPosition;
         _production.CollectVisibleQuests(_visible);
+        PaintTabBadges();
+        ApplyTabFilter();
         if (_choiceId != 0 && !StillChoosing())
             _choiceId = 0;
         bool rebuilt = !SameOrder();
@@ -144,8 +180,200 @@ public sealed class QuestBoard
             UpdateRows();
             LayoutRebuilder.ForceRebuildLayoutImmediate(_content);
             if (_scroll != null)
-                _scroll.verticalNormalizedPosition = toTop ? 1f : position;
+            {
+                if (toTop && _showMain)
+                    ScrollToFirstOpenMain();
+                else
+                    _scroll.verticalNormalizedPosition = toTop ? 1f : position;
+            }
         }
+    }
+
+    // メインは定義をすべて。未受け取りが上、受け取り済みは下に残す。サブは進んでいるものだけ。
+    void ApplyTabFilter()
+    {
+        if (_showMain)
+        {
+            _visible.Clear();
+            QuestDef[] all = QuestCatalog.All;
+            for (int i = 0; i < all.Length; i++)
+            {
+                QuestDef def = all[i];
+                if (def != null && def.Main)
+                    _visible.Add(def);
+            }
+            _visible.Sort(CompareMainQuest);
+            return;
+        }
+        for (int i = _visible.Count - 1; i >= 0; i--)
+        {
+            QuestDef def = _visible[i];
+            if (def == null || def.Main)
+                _visible.RemoveAt(i);
+        }
+    }
+
+    int CompareMainQuest(QuestDef a, QuestDef b)
+    {
+        if (a == null && b == null)
+            return 0;
+        if (a == null)
+            return 1;
+        if (b == null)
+            return -1;
+        int claimed = (_production.IsQuestClaimed(a) ? 1 : 0) - (_production.IsQuestClaimed(b) ? 1 : 0);
+        if (claimed != 0)
+            return claimed;
+        return a.Id - b.Id;
+    }
+
+    void ShowMainTab()
+    {
+        if (_showMain)
+            return;
+        _showMain = true;
+        _choiceId = 0;
+        PaintTabs();
+        Rebuild(true);
+    }
+
+    void ShowSubTab()
+    {
+        if (!_showMain)
+            return;
+        _showMain = false;
+        _choiceId = 0;
+        PaintTabs();
+        Rebuild(true);
+    }
+
+    void PaintTabs()
+    {
+        if (_mainTab != null)
+            _mainTab.GetComponent<Image>().color = _showMain ? TabOn : TabOff;
+        if (_subTab != null)
+            _subTab.GetComponent<Image>().color = _showMain ? TabOff : TabOn;
+    }
+
+    // 一覧を入れ替える前に数える。メインは受け取れるもの、サブは今出ているうち受け取れるもの。
+    void PaintTabBadges()
+    {
+        int main = 0;
+        QuestDef[] all = QuestCatalog.All;
+        for (int i = 0; i < all.Length; i++)
+        {
+            QuestDef def = all[i];
+            if (def != null && def.Main && _production.IsQuestClaimable(def))
+                main++;
+        }
+        int sub = 0;
+        for (int i = 0; i < _visible.Count; i++)
+        {
+            QuestDef def = _visible[i];
+            if (def != null && !def.Main && _production.IsQuestClaimable(def))
+                sub++;
+        }
+        ShowTabBadge(_mainBadge, _mainBadgeText, main);
+        ShowTabBadge(_subBadge, _subBadgeText, sub);
+    }
+
+    void BuildTabBadge(Button tab, out GameObject badge, out Text label)
+    {
+        Image image = CreateImage("ImageQuestTabBadge", tab.transform);
+        image.sprite = Circle();
+        image.color = new Color(0.86f, 0.16f, 0.16f, 1f);
+        RectTransform rect = image.rectTransform;
+        rect.anchorMin = new Vector2(1f, 0.5f);
+        rect.anchorMax = new Vector2(1f, 0.5f);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = new Vector2(-28f, 0f);
+        rect.sizeDelta = new Vector2(40f, 40f);
+        label = CreateText("Text", image.transform, 22, TextAnchor.MiddleCenter);
+        Stretch(label.rectTransform);
+        label.resizeTextForBestFit = true;
+        label.resizeTextMinSize = 14;
+        label.resizeTextMaxSize = 22;
+        badge = image.gameObject;
+        badge.SetActive(false);
+    }
+
+    static void ShowTabBadge(GameObject badge, Text label, int count)
+    {
+        if (badge == null)
+            return;
+        if (count <= 0)
+        {
+            badge.SetActive(false);
+            return;
+        }
+        badge.SetActive(true);
+        badge.transform.SetAsLastSibling();
+        if (label != null)
+            label.text = count.ToString();
+    }
+
+    static Sprite Circle()
+    {
+        if (_circle != null)
+            return _circle;
+        const int size = 64;
+        Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        texture.filterMode = FilterMode.Bilinear;
+        texture.wrapMode = TextureWrapMode.Clamp;
+        float radius = (size - 1) * 0.5f;
+        Color[] pixels = new Color[size * size];
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float dx = x - radius;
+                float dy = y - radius;
+                float alpha = Mathf.Clamp01(radius - Mathf.Sqrt(dx * dx + dy * dy) + 0.75f);
+                pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
+            }
+        }
+        texture.SetPixels(pixels);
+        texture.Apply();
+        _circle = Sprite.Create(texture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f));
+        return _circle;
+    }
+
+    void ScrollToFirstOpenMain()
+    {
+        if (_scroll == null)
+            return;
+        int index = 0;
+        for (int i = 0; i < _visible.Count; i++)
+        {
+            if (!_production.IsQuestClaimed(_visible[i]))
+            {
+                index = i;
+                break;
+            }
+        }
+        if (index <= 0 || index >= _rows.Count || _content == null)
+        {
+            _scroll.verticalNormalizedPosition = 1f;
+            return;
+        }
+        Canvas.ForceUpdateCanvases();
+        RectTransform row = _rows[index].Root;
+        float viewHeight = _scroll.viewport != null ? _scroll.viewport.rect.height : 0f;
+        float range = _content.rect.height - viewHeight;
+        if (row == null || range <= 1f)
+        {
+            _scroll.verticalNormalizedPosition = 1f;
+            return;
+        }
+        float top = -row.anchoredPosition.y - row.rect.height * (1f - row.pivot.y);
+        if (top < 0f)
+            top = 0f;
+        float normalized = 1f - top / range;
+        if (normalized < 0f)
+            normalized = 0f;
+        if (normalized > 1f)
+            normalized = 1f;
+        _scroll.verticalNormalizedPosition = normalized;
     }
 
     bool StillChoosing()
@@ -258,20 +486,21 @@ public sealed class QuestBoard
     {
         bool cleared = _production.IsQuestCleared(def);
         bool claimed = _production.IsQuestClaimed(def);
-        bool claimable = cleared && !claimed;
+        bool claimable = _production.IsQuestClaimable(def);
         bool choosing = claimable && QuestCatalog.ChoosesProductionSlot(def) && _choiceId == def.Id;
         QuestRecord record;
         int choice = 0;
         if (_production.TryQuestRecord(def.Id, out record) && record != null)
             choice = record.Choice;
-        bool titleChanged = !string.Equals(row.TitleText, def.Title, StringComparison.Ordinal);
+        string title = _production.MaskLockedStageNames(def.Title);
+        bool titleChanged = !string.Equals(row.TitleText, title, StringComparison.Ordinal);
         if (titleChanged)
         {
-            row.TitleText = def.Title;
-            row.Title.text = def.Title;
+            row.TitleText = title;
+            row.Title.text = title;
         }
         LayoutTitleMarquee(row, titleChanged);
-        LayoutReward(row, QuestCatalog.RewardText(def, claimed, choice));
+        LayoutReward(row, _production.MaskLockedStageNames(QuestCatalog.RewardText(def, claimed, choice)));
         row.Fraction.text = _production.QuestFraction(def);
         row.Bar.value = _production.QuestBar(def);
 
@@ -597,6 +826,14 @@ public sealed class QuestBoard
         text.verticalOverflow = VerticalWrapMode.Truncate;
         text.raycastTarget = false;
         return text;
+    }
+
+    static void PlaceTab(RectTransform rect, bool left)
+    {
+        rect.anchorMin = new Vector2(left ? 0f : 0.5f, 0f);
+        rect.anchorMax = new Vector2(left ? 0.5f : 1f, 1f);
+        rect.offsetMin = new Vector2(left ? 0f : 4f, 0f);
+        rect.offsetMax = new Vector2(left ? -4f : 0f, 0f);
     }
 
     static void PlaceChoice(RectTransform rect, float y, float height)

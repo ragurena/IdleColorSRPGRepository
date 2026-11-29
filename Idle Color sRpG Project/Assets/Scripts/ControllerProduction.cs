@@ -156,6 +156,8 @@ public class ControllerProduction : MonoBehaviour
     // 1, 2, 4。8は広告で1時間だけ。16は未開放。出撃が終わっても残す。上限は BattleSpeedCap
     int BattleSpeed = 1;
     int BattleSpeedCap = 4;
+    // 速度ボタンを一度でも押した。未操作のあいだ、ボタンを点滅させて誘導する。
+    bool BattleSpeedTouched;
     // 8倍速の残り時間。ミリ秒。戦闘で8倍にしているあいだだけ減る。0は未解放。
     long BattleSpeed8RemainMs;
     float _battleSpeed8Fraction;
@@ -934,6 +936,7 @@ public class ControllerProduction : MonoBehaviour
             BattleSpeed,
             BattleSpeedCap,
             BattleSpeed8RemainMs,
+            BattleSpeedTouched,
             AdWatchConfirm,
             ReturnToBattleStage,
             ShowBattleFrontStatus,
@@ -1179,6 +1182,7 @@ public class ControllerProduction : MonoBehaviour
                     ref BattleSpeed,
                     ref BattleSpeedCap,
                     ref BattleSpeed8RemainMs,
+                    ref BattleSpeedTouched,
                     ref AdWatchConfirm,
                     ref ReturnToBattleStage,
                     ref ShowBattleFrontStatus,
@@ -1220,6 +1224,8 @@ public class ControllerProduction : MonoBehaviour
             ApplyAcademyToAllCharacters();
             SaveBlocked = false;
             SetBattleSpeed(BattleSpeed);
+            if (!BattleSpeedTouched && BattleSpeed != 1)
+                BattleSpeedTouched = true;
             return true;
         }
 
@@ -1318,6 +1324,7 @@ public class ControllerProduction : MonoBehaviour
         ActiveBattleFloor = 0;
         BattleSpeed = 1;
         BattleSpeedCap = 4;
+        BattleSpeedTouched = false;
         BattleSpeed8RemainMs = 0;
         _battleSpeed8Fraction = 0f;
         _battleSpeed8Dirty = false;
@@ -6345,6 +6352,16 @@ public class ControllerProduction : MonoBehaviour
         BattleSpeed = speed;
     }
 
+    public bool HasTouchedBattleSpeed()
+    {
+        return BattleSpeedTouched;
+    }
+
+    public void MarkBattleSpeedTouched()
+    {
+        BattleSpeedTouched = true;
+    }
+
     public void HoldBattleSpeedForScreenIdle()
     {
         if (ControllerBattle != null)
@@ -7201,6 +7218,34 @@ public class ControllerProduction : MonoBehaviour
         if (stageIndex == 6)
             return IsMainFeatureOpen(MainFeature.ChigusaBattle2);
         return IsBattleStageCleared(stageIndex - 1);
+    }
+
+    // 未開放のステージ名は、ステージ選択と同じ「？？？」にする。番号の大きい名前から替える。
+    public string MaskLockedStageNames(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return text;
+        for (int stage = Constants.BATTLE_STAGE_NUM; stage >= 1; stage--)
+        {
+            if (IsBattleStageUnlocked(stage))
+                continue;
+            text = text.Replace(ControllerBattleStageClass.GetStageName(stage), "？？？");
+        }
+        if (!IsGalleryEntered())
+            text = text.Replace(ControllerBattleStageClass.GetStageName(Constants.BATTLE_STAGE_GALLERY), "？？？");
+        return text;
+    }
+
+    // ギャラリーは読込クエストのクリアで入れる。表示の置換では進行を書き直さない。
+    bool IsGalleryEntered()
+    {
+        QuestDef[] all = QuestCatalog.All;
+        for (int i = 0; i < all.Length; i++)
+        {
+            if (all[i].Metric == QuestMetric.ImportedOfSize && IsQuestCleared(all[i]))
+                return true;
+        }
+        return false;
     }
 
     //出撃中のステージをクリアしたことにする。次のステージが開放される
@@ -14754,7 +14799,13 @@ public class ControllerProduction : MonoBehaviour
 
     public bool IsQuestClaimable(QuestDef def)
     {
-        return IsQuestCleared(def) && !IsQuestClaimed(def);
+        if (!IsQuestCleared(def) || IsQuestClaimed(def))
+            return false;
+        // メインは手前がクリアされるまで受け取れない。一覧には先のものも出す。
+        if (!def.Main)
+            return true;
+        QuestDef previousMain = QuestCatalog.PreviousMain(def);
+        return previousMain == null || IsQuestCleared(previousMain);
     }
 
     public bool TryQuestRecord(int id, out QuestRecord record)

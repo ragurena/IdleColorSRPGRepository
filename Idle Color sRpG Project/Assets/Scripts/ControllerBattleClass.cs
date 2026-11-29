@@ -62,6 +62,8 @@ public class ControllerBattleClass : MonoBehaviour
     readonly FrontSlot[] _frontSlots = new FrontSlot[3];
     readonly List<BattleUnit> _frontUnits = new List<BattleUnit>();
     Button _fastButton;
+    CanvasGroup _speedHintGroup;
+    bool _speedHintOn;
     Text _speedRemain;
     Text _rushLabel;
     int _speedRemainShown = -1;
@@ -534,7 +536,9 @@ public class ControllerBattleClass : MonoBehaviour
     {
         if (_rushLabel == null)
             return;
-        bool show = _running && _rushOk;
+        // 星機能の解放後（ソウガとバトル1の100階クリア後）だけ出す。
+        bool show = _running && _rushOk
+            && _production != null && _production.IsFloorRangeSelectUnlocked();
         if (_rushLabel.gameObject.activeSelf != show)
             _rushLabel.gameObject.SetActive(show);
         if (show)
@@ -1754,8 +1758,10 @@ public class ControllerBattleClass : MonoBehaviour
         if (_production != null)
         {
             _production.SetBattleSpeed(_battleSpeed);
+            _production.MarkBattleSpeedTouched();
             _production.SaveGame();
         }
+        TickSpeedHint();
     }
 
     // 放置ポップアップを出しているあいだ、バトル進行を通常速度にする。セーブ上の倍率は変えない
@@ -2114,6 +2120,7 @@ public class ControllerBattleClass : MonoBehaviour
 
     void Update()
     {
+        TickSpeedHint();
         TickSpeedUnlock();
         TickChallengeTimer();
         TickDrops();
@@ -3535,11 +3542,12 @@ public class ControllerBattleClass : MonoBehaviour
             return;
         }
         _questBanner.SetActive(true);
-        bool titleChanged = !string.Equals(_questBannerTitle, shown.Title, StringComparison.Ordinal);
+        string title = _production.MaskLockedStageNames(shown.Title);
+        bool titleChanged = !string.Equals(_questBannerTitle, title, StringComparison.Ordinal);
         if (titleChanged)
         {
-            _questBannerTitle = shown.Title;
-            _questBannerText.text = shown.Title;
+            _questBannerTitle = title;
+            _questBannerText.text = title;
         }
         bool cleared = _production.IsQuestCleared(shown);
         _questBannerFill.color = cleared
@@ -3897,6 +3905,32 @@ public class ControllerBattleClass : MonoBehaviour
         rect.sizeDelta = new Vector2(28f, 28f);
         _storyBadge = badge.gameObject;
         _storyBadge.SetActive(false);
+    }
+
+    // 速度を一度も切り替えていないあいだ、解放後の速度ボタンを点滅させる。
+    void TickSpeedHint()
+    {
+        if (_fastButton == null)
+            return;
+        bool hint = _production != null
+            && _production.IsMainFeatureOpen(MainFeature.BattleSpeed)
+            && !_production.HasTouchedBattleSpeed();
+        if (!hint)
+        {
+            if (_speedHintOn && _speedHintGroup != null)
+                _speedHintGroup.alpha = 1f;
+            _speedHintOn = false;
+            return;
+        }
+        if (_speedHintGroup == null)
+        {
+            _speedHintGroup = _fastButton.GetComponent<CanvasGroup>();
+            if (_speedHintGroup == null)
+                _speedHintGroup = _fastButton.gameObject.AddComponent<CanvasGroup>();
+        }
+        _speedHintOn = true;
+        float wave = Mathf.Sin(Time.unscaledTime * Mathf.PI * 1.5f) * 0.5f + 0.5f;
+        _speedHintGroup.alpha = Mathf.Lerp(0.15f, 1f, wave);
     }
 
     void TickSpeedUnlock()

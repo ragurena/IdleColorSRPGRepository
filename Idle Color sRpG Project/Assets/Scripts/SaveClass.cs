@@ -46,6 +46,7 @@ public class SaveClass// : MonoBehaviour
         int BattleSpeed,
         int BattleSpeedCap,
         long BattleSpeed8RemainMs,
+        bool BattleSpeedTouched,
         bool AdWatchConfirm,
         bool ReturnToBattleStage,
         bool ShowBattleFrontStatus,
@@ -313,6 +314,7 @@ public class SaveClass// : MonoBehaviour
         sw.WriteLine("BattleSpeed," + BattleSpeed.ToString());
         sw.WriteLine("BattleSpeedCap," + BattleSpeedCap.ToString());
         sw.WriteLine("BattleSpeed8RemainMs," + BattleSpeed8RemainMs.ToString(CultureInfo.InvariantCulture));
+        sw.WriteLine("BattleSpeedTouched," + (BattleSpeedTouched ? "true" : "false"));
         sw.WriteLine("AdWatchConfirm," + (AdWatchConfirm ? "true" : "false"));
         sw.WriteLine("ReturnToBattleStage," + (ReturnToBattleStage ? "true" : "false"));
         sw.WriteLine("ShowBattleFrontStatus," + (ShowBattleFrontStatus ? "true" : "false"));
@@ -464,6 +466,7 @@ public class SaveClass// : MonoBehaviour
         ref int BattleSpeed,
         ref int BattleSpeedCap,
         ref long BattleSpeed8RemainMs,
+        ref bool BattleSpeedTouched,
         ref bool AdWatchConfirm,
         ref bool ReturnToBattleStage,
         ref bool ShowBattleFrontStatus,
@@ -928,6 +931,12 @@ public class SaveClass// : MonoBehaviour
                 long remain;
                 if (long.TryParse(values[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out remain) && remain > 0)
                     BattleSpeed8RemainMs = remain;
+            }
+
+            else
+            if (values[0].Equals("BattleSpeedTouched"))
+            {
+                BattleSpeedTouched = values[1].Equals("true");
             }
 
             else
