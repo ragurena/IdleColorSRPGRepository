@@ -5455,6 +5455,7 @@ public class ControllerProduction : MonoBehaviour
         SyncPixelWorkerMotion(ProductionPixelIndex, completed, advanced);
         RefreshProductionFigures();
         RefreshCharacterStopPixels();
+        RefreshPixelAttention();
     }
 
     ///////////////////////////////////////////////////////////////
@@ -9012,29 +9013,25 @@ public class ControllerProduction : MonoBehaviour
 
         return true;
     }
-    //ピクセル生産のためのRGB消費値の算出
+    //ピクセル生産のためのRGB消費値の算出。進み切った色は0。
     ulong CalcProductionPixelRGB(ushort argAddProgress, uint argColorProductionPixelRGB, ushort argCurProgress, uint argCreatePixels)
     {
-        short Progress = (short)argAddProgress;
-
-        //残りの進捗が少なかったら
-        if (Progress > (short)(argColorProductionPixelRGB - argCurProgress))
-        {
-            Progress = (short)(argColorProductionPixelRGB - argCurProgress);
-        }
-        if (Progress < 0)
-            Progress = 0;
-
-        return (ulong)(Progress * argCreatePixels);
+        if (argAddProgress == 0 || argCreatePixels == 0 || argCurProgress >= argColorProductionPixelRGB)
+            return 0;
+        uint progress = argAddProgress;
+        uint remaining = argColorProductionPixelRGB - argCurProgress;
+        if (progress > remaining)
+            progress = remaining;
+        return progress * (ulong)argCreatePixels;
     }
 
-    // 自動生産が、今進んでいる色の支払いができなければ、その色の警告を出す。
+    // スピード1回分、または自動の1拍分を払えなければ、その色の警告を出す。
     void RefreshPixelAttention()
     {
         bool shortR = false;
         bool shortG = false;
         bool shortB = false;
-        int last = Slots.PixelSlots;
+        int last = Slots != null ? Slots.PixelSlots : 0;
         if (PersonIdProductionPixel != null && last >= PersonIdProductionPixel.Length)
             last = PersonIdProductionPixel.Length - 1;
         for (int i = 1; i <= last; i++)
@@ -9044,32 +9041,61 @@ public class ControllerProduction : MonoBehaviour
             CharacterClass pixelWorker = pixelPerson != null ? null : CharacterOf(CharactersIDProductionPixel[i]);
             if (pixelPerson == null && (CharactersIDProductionPixel[i] == 0 || pixelWorker == null || pixelWorker.ID == 0))
                 continue;
-
-            int channel = PixelChannelInProgress(i);
-            if (channel == 0)
-                continue;
-            ushort progress = PixelTickProgress(i, Trigger.Update, pixelPerson, pixelWorker);
             uint createPixels = PixelYield(i);
-            int target = ColorByte(channel == 1 ? ColorProductionPixel[i].r : channel == 2 ? ColorProductionPixel[i].g : ColorProductionPixel[i].b);
-            ulong cost = CalcProductionPixelRGB(progress, (uint)target, ProgressProductionPixel[i, channel], createPixels);
-            if (cost == 0)
+            if (createPixels == 0 && pixelPersonId == 0)
                 continue;
-            ulong held = channel == 1 ? CurR : channel == 2 ? CurG : CurB;
-            if (held >= cost)
-                continue;
-            if (channel == 1)
+
+            ushort tap = UserProductionPixelNum;
+            ushort auto = PixelTickProgress(i, Trigger.Update, pixelPerson, pixelWorker);
+            ushort step = tap > auto ? tap : auto;
+            ulong costR = CalcProductionPixelRGB(step, (uint)ColorByte(ColorProductionPixel[i].r), ProgressProductionPixel[i, 1], createPixels);
+            ulong costG = CalcProductionPixelRGB(step, (uint)ColorByte(ColorProductionPixel[i].g), ProgressProductionPixel[i, 2], createPixels);
+            ulong costB = CalcProductionPixelRGB(step, (uint)ColorByte(ColorProductionPixel[i].b), ProgressProductionPixel[i, 3], createPixels);
+            if (!shortR && costR > CurR)
                 shortR = true;
-            else if (channel == 2)
+            if (!shortG && costG > CurG)
                 shortG = true;
-            else
+            if (!shortB && costB > CurB)
                 shortB = true;
         }
-        if (ImageAttentionR != null)
-            ImageAttentionR.enabled = shortR;
-        if (ImageAttentionG != null)
-            ImageAttentionG.enabled = shortG;
-        if (ImageAttentionB != null)
-            ImageAttentionB.enabled = shortB;
+        PlacePixelAttention(ImageAttentionR, shortR);
+        PlacePixelAttention(ImageAttentionG, shortG);
+        PlacePixelAttention(ImageAttentionB, shortB);
+    }
+
+    // 警告はRGB生産ボタンの上に乗せる。画面バーを手前に出しても隠れない。
+    void PlacePixelAttention(Image icon, bool show)
+    {
+        if (icon == null)
+            return;
+        icon.enabled = show;
+        icon.raycastTarget = false;
+        if (!show)
+            return;
+        GameObject buttonObject = GameObject.Find("ButtonSelectSceneRGBProduction");
+        if (buttonObject == null)
+            return;
+        RectTransform rect = icon.rectTransform;
+        if (rect.parent != buttonObject.transform)
+        {
+            Vector2 place = rect.anchoredPosition;
+            if (icon == ImageAttentionR)
+                place = new Vector2(-40f, 40f);
+            else if (icon == ImageAttentionG)
+                place = new Vector2(0f, 40f);
+            else
+                place = new Vector2(40f, 40f);
+            rect.SetParent(buttonObject.transform, false);
+            rect.anchorMin = new Vector2(0.5f, 0.5f);
+            rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = new Vector2(40f, 40f);
+            rect.anchoredPosition = place;
+        }
+        rect.SetAsLastSibling();
+        Text label = SceneButtonLabel(buttonObject.GetComponent<Button>());
+        if (label != null)
+            label.transform.SetAsLastSibling();
     }
 
     ushort PixelTickProgress(int argIndex, Trigger argTrigger, PersonClass pixelPerson, CharacterClass pixelWorker)
@@ -9092,26 +9118,6 @@ public class ControllerProduction : MonoBehaviour
         return pixelWorker.Stats[0].SPD;
     }
 
-    // 1=R, 2=G, 3=B。その拍で自動的に進む色や、完成直前は 0。
-    int PixelChannelInProgress(int argIndex)
-    {
-        int pixelR = ColorByte(ColorProductionPixel[argIndex].r);
-        int pixelG = ColorByte(ColorProductionPixel[argIndex].g);
-        int pixelB = ColorByte(ColorProductionPixel[argIndex].b);
-        if (pixelR == 0 && ProgressProductionPixel[argIndex, 1] == 0)
-            return 0;
-        if (ProgressProductionPixel[argIndex, 1] < pixelR)
-            return 1;
-        if (pixelG == 0 && ProgressProductionPixel[argIndex, 2] == 0)
-            return 0;
-        if (ProgressProductionPixel[argIndex, 2] < pixelG)
-            return 2;
-        if (pixelB == 0 && ProgressProductionPixel[argIndex, 3] == 0)
-            return 0;
-        if (ProgressProductionPixel[argIndex, 3] < pixelB)
-            return 3;
-        return 0;
-    }
     //色が変わったときだけ、途中の消費RGBを戻して進捗を捨てる。同じ色なら何もしない
     void ApplyPixelProductionColor(int argIndex, Color nextColor)
     {

@@ -280,8 +280,8 @@ public static class BattleStageCatalog
         Boss(stage, 100, 6, 5, 1, 1);
         Boss(stage, 150, 9, 5, 1, 1);
         Boss(stage, 200, 9, 10, 1, 1);
-        Boss(stage, 250, 10, 15, 1, 1);
-        Boss(stage, 300, 10, 20, 1, 1);
+        Boss(stage, 250, 10, 15, 2, 1, 1);
+        Boss(stage, 300, 10, 20, 3, 1, 1);
         Shards(stage);
         // 100階区切りのキャラドロップ。章、キャラID、アイテム、確率。倒したときに判定する。
         // 章1は1〜100階、章2は101〜200階、章3は201〜300階。
@@ -329,10 +329,10 @@ public static class BattleStageCatalog
 
         //この並びは 階、キャラID、レベル、最少、最多 です。
         Boss(stage, 100, 2, 5, 1, 1);
-        Boss(stage, 150, 4, 15, 1, 1);
-        Boss(stage, 200, 4, 25, 1, 1);
-        Boss(stage, 250, 5, 15, 1, 1);
-        Boss(stage, 300, 5, 25, 1, 1);
+        Boss(stage, 150, 4, 15, 2, 1, 1);
+        Boss(stage, 200, 4, 25, 2, 1, 1);
+        Boss(stage, 250, 5, 15, 3, 1, 1);
+        Boss(stage, 300, 5, 25, 4, 1, 1);
         Shards(stage);
         return stage;
     }
