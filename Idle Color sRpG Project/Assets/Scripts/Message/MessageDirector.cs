@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 
 // 届いた順を足す。同じ番号は何度呼んでも一度しか入らない。所持は変えない。
+// メッセージ画面を開いているあいだは、見ているトークの途中待ちのまとまり以外を足さない。
 public sealed class MessageDirector
 {
     readonly ControllerProduction _game;
@@ -25,12 +26,20 @@ public sealed class MessageDirector
 
     public bool CatchUp()
     {
+        return CatchUp("");
+    }
+
+    // releaseTalkId のトークは、画面を開いていてもまとまりを足す。送った返信や受け取りに使う。
+    bool CatchUp(string releaseTalkId)
+    {
         bool added = false;
+        bool boardOpen = _game != null && _game.MessageBoardIsOpen();
+        string viewing = _game != null ? _game.ViewingMessageTalkId() : "";
         MessageTalk[] talks = MessageScripts.All;
         if (talks == null)
             return false;
         for (int i = 0; i < talks.Length; i++)
-            added |= CatchUpTalk(talks[i]);
+            added |= CatchUpTalk(talks[i], boardOpen, viewing, releaseTalkId);
         return added;
     }
 
@@ -196,7 +205,7 @@ public sealed class MessageDirector
             Save.PendingOf(talkId).Remove(offerId);
             if (!Save.Has(Save.DoneOf(talkId), offerId))
                 Save.DoneOf(talkId).Add(offerId);
-            CatchUp();
+            CatchUp(talkId);
             if (!_game.SaveGame())
             {
                 _game.RestoreMessageMoment(moment);
@@ -233,7 +242,7 @@ public sealed class MessageDirector
             AppendId(Save.OrderOf(talkId), quest.SendId);
             MessageQuestState state = Save.QuestOf(quest.Id);
             state.Sent = true;
-            CatchUp();
+            CatchUp(talkId);
             if (!_game.SaveGame())
             {
                 _game.RestoreMessageMoment(moment);
@@ -272,31 +281,36 @@ public sealed class MessageDirector
         return readIndex < order.Count - 1;
     }
 
-    bool CatchUpTalk(MessageTalk talk)
+    bool CatchUpTalk(MessageTalk talk, bool boardOpen, string viewingTalkId, string releaseTalkId)
     {
         if (talk == null)
             return false;
+        bool released = !string.IsNullOrEmpty(releaseTalkId) && talk.Id == releaseTalkId;
+        bool pause = boardOpen && !released;
+        bool allowPaced = !string.IsNullOrEmpty(viewingTalkId) && talk.Id == viewingTalkId;
         bool added = false;
         for (int i = 0; i < talk.Blocks.Length; i++)
         {
             MessageChapterBlock chapterBlock = talk.Blocks[i] as MessageChapterBlock;
             if (chapterBlock != null && chapterBlock.Chapter != null)
             {
-                added |= CatchUpChapter(talk, chapterBlock.Chapter);
+                added |= CatchUpChapter(talk, chapterBlock.Chapter, pause, allowPaced);
                 continue;
             }
             MessageOfferBlock offerBlock = talk.Blocks[i] as MessageOfferBlock;
             if (offerBlock != null && offerBlock.Offer != null)
-                added |= CatchUpOffer(talk, offerBlock.Offer);
+                added |= CatchUpOffer(talk, offerBlock.Offer, pause);
         }
         return added;
     }
 
-    bool CatchUpChapter(MessageTalk talk, MessageChapter chapter)
+    bool CatchUpChapter(MessageTalk talk, MessageChapter chapter, bool pause, bool allowPaced)
     {
         if (chapter.Lines == null || chapter.Lines.Length == 0)
             return false;
         if (ChapterPresent(talk.Id, chapter))
+            return false;
+        if (pause && !(allowPaced && chapter.ArriveWhileOpen))
             return false;
         if (!chapter.Independent && !EarlierChaptersPresent(talk, chapter))
             return false;
@@ -319,16 +333,20 @@ public sealed class MessageDirector
         return true;
     }
 
-    bool CatchUpOffer(MessageTalk talk, MessageOffer offer)
+    bool CatchUpOffer(MessageTalk talk, MessageOffer offer, bool pause)
     {
         if (Save.Has(Save.DoneOf(talk.Id), offer.Id))
         {
+            if (pause)
+                return false;
             List<int> order = Save.OrderOf(talk.Id);
             int before = order.Count;
             AppendHook(talk.Id, offer);
             return order.Count != before;
         }
         if (Save.Has(Save.PendingOf(talk.Id), offer.Id))
+            return false;
+        if (pause)
             return false;
         if (offer.When == null || offer.When.Length == 0)
             return false;
@@ -371,11 +389,36 @@ public sealed class MessageDirector
         MessageTalk talk = MessageScripts.Find(talkId);
         if (talk == null)
             return null;
+        MessageQuest composer = ReadyComposer(talk);
+        if (composer != null)
+            return composer;
         List<int> order = Save.OrderOf(talkId);
         for (int i = 0; i < order.Count; i++)
         {
             MessageQuest quest = talk.FindQuestByPlate(order[i]);
             if (quest == null || Save.QuestOf(quest.Id).Sent)
+                continue;
+            MessageQuestState state = Save.QuestOf(quest.Id);
+            if (!MessageRules.MeetAll(quest.When, _game, _save, state, quest.FromNow))
+                continue;
+            if (!_game.MessageCanPay(quest.Costs))
+                continue;
+            return quest;
+        }
+        return null;
+    }
+
+    // プレート番号0は、会話にカードを出さず送信欄だけ使う。
+    MessageQuest ReadyComposer(MessageTalk talk)
+    {
+        if (talk.Quests == null)
+            return null;
+        for (int i = 0; i < talk.Quests.Length; i++)
+        {
+            MessageQuest quest = talk.Quests[i];
+            if (quest == null || quest.PlateId != 0)
+                continue;
+            if (Save.QuestOf(quest.Id).Sent)
                 continue;
             MessageQuestState state = Save.QuestOf(quest.Id);
             if (!MessageRules.MeetAll(quest.When, _game, _save, state, quest.FromNow))

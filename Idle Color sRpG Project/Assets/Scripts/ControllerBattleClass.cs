@@ -3706,6 +3706,18 @@ public class ControllerBattleClass : MonoBehaviour
         }
     }
 
+    public bool MessageBoardOpen()
+    {
+        return _messages != null && _messages.IsOpen;
+    }
+
+    public string ViewingMessageTalkId()
+    {
+        if (_messages == null)
+            return "";
+        return _messages.OpenTalkId;
+    }
+
     public void OnMessagesChanged(bool added)
     {
         RefreshMessageButton();

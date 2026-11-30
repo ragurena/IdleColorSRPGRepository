@@ -26,7 +26,9 @@ public enum MessageCondKind
     CharacterLevelAtLeast,
     CompanionsAtLeast,
     ProtagonistSpecialty,
-    Gate
+    Gate,
+    ItemHeld,
+    GuideReady
 }
 
 public enum MessagePayKind
@@ -179,6 +181,8 @@ public sealed class MessageChapter
     public readonly MessageLine[] Lines;
     // true のまとまりは、前のまとまりを待たずに届く。
     public readonly bool Independent;
+    // true のまとまりは、トークを開いて見ていても届く。途中で待ちを出すため。
+    public readonly bool ArriveWhileOpen;
 
     public MessageChapter(MessageCond[] when, MessageLine[] lines)
         : this(when, lines, false)
@@ -186,10 +190,16 @@ public sealed class MessageChapter
     }
 
     public MessageChapter(MessageCond[] when, MessageLine[] lines, bool independent)
+        : this(when, lines, independent, false)
+    {
+    }
+
+    public MessageChapter(MessageCond[] when, MessageLine[] lines, bool independent, bool arriveWhileOpen)
     {
         When = when ?? new MessageCond[0];
         Lines = lines ?? new MessageLine[0];
         Independent = independent;
+        ArriveWhileOpen = arriveWhileOpen;
     }
 }
 

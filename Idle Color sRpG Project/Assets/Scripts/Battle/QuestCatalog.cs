@@ -748,28 +748,43 @@ public static class QuestCatalog
         amount = floor > 0 ? floor : 0;
     }
 
-    static string StageUnlockText(QuestDef def)
+    // 報酬がステージ開放のとき、開くステージ番号。そうでなければ 0。
+    public static int UnlockedStage(QuestDef def)
     {
-        if (def == null || def.Metric != QuestMetric.StageFloor)
-            return "";
+        if (def == null)
+            return 0;
+        if (def.Reward == QuestRewardKind.UnlockFeature && def.RewardAmount == MainFeature.ChigusaBattle2)
+            return 6;
+        if (def.Metric != QuestMetric.StageFloor)
+            return 0;
         if (def.Arg == 1)
         {
             if (def.Target == Constants.BATTLE_STAGE_FLOOR_MAX)
-                return "次のステージ「" + ControllerBattleStageClass.GetStageName(2) + "」の開放";
+                return 2;
             if (def.Target == Constants.BATTLE_STAGE_FLOOR_MAX * 2)
-                return "次のステージ「" + ControllerBattleStageClass.GetStageName(3) + "」の開放";
-            return "";
+                return 3;
+            return 0;
         }
         // 次のステージは100階クリアで開く。200階と300階では重ねて出さない。
         if (def.Target != Constants.BATTLE_STAGE_FLOOR_MAX)
-            return "";
+            return 0;
         // チグサとバトル１はチュートリアル200階で開く。スライムの森では重ねて出さない。
         if (def.Arg == 2)
-            return "";
+            return 0;
         int next = def.Arg + 1;
         if (next < 1 || next > Constants.BATTLE_STAGE_NUM)
+            return 0;
+        return next;
+    }
+
+    static string StageUnlockText(QuestDef def)
+    {
+        if (def == null || def.Reward == QuestRewardKind.UnlockFeature)
             return "";
-        return "次のステージ「" + ControllerBattleStageClass.GetStageName(next) + "」の開放";
+        int stage = UnlockedStage(def);
+        if (stage < 1)
+            return "";
+        return "次のステージ「" + ControllerBattleStageClass.GetStageName(stage) + "」の開放";
     }
 
     static QuestDef Gallery(int id, long floor)

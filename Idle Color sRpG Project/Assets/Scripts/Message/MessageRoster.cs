@@ -17,7 +17,7 @@ public static class MessageRoster
         Face("asagi", "アサギ", "asagi_kaoaikon.png", true, 0, false, 64, 176, 168),
         Face("chigusa", "チグサ", "chigusa_kaoaikon.png", true, PersonIds.ClassmateGreen, 128, 192, 128),
         Face("moa", "モア", "moa_kaoaikon.png", true, PersonIds.ClassmateRed, 255, 160, 192),
-        Face("souga", "ソウガ", "souga_kaoaikon.png", false, PersonIds.ClassmateBlue, 64, 64, 192),
+        Face("souga", "ソウガ", "souga_kaoaikon.png", true, PersonIds.ClassmateBlue, 64, 64, 192),
         Face("gensirou", "ゲンシロウ", "gensirou_kaoaikon.png", false, PersonIds.TeacherBlack, 96, 96, 96),
         Face("class", "クラス", "group_class.png", true, 0),
         Face("present", "プレゼント", "group_present.png", true, 0),

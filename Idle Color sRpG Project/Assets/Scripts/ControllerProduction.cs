@@ -7236,14 +7236,28 @@ public class ControllerProduction : MonoBehaviour
         return IsBattleStageCleared(stageIndex - 1);
     }
 
+    // 一覧の先頭にある未受け取りメインの報酬がステージ開放なら、そのステージ番号。なければ 0。
+    public int StageUnlockPreview()
+    {
+        QuestDef def = QuestCatalog.Find(FirstOpenMainQuestId());
+        if (def == null || !def.Main)
+            return 0;
+        int stage = QuestCatalog.UnlockedStage(def);
+        if (stage < 1 || IsBattleStageUnlocked(stage))
+            return 0;
+        return stage;
+    }
+
     // 未開放のステージ名は、ステージ選択と同じ「？？？」にする。番号の大きい名前から替える。
+    // 先頭メインの報酬がそのステージ開放なら、名前は隠さない。
     public string MaskLockedStageNames(string text)
     {
         if (string.IsNullOrEmpty(text))
             return text;
+        int preview = StageUnlockPreview();
         for (int stage = Constants.BATTLE_STAGE_NUM; stage >= 1; stage--)
         {
-            if (IsBattleStageUnlocked(stage))
+            if (IsBattleStageUnlocked(stage) || stage == preview)
                 continue;
             text = text.Replace(ControllerBattleStageClass.GetStageName(stage), "？？？");
         }
@@ -17064,6 +17078,18 @@ public class ControllerProduction : MonoBehaviour
         }
     }
 
+    public bool MessageBoardIsOpen()
+    {
+        return ControllerBattle != null && ControllerBattle.MessageBoardOpen();
+    }
+
+    public string ViewingMessageTalkId()
+    {
+        if (ControllerBattle == null)
+            return "";
+        return ControllerBattle.ViewingMessageTalkId();
+    }
+
     public void RefreshMessages()
     {
         if (_messages == null || _messageRefreshing)
@@ -17182,6 +17208,16 @@ public class ControllerProduction : MonoBehaviour
         if (character.Level > int.MaxValue)
             return int.MaxValue;
         return (int)character.Level;
+    }
+
+    // R・G・Bミニスライムが全員レベル15、チュートリアル250階、スライムの森60階のいずれか。
+    public bool GuideChatReady()
+    {
+        if (CharacterLevelOf(1) >= 15 && CharacterLevelOf(2) >= 15 && CharacterLevelOf(3) >= 15)
+            return true;
+        if (GetHighestClearedBattleFloor(1) >= 250)
+            return true;
+        return GetHighestClearedBattleFloor(2) >= 60;
     }
 
     public int CharacterAuthor(uint characterId)

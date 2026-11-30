@@ -56,6 +56,10 @@ public static class MessageRules
             return game.ProtagonistHasSpecialty((CharacterAttribute)cond.Arg) ? 1 : 0;
         if (cond.Kind == MessageCondKind.Gate)
             return save != null && save.GateOf(cond.Key) >= 2 ? 1 : 0;
+        if (cond.Kind == MessageCondKind.ItemHeld)
+            return game.HasHeldItem(cond.Arg) ? 1 : 0;
+        if (cond.Kind == MessageCondKind.GuideReady)
+            return game.GuideChatReady() ? 1 : 0;
         MessageFace face = MessageRoster.Find(cond.Key);
         int personId = face != null ? face.PersonId : 0;
         if (cond.Kind == MessageCondKind.AffectionAtLeast)
@@ -89,6 +93,10 @@ public static class MessageRules
         if (cond.Kind == MessageCondKind.Always)
             return "";
         if (cond.Kind == MessageCondKind.Gate)
+            return "";
+        if (cond.Kind == MessageCondKind.ItemHeld)
+            return "";
+        if (cond.Kind == MessageCondKind.GuideReady)
             return "";
         long current = Raw(cond, game, save);
         long target = cond.Target < 0 ? 0 : cond.Target;
@@ -133,6 +141,10 @@ public static class MessageRules
             return "得意属性";
         if (cond.Kind == MessageCondKind.Gate)
             return "確認後のクリア";
+        if (cond.Kind == MessageCondKind.ItemHeld)
+            return "アイテム所持";
+        if (cond.Kind == MessageCondKind.GuideReady)
+            return "攻略の話";
         return "";
     }
 
@@ -166,7 +178,7 @@ public static class MessageRules
         const int limit = 18;
         if (text.Length <= limit)
             return text;
-        return text.Substring(0, limit);
+        return text.Substring(0, limit - 1) + "…";
     }
 
     public static long Baseline(MessageQuestState state, bool useFromNow, int index)

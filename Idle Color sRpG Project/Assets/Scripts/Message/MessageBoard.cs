@@ -26,6 +26,7 @@ public sealed class MessageBoard
     Button _jumpTop;
     Button _jumpBottom;
     string _talkId = "";
+    int _newAfterLineId;
     readonly List<PlateView> _plates = new List<PlateView>();
     readonly List<int> _heldLineIds = new List<int>();
     GameObject _typingRow;
@@ -34,6 +35,13 @@ public sealed class MessageBoard
     float _typingUntil;
     float _typingStepAt;
     int _typingPhase;
+    int _guidePhase;
+    float _guideUntil;
+    int _ownPhase;
+    int _ownLineId;
+    int _ownCount;
+    string _ownText = "";
+    float _ownUntil;
 
     public bool IsOpen
     {
@@ -84,14 +92,18 @@ public sealed class MessageBoard
     public void Close()
     {
         ClearTyping();
+        _newAfterLineId = 0;
         bool noted = _game != null && _game.Messages != null && _game.Messages.NoteBoardClosed();
         if (_root != null)
             _root.SetActive(false);
         _talkId = "";
-        if (!noted || _game == null)
+        if (_game == null)
             return;
         _game.RefreshMessages();
-        _game.NoteMessageRead();
+        if (noted)
+            _game.NoteMessageRead();
+        else
+            _game.SaveMessagesIfNeeded();
     }
 
     public void Refresh()
@@ -100,11 +112,7 @@ public sealed class MessageBoard
             return;
         if (_talkPage != null && _talkPage.activeSelf)
         {
-            if (_game.Messages.IsUnread(_talkId))
-            {
-                _game.Messages.MarkRead(_talkId);
-                _game.NoteMessageRead();
-            }
+            TakeUnreadCut();
             FillTalk();
         }
         FillList();
@@ -252,6 +260,7 @@ public sealed class MessageBoard
     {
         ClearTyping();
         _talkId = "";
+        _newAfterLineId = 0;
         if (_talkPage != null)
             _talkPage.SetActive(false);
         if (_listPage != null)
@@ -273,11 +282,11 @@ public sealed class MessageBoard
             _talkTitle.text = face != null ? face.Name : "";
         if (_talkIcon != null)
             PaintFace(_talkIcon, face, face != null ? face.IconFile : "");
-        if (_game != null && _game.Messages != null && _game.Messages.IsUnread(talkId))
-        {
-            _game.Messages.MarkRead(talkId);
-            _game.NoteMessageRead();
-        }
+        _newAfterLineId = 0;
+        _guidePhase = 0;
+        if (_game != null)
+            _game.RefreshMessages();
+        TakeUnreadCut();
         FillTalk();
         if (_game != null)
             _game.RefreshMessageButton();
@@ -364,13 +373,36 @@ public sealed class MessageBoard
             return;
         Clear(_talkContent);
         _plates.Clear();
+        KeepGuideHeld();
         MessageFace talkFace = MessageRoster.Find(_talkId);
         bool group = talkFace == null || talkFace.Group;
         List<ThreadLine> lines = _game.Messages.Thread(_talkId);
         List<OfferRow> offers = _game.Messages.Offers(_talkId);
         List<int> shown = new List<int>();
+        List<int> order = _game.Messages.Save.OrderOf(_talkId);
+        int cut = _newAfterLineId == 0 ? -1 : order.IndexOf(_newAfterLineId);
+        bool showedOlder = false;
+        bool markedNew = false;
         for (int i = 0; i < lines.Count; i++)
         {
+            int lineIndex = order.IndexOf(lines[i].LineId);
+            bool newer = cut >= 0 && lineIndex > cut;
+            bool showLine = (!string.IsNullOrEmpty(lines[i].Text) || lines[i].Kind == MessageLineKind.Stamp)
+                && !_heldLineIds.Contains(lines[i].LineId);
+            bool showHook = false;
+            for (int o = 0; o < offers.Count; o++)
+            {
+                OfferRow offer = offers[o];
+                if (offer == null || !offer.Accepted || offer.HookId != lines[i].LineId || shown.Contains(offer.OfferId))
+                    continue;
+                showHook = true;
+                break;
+            }
+            if (!markedNew && newer && showedOlder && (showLine || showHook))
+            {
+                CreateNewArrival();
+                markedNew = true;
+            }
             for (int o = 0; o < offers.Count; o++)
             {
                 OfferRow offer = offers[o];
@@ -380,12 +412,14 @@ public sealed class MessageBoard
                 if (!string.IsNullOrEmpty(offer.Received))
                     CreateReceivedAnnounce(offer.Received);
                 shown.Add(offer.OfferId);
+                if (!newer)
+                    showedOlder = true;
             }
-            if (string.IsNullOrEmpty(lines[i].Text) && lines[i].Kind != MessageLineKind.Stamp)
-                continue;
-            if (_heldLineIds.Contains(lines[i].LineId))
+            if (!showLine)
                 continue;
             CreateBubble(lines[i], group);
+            if (!newer)
+                showedOlder = true;
         }
         for (int o = 0; o < offers.Count; o++)
         {
@@ -398,6 +432,205 @@ public sealed class MessageBoard
         if (_talkScroll != null)
             _talkScroll.verticalNormalizedPosition = 0f;
         UpdateQuestBanners();
+    }
+
+    void CreateNewArrival()
+    {
+        GameObject row = new GameObject("NewArrival", typeof(RectTransform), typeof(LayoutElement));
+        row.transform.SetParent(_talkContent, false);
+        LayoutElement layout = row.GetComponent<LayoutElement>();
+        layout.minHeight = 96f;
+        layout.preferredHeight = 96f;
+        Text label = CreateText("Text", row.transform, 32, TextAnchor.MiddleCenter);
+        label.text = "--- 以下新着メッセージです ---";
+        label.color = new Color(0.45f, 0.48f, 0.52f, 1f);
+        label.horizontalOverflow = HorizontalWrapMode.Overflow;
+        Stretch(label.rectTransform);
+    }
+
+    // 開いているあいだは、最初に見た未読の境目を残す。一度も読んでいないトークには出さない。
+    void TakeUnreadCut()
+    {
+        if (_game == null || _game.Messages == null || string.IsNullOrEmpty(_talkId))
+            return;
+        if (!_game.Messages.IsUnread(_talkId))
+            return;
+        int read = _game.Messages.Save.ReadOf(_talkId);
+        bool guide = GuideLinesUnread(read);
+        if (_newAfterLineId == 0 && read != 0)
+            _newAfterLineId = read;
+        _game.Messages.MarkRead(_talkId);
+        _game.NoteMessageRead();
+        if (guide)
+            ArmGuide();
+    }
+
+    bool GuideLinesUnread(int read)
+    {
+        if (_talkId != "itsumen")
+            return false;
+        List<int> order = _game.Messages.Save.OrderOf(_talkId);
+        int mine = order.IndexOf(MessageScripts.GuideMineLine);
+        if (mine < 0)
+            return false;
+        if (read == 0)
+            return true;
+        int readIndex = order.IndexOf(read);
+        if (readIndex < 0)
+            return true;
+        return readIndex < mine;
+    }
+
+    void ArmGuide()
+    {
+        if (_guidePhase != 0)
+            return;
+        _guidePhase = 1;
+        HoldLine(MessageScripts.GuideAckLine);
+        PlayOwnSend(MessageScripts.GuideMineLine, TextOf(MessageScripts.GuideMineLine));
+    }
+
+    string TextOf(int lineId)
+    {
+        if (_game == null || _game.Messages == null)
+            return "";
+        List<ThreadLine> lines = _game.Messages.Thread(_talkId);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (lines[i].LineId == lineId)
+                return lines[i].Text ?? "";
+        }
+        return "";
+    }
+
+    // 自分の発言を、1秒待ってから入力欄へ1文字0.3秒で打ち、送信ボタンを押してから出す。
+    void PlayOwnSend(int lineId, string text)
+    {
+        HoldLine(lineId);
+        _ownLineId = lineId;
+        _ownText = text ?? "";
+        _ownCount = 0;
+        _ownPhase = 1;
+        _ownUntil = Time.unscaledTime + 1f;
+        PaintOwnDraft();
+    }
+
+    bool TickOwnSend()
+    {
+        float now = Time.unscaledTime;
+        if (now < _ownUntil)
+            return false;
+        if (_ownPhase == 1)
+        {
+            _ownPhase = 2;
+            if (_ownText.Length == 0)
+            {
+                BeginOwnPress(now);
+                return false;
+            }
+            _ownCount = 1;
+            PaintOwnDraft();
+            _ownUntil = now + 0.3f;
+            return false;
+        }
+        if (_ownPhase == 2)
+        {
+            if (_ownCount >= _ownText.Length)
+            {
+                BeginOwnPress(now);
+                return false;
+            }
+            _ownCount++;
+            PaintOwnDraft();
+            _ownUntil = now + 0.3f;
+            return false;
+        }
+        if (_send != null)
+            _send.transform.localScale = Vector3.one;
+        _ownPhase = 0;
+        ReleaseLine(_ownLineId);
+        return true;
+    }
+
+    void BeginOwnPress(float now)
+    {
+        _ownPhase = 3;
+        _ownUntil = now + 0.2f;
+        if (_send != null)
+            _send.transform.localScale = new Vector3(0.92f, 0.92f, 1f);
+        PaintOwnDraft();
+        GameAudio.PlayUi();
+    }
+
+    void PaintOwnDraft()
+    {
+        if (_inputText != null)
+        {
+            _inputText.text = _ownCount <= 0 ? "" : _ownText.Substring(0, _ownCount);
+            _inputText.color = new Color(0.12f, 0.14f, 0.18f, 1f);
+        }
+        if (_inputWarning != null)
+            _inputWarning.text = "";
+        if (_send == null)
+            return;
+        _send.interactable = true;
+        Image image = _send.GetComponent<Image>();
+        if (image == null)
+            return;
+        if (_ownPhase == 3)
+            image.color = new Color(0.16f, 0.42f, 0.24f, 1f);
+        else if (_ownCount > 0)
+            image.color = new Color(0.28f, 0.62f, 0.38f, 1f);
+        else
+            image.color = new Color(0.62f, 0.66f, 0.7f, 1f);
+    }
+
+    void KeepGuideHeld()
+    {
+        if (_guidePhase == 1)
+        {
+            HoldLine(MessageScripts.GuideMineLine);
+            HoldLine(MessageScripts.GuideAckLine);
+        }
+        else if (_guidePhase == 2)
+            HoldLine(MessageScripts.GuideAckLine);
+    }
+
+    void HoldLine(int lineId)
+    {
+        if (!_heldLineIds.Contains(lineId))
+            _heldLineIds.Add(lineId);
+    }
+
+    void ReleaseLine(int lineId)
+    {
+        _heldLineIds.Remove(lineId);
+    }
+
+    void BeginGuideReply()
+    {
+        _guidePhase = 2;
+        ShowTyping("アサギ", "送信中");
+        _guideUntil = Time.unscaledTime + 1f;
+        FillTalk();
+    }
+
+    void TickGuide()
+    {
+        float now = Time.unscaledTime;
+        if (now >= _typingStepAt + 0.08f)
+        {
+            _typingStepAt = now;
+            _typingPhase = (_typingPhase + 1) % 6;
+            PaintTyping();
+        }
+        if (now < _guideUntil)
+            return;
+        ReleaseLine(MessageScripts.GuideAckLine);
+        if (_typingRow != null)
+            _typingRow.SetActive(false);
+        _guidePhase = 3;
+        FillTalk();
     }
 
     void CreateBubble(ThreadLine line, bool group)
@@ -809,6 +1042,11 @@ public sealed class MessageBoard
 
     void PaintPrompt()
     {
+        if (_ownPhase != 0)
+        {
+            PaintOwnDraft();
+            return;
+        }
         bool claim = _game != null && _talkId == StoryState.PresentTalkId && _game.StoryUnclaimedPages() > 0;
         if (claim)
         {
@@ -939,11 +1177,16 @@ public sealed class MessageBoard
         }
         if (name.Length == 0)
             name = "アサギ";
+        ShowTyping(name, "返信中");
+        _typingUntil = Time.unscaledTime + 1f;
+    }
+
+    void ShowTyping(string name, string verb)
+    {
         if (_typingName != null)
-            _typingName.text = name + "が入力中";
+            _typingName.text = name + "が" + verb;
         _typingPhase = 0;
         _typingStepAt = Time.unscaledTime;
-        _typingUntil = Time.unscaledTime + 0.5f;
         if (_typingRow != null)
             _typingRow.SetActive(true);
         PaintTyping();
@@ -951,6 +1194,23 @@ public sealed class MessageBoard
 
     public void Tick()
     {
+        if (_ownPhase != 0)
+        {
+            if (!TickOwnSend())
+                return;
+            if (_guidePhase == 1)
+            {
+                BeginGuideReply();
+                return;
+            }
+            if (_talkPage != null && _talkPage.activeSelf)
+                FillTalk();
+        }
+        if (_guidePhase == 2)
+        {
+            TickGuide();
+            return;
+        }
         if (_heldLineIds.Count == 0)
             return;
         float now = Time.unscaledTime;
@@ -1004,12 +1264,19 @@ public sealed class MessageBoard
     void ClearTyping()
     {
         _heldLineIds.Clear();
+        _guidePhase = 0;
+        _ownPhase = 0;
+        _ownCount = 0;
+        if (_send != null)
+            _send.transform.localScale = Vector3.one;
         if (_typingRow != null)
             _typingRow.SetActive(false);
     }
 
     void PushSend()
     {
+        if (_ownPhase != 0)
+            return;
         if (_game == null || _game.Messages == null)
             return;
         if (_talkId == StoryState.PresentTalkId && _game.StoryUnclaimedPages() > 0)
@@ -1129,7 +1396,7 @@ public sealed class MessageBoard
 
     static int CountLines(string text)
     {
-        const int perLine = 18;
+        const int perLine = 21;
         if (string.IsNullOrEmpty(text))
             return 1;
         int lines = 0;

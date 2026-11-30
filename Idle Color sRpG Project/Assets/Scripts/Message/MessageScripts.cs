@@ -1,15 +1,19 @@
 // 各トークの中身。一覧の id と Talk の id を揃える。
 // 発言番号と差し出し番号は、そのトークの中で重ならないようにする。一度付けた番号は変えない。
 // まとまりは上から順。前のまとまりが届いてから、条件がそろったときに末尾へ足す。
+// メッセージ画面を開いているあいだは足さない。途中で待ちがあるまとまりだけ、見ているトークへ足す。
 // 差し出しは前を待たない。条件がそろったら、トークの末尾にアナウンスで「はい」を待つ。
 // プレゼントは Present で作る。案内文、中身、受け取り後のアナウンスを渡す。そのあとの発言は続けて書ける。
 // ピクセルの色は 0, 32, 64, 96, 128, 160, 192, 224, 255。
-// スタンプ画像は Assets/StreamingAssets/message/stamp/ 。楽しみスタンプ.png、それなのスタンプ.png、お願いスタンプ.png、感謝スタンプ.png、美味しいスタンプ.png は仮画像。
+// スタンプ画像は Assets/StreamingAssets/message/stamp/ 。楽しみスタンプ.png、それなのスタンプ.png、お願いスタンプ.png、感謝スタンプ.png、美味しいスタンプ.png は仮画像。神スタンプ.png、丸のスタンプ.png、了解のスタンプ.png は未配置。
 public static class MessageScripts
 {
     // 美味しいスタンプ（いつメンの発言8）を見て画面を閉じたとき、スライムの森1階かチュートリアル230階をすでにクリアしていれば届く。まだなら、そのあとクリアしたときに届く。
     public const string AfterTastyGate = "itsumen_after_tasty";
     public const int TastyStampLine = 8;
+    // 攻略の話。24は自分の「俺も」で、入力して送信したように出す。25はアサギの了解スタンプ。
+    public const int GuideMineLine = 24;
+    public const int GuideAckLine = 25;
 
     public static readonly MessageTalk[] All =
     {
@@ -63,19 +67,54 @@ public static class MessageScripts
                 Line.Say(9, "hinata", "敵、急に強くなったな"),
                 Line.Stamp(10, "asagi", "それなのスタンプ.png"),
                 Line.Say(11, "hinata", "回復機能、気になるな"),
-                Line.Say(12, "asagi", "味方倒されても復活できるらしい"))),
+                Line.Say(12, "asagi", "味方倒されても復活できるらしい")),
+            // 合成機能が開放されたとき（メイン40を受け取ったとき）。前のまとまりを待たない。
+            Notice(new MessageCond[] { Cond.MainClaimed(40) },
+                Line.Say(13, "hinata", "キャラレベル上がるの遅いな"),
+                Line.Say(14, "asagi", "合成するといいよ"),
+                Line.Say(15, "asagi", "キャラたくさん生産して合成すると強くなる"),
+                Line.Say(16, "hinata", "なるほど、めちゃピクセル使うな"),
+                Line.Stamp(17, "asagi", "それなのスタンプ.png")),
+            // 縁結びのお守りを初めて所持したとき。使ったあとも届く。前のまとまりを待たない。
+            Notice(new MessageCond[] { Cond.ItemHeld(ItemIds.EnmusubiOmamori) },
+                Line.Say(18, "hinata", "縁結びのお守りってアイテム見た？メチャいい"),
+                Line.Say(19, "asagi", "チュートリアル220階くらいから出る白猫に使うのがおすすめ"),
+                Line.Stamp(20, "asagi", "神スタンプ.png")),
+            // R・G・Bスライムが全員レベル15、チュートリアル250階、スライムの森60階のいずれか。前のまとまりを待たない。
+            // 途中で「俺も」と了解スタンプを遅らせるので、トークを開いていても届ける。
+            NoticeWhileOpen(new MessageCond[] { Cond.GuideReady() },
+                Line.Say(21, "hinata", "割とキツくなってきたな、情報屋ちゃんから攻略法出てる？"),
+                Line.Stamp(22, "asagi", "丸のスタンプ.png"),
+                Line.Say(23, "hinata", "もうちょい困ったら個別に頼むわ"),
+                Line.Mine(GuideMineLine, "俺も"),
+                Line.Stamp(GuideAckLine, "asagi", "了解のスタンプ.png"))),
 
         Talk("chigusa", new MessageQuest[0],
             Chapter(new MessageCond[] { Cond.Stage(1, 110) },
                 Line.Say(1, "chigusa", "次の実習、よろしくね")),
-            Chapter(new MessageCond[] { Cond.Stage(1, 130) },
+            // 「次の実習、よろしくね」のあと、キャラ読み込みが開放されたとき（メイン42を受け取ったとき）。
+            Chapter(new MessageCond[] { Cond.MainClaimed(42) },
                 Line.Say(2, "chigusa", "こっちは草キャラを使うから、炎キャラを育てておくといいかもね"))),
+
+        // チグサとバトル１の100階をクリアしたとき。
+        Talk("moa", new MessageQuest[0],
+            Chapter(new MessageCond[] { Cond.Stage(3, 100) },
+                Line.Say(1, "moa", "よろしくね！"))),
+
+        Talk("souga", new MessageQuest[0],
+            Chapter(new MessageCond[] { Cond.Stage(3, 100) },
+                Line.Say(1, "souga", "ソウガです、よろしく"))),
 
         Talk("asagi", new MessageQuest[]
         {
             Quest("asagi_black", 16, 17, "黒ピクセルを2500個渡す", new MessageCond[] { Cond.Always() }, false,
                 "どうぞ",
                 new MessageCost[] { Cost.Pixel(0, 0, 0, 2500) },
+                new MessageGift[0]),
+            // プレートは出さない。条件がそろったら送信欄に文を出す。
+            Quest("asagi_guide", 0, 31, "攻略法教えて", new MessageCond[] { Cond.GuideReady() }, false,
+                "攻略法教えて",
+                new MessageCost[0],
                 new MessageGift[0]),
         },
             Chapter(new MessageCond[] { Cond.MainClaimed(32) },
@@ -118,6 +157,11 @@ public static class MessageScripts
     static MessageBlock Notice(MessageCond[] when, params MessageLine[] lines)
     {
         return new MessageChapterBlock(new MessageChapter(when, lines, true));
+    }
+
+    static MessageBlock NoticeWhileOpen(MessageCond[] when, params MessageLine[] lines)
+    {
+        return new MessageChapterBlock(new MessageChapter(when, lines, true, true));
     }
 
     // 案内文、中身、受け取り後のアナウンス。受け取ったあとも案内は残り、「はい」は押せなくなる。
@@ -193,6 +237,16 @@ public static class Cond
     public static MessageCond Gate(string gateId)
     {
         return new MessageCond(MessageCondKind.Gate, 0, 0, 1, gateId, 0);
+    }
+
+    public static MessageCond ItemHeld(int itemId)
+    {
+        return new MessageCond(MessageCondKind.ItemHeld, itemId, 0, 1, "", 0);
+    }
+
+    public static MessageCond GuideReady()
+    {
+        return new MessageCond(MessageCondKind.GuideReady, 0, 0, 1, "", 0);
     }
 }
 

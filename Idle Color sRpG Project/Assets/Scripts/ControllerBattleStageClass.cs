@@ -643,14 +643,16 @@ public class ControllerBattleStageClass : MonoBehaviour
             if (stageIndex > Constants.BATTLE_STAGE_NUM)
                 break;
 
+            bool unlocked = ControllerProduction.IsBattleStageUnlocked(stageIndex);
+            bool preview = !unlocked && ControllerProduction.StageUnlockPreview() == stageIndex;
             bool revealed = stageIndex < Constants.BATTLE_STAGE_NUM
                 || ControllerProduction.IsBattleStageUnlocked(stageIndex - 1)
-                || stageIndex == activeStage;
+                || stageIndex == activeStage
+                || preview;
             ButtonBattleStages[i].gameObject.SetActive(revealed);
             if (!revealed)
                 continue;
 
-            bool unlocked = ControllerProduction.IsBattleStageUnlocked(stageIndex);
             ButtonBattleStages[i].interactable = unlocked || stageIndex == activeStage;
             Text label = ButtonBattleStages[i].GetComponentInChildren<Text>();
 
@@ -663,7 +665,7 @@ public class ControllerBattleStageClass : MonoBehaviour
             ApplyStageButtonBackground(ButtonBattleStages[i], stageIndex, label, lockedLook);
             if (label == null)
                 continue;
-            if (lockedLook)
+            if (lockedLook && !preview)
             {
                 label.text = "？？？";
                 label.color = Color.white;
@@ -681,6 +683,8 @@ public class ControllerBattleStageClass : MonoBehaviour
                     label.text += "\n出撃中";
                 else if (ControllerProduction.GetHighestClearedBattleFloor(stageIndex) >= ControllerProduction.StageFloorCap(stageIndex))
                     label.text += "\nクリア";
+                if (lockedLook)
+                    label.color = Color.white;
             }
         }
 
@@ -2470,6 +2474,12 @@ public class ControllerBattleStageClass : MonoBehaviour
 
             CharacterClass character = ImportedCharacters.FindAny(CharactersAll, portrait.CharacterId);
             bool opened = ControllerProduction.IsBattleStageUnlocked(portrait.StageIndex);
+            bool preview = !opened && ControllerProduction.StageUnlockPreview() == portrait.StageIndex;
+            if (!opened && !preview)
+            {
+                portrait.Image.enabled = false;
+                continue;
+            }
             bool companion = opened && character != null && character.OwnedNumMax != 0;
             portrait.Image.sprite = companion ? StageEnemySprite(character) : StageEnemySilhouette(character);
             portrait.Image.color = companion ? Color.white : Color.black;
