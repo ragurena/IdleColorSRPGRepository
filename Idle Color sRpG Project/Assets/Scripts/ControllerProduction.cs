@@ -17286,6 +17286,7 @@ public class ControllerProduction : MonoBehaviour
         return count;
     }
 
+    // 一度所持したキャラだけ。来る依頼も、出す依頼の選択肢も、ここを通る。
     public void BondCollect(int personId, int pool, long needCount, List<uint> into)
     {
         if (into == null)
@@ -17300,6 +17301,9 @@ public class ControllerProduction : MonoBehaviour
             {
                 CharacterDefinition def = defs[i];
                 if (def == null || def.AuthorPersonId != personId || def.Id == 0)
+                    continue;
+                CharacterClass character = GetCharacter(def.Id);
+                if (character == null || character.OwnedNumMax <= 0)
                     continue;
                 into.Add(def.Id);
             }
@@ -17316,9 +17320,7 @@ public class ControllerProduction : MonoBehaviour
             if (!CharacterRoster.Contains(id))
                 continue;
             CharacterClass character = GetCharacter(id);
-            if (character == null)
-                continue;
-            if (pool == BondBalance.PoolForest && character.OwnedNumMax <= 0)
+            if (character == null || character.OwnedNumMax <= 0)
                 continue;
             character.EnsureStock();
             if (needCount > 0 && character.Stock.Total < needCount)

@@ -374,7 +374,7 @@ public sealed class BondState
             int pixelButtons = level >= 4 ? BondBalance.FavorPixel.Length : 1;
             AddPixelFavors(into, packed & 255, (packed >> 8) & 255, (packed >> 16) & 255, pixelButtons, minutes, affection);
         }
-        if (level >= 4 && game.BondAuthorCount(personId) > 0)
+        if (level >= 4 && HasPool(game, personId, BondBalance.PoolAuthor, 0))
             AddCharacterFavors(into, minutes, affection);
     }
 
