@@ -64,7 +64,8 @@ public class SaveClass// : MonoBehaviour
         IdleRewardState idle,
         StoryState story,
         ChallengeProgress challenges,
-        EnhanceProgress enhance
+        EnhanceProgress enhance,
+        BondState bond
         )
     {
         Debug.Log("セーブ : " + Application.persistentDataPath + "/ICS.csv");
@@ -175,6 +176,8 @@ public class SaveClass// : MonoBehaviour
         WriteQuestLines(sw, quests);
         if (messages != null)
             messages.Write(sw);
+        if (bond != null)
+            bond.Write(sw);
 
         // ピクセル生産枠の保存
         for (int i = 1; i <= pixelSlotCount; i++)
@@ -485,6 +488,7 @@ public class SaveClass// : MonoBehaviour
         StoryState story,
         ChallengeProgress challenges,
         EnhanceProgress enhance,
+        BondState bond,
         string sourcePath
         )
     {
@@ -502,6 +506,8 @@ public class SaveClass// : MonoBehaviour
             challenges.Clear();
         if (enhance != null)
             enhance.Clear();
+        if (bond != null)
+            bond.Clear();
         GameAudio.ResetToDefault();
 
         // キャラを途中に入れた版より古いセーブは、入れた位置以降の ID をずらす
@@ -565,6 +571,10 @@ public class SaveClass// : MonoBehaviour
             }
             else
             if (messages != null && messages.TryRead(values))
+            {
+            }
+            else
+            if (bond != null && bond.TryRead(values))
             {
             }
             else

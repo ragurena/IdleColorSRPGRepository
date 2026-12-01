@@ -57,6 +57,8 @@ public sealed class MessageDirector
                 continue;
             if (Save.OrderOf(face.Id).Count > 0 || Save.PendingOf(face.Id).Count > 0)
                 return true;
+            if (_game != null && _game.BondShowsTalk(face.Id))
+                return true;
         }
         return false;
     }
@@ -75,6 +77,8 @@ public sealed class MessageDirector
             if (IsUnread(face.Id))
                 count++;
             count += Save.PendingOf(face.Id).Count;
+            if (_game != null && _game.BondUnread(face.Id))
+                count++;
         }
         if (_game != null && _game.StoryUnclaimedPages() > 0)
         {
@@ -99,7 +103,8 @@ public sealed class MessageDirector
             List<int> order = Save.OrderOf(face.Id);
             List<int> pending = Save.PendingOf(face.Id);
             bool storyReward = _game != null && face.Id == StoryState.PresentTalkId && _game.StoryUnclaimedPages() > 0;
-            if (order.Count == 0 && pending.Count == 0 && !storyReward)
+            bool bond = _game != null && _game.BondShowsTalk(face.Id);
+            if (order.Count == 0 && pending.Count == 0 && !storyReward && !bond)
                 continue;
             MessageTalk talk = MessageScripts.Find(face.Id);
             TalkRow row = new TalkRow();
@@ -107,6 +112,16 @@ public sealed class MessageDirector
             row.Name = face.Name;
             row.IconFile = face.IconFile;
             row.Unread = IsUnread(face.Id);
+            if (_game != null && _game.BondUnread(face.Id))
+                row.Unread = true;
+            row.Roster = rows.Count;
+            row.Fresh = Save.ActivityOf(face.Id);
+            if (_game != null)
+            {
+                long bondFresh = _game.BondFreshness(face.Id);
+                if (bondFresh > row.Fresh)
+                    row.Fresh = bondFresh;
+            }
             string preview = "";
             for (int n = order.Count - 1; n >= 0; n--)
             {
@@ -115,7 +130,16 @@ public sealed class MessageDirector
                     continue;
                 break;
             }
-            if (preview.Length == 0 && pending.Count == 0 && !storyReward)
+            bool bondFirst = _game != null && (_game.BondHasActive(face.Id) || _game.BondUnread(face.Id) || _game.BondShowsThanks(face.Id) || _game.BondShowsDecline(face.Id) || _game.BondShowsReceived(face.Id));
+            if (bondFirst)
+            {
+                string bondPreview = _game.BondPreview(face.Id);
+                if (bondPreview.Length > 0)
+                    preview = bondPreview;
+            }
+            else if (preview.Length == 0 && bond)
+                preview = _game.BondPreview(face.Id);
+            if (preview.Length == 0 && pending.Count == 0 && !storyReward && !bond)
                 continue;
             row.Preview = preview;
             List<OfferRow> offers = Offers(face.Id);
@@ -123,7 +147,16 @@ public sealed class MessageDirector
                 row.Offers.Add(offers[p]);
             rows.Add(row);
         }
+        rows.Sort(CompareRows);
         return rows;
+    }
+
+    static int CompareRows(TalkRow left, TalkRow right)
+    {
+        int fresh = right.Fresh.CompareTo(left.Fresh);
+        if (fresh != 0)
+            return fresh;
+        return left.Roster - right.Roster;
     }
 
     public List<OfferRow> Offers(string talkId)
@@ -330,6 +363,7 @@ public sealed class MessageDirector
                     MessageRules.CaptureBaselines(quest, Save.QuestOf(quest.Id), _game, _save);
             }
         }
+        NoteFresh(talk.Id);
         return true;
     }
 
@@ -342,7 +376,10 @@ public sealed class MessageDirector
             List<int> order = Save.OrderOf(talk.Id);
             int before = order.Count;
             AppendHook(talk.Id, offer);
-            return order.Count != before;
+            if (order.Count == before)
+                return false;
+            NoteFresh(talk.Id);
+            return true;
         }
         if (Save.Has(Save.PendingOf(talk.Id), offer.Id))
             return false;
@@ -353,6 +390,7 @@ public sealed class MessageDirector
         if (!MessageRules.MeetAll(offer.When, _game, _save, null, false))
             return false;
         Save.PendingOf(talk.Id).Add(offer.Id);
+        NoteFresh(talk.Id);
         return true;
     }
 
@@ -590,6 +628,11 @@ public sealed class MessageDirector
         if (order == null || order.Contains(id))
             return;
         order.Add(id);
+    }
+
+    void NoteFresh(string talkId)
+    {
+        Save.Touch(talkId, HospitalState.NowUnixMs());
     }
 
     public bool NoteBoardClosed()

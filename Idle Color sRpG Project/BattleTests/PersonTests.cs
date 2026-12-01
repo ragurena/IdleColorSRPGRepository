@@ -90,6 +90,18 @@ static class PersonTests
 
         PersonClass[] roster = PersonClass.CreateRoster();
         failures += Check(roster[PersonIds.Protagonist].Specialties.Count == 0, "hero none");
+        failures += Check(roster[PersonIds.TeacherBlack].Name == "ゲンシロウ", "teacher name");
+        failures += Check(roster[PersonIds.ClassmateGreen].Name == "チグサ", "green name");
+        failures += Check(roster[PersonIds.ClassmateRed].Name == "モア", "red name");
+        failures += Check(roster[PersonIds.ClassmateBlue].Name == "ソウガ", "blue name");
+        failures += Check(roster[PersonIds.Hinata].Name == "ヒナタ"
+            && roster[PersonIds.Hinata].HasSpecialty(CharacterAttribute.Fire)
+            && roster[PersonIds.Hinata].HasSpecialty(CharacterAttribute.Grass)
+            && roster[PersonIds.Hinata].Specialties.Count == 2, "hinata");
+        failures += Check(roster[PersonIds.Asagi].Name == "アサギ"
+            && roster[PersonIds.Asagi].HasSpecialty(CharacterAttribute.Water)
+            && roster[PersonIds.Asagi].HasSpecialty(CharacterAttribute.Grass)
+            && roster[PersonIds.Asagi].Specialties.Count == 2, "asagi");
         failures += Check(roster[PersonIds.TeacherBlack].RgbAmount(0, config) == 10, "teacher rgb");
         roster[PersonIds.ClassmateRed].AddRgbProduced(0, 255, config);
         failures += Check(roster[PersonIds.ClassmateRed].RgbExp[0] == 3, "red exp");

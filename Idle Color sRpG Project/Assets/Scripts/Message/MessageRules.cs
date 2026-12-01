@@ -231,6 +231,8 @@ public sealed class TalkRow
     public string IconFile;
     public string Preview;
     public bool Unread;
+    public long Fresh;
+    public int Roster;
     public readonly List<OfferRow> Offers = new List<OfferRow>();
 }
 

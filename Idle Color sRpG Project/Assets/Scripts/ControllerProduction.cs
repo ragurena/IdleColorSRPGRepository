@@ -69,6 +69,10 @@ public class ControllerProduction : MonoBehaviour
     ControllerBattleStageClass ControllerBattleStage;
     ControllerBattleClass ControllerBattle;
     MessageDirector _messages;
+    BondState _bond = new BondState();
+    bool _bondBusy;
+    bool _bondCatching;
+    long _bondShownMinute = -1;
     bool _messageUnsaved;
     bool _messageDirtyUi;
     bool _messageRefreshing;
@@ -686,6 +690,8 @@ public class ControllerProduction : MonoBehaviour
         if (TimeElapsed >= TimeOut)
         {
             TimeElapsed = 0;
+            CatchUpBond();
+            RefreshBondClock();
             // 放置制限中は量を落とさず、3サイクルに1回だけ生産を進める。
             if (Idle != null && Idle.Limited)
             {
@@ -954,7 +960,8 @@ public class ControllerProduction : MonoBehaviour
             Idle,
             Story,
             Challenges,
-            Enhance
+            Enhance,
+            _bond
             );
         if (saved)
         {
@@ -1201,6 +1208,7 @@ public class ControllerProduction : MonoBehaviour
                     Story,
                     Challenges,
                     Enhance,
+                    _bond,
                     candidate.Path);
             }
             catch (Exception exception)
@@ -1215,6 +1223,7 @@ public class ControllerProduction : MonoBehaviour
             }
 
             version = info.DataVersion ?? "";
+            CharacterRoster.ApplyAuthors(CharactersAll);
             Hospital.FillMissingNurseSizes(HospitalNurseSize);
             Hospital.CatchUp(HospitalState.NowUnixMs(), TryReturnHospitalSpirit);
             // MaxLevel が初期値5のままだと、Auto強化などが Lv5 に切り詰められて消える。
@@ -1288,17 +1297,18 @@ public class ControllerProduction : MonoBehaviour
         EnmusubiArmed = false;
         if (_messages != null)
             _messages.Save.Clear();
+        if (_bond != null)
+            _bond.Clear();
         if (Story != null)
             Story.Clear();
 
         PersonClass[] freshPeople = PersonClass.CreateRoster();
-        if (People != null && freshPeople != null)
+        if (People == null || freshPeople == null || People.Length != freshPeople.Length)
+            People = freshPeople;
+        else
         {
-            int count = People.Length < freshPeople.Length ? People.Length : freshPeople.Length;
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < freshPeople.Length; i++)
                 People[i] = freshPeople[i];
-            for (int i = count; i < People.Length; i++)
-                People[i] = null;
         }
 
         CurR = 0;
@@ -8470,6 +8480,7 @@ public class ControllerProduction : MonoBehaviour
         else
         {
             AdvanceHospital(false);
+            CatchUpBond();
             if (_idleBoard != null)
                 _idleBoard.OfferSavedOffline();
         }
@@ -8485,6 +8496,7 @@ public class ControllerProduction : MonoBehaviour
         else
         {
             AdvanceHospital(false);
+            CatchUpBond();
             if (_idleBoard != null)
                 _idleBoard.OfferSavedOffline();
         }
@@ -14653,6 +14665,10 @@ public class ControllerProduction : MonoBehaviour
             return new Color(0.9f, 0.35f, 0.3f, 1f);
         if (id == PersonIds.ClassmateBlue)
             return new Color(0.35f, 0.55f, 0.9f, 1f);
+        if (id == PersonIds.Hinata)
+            return new Color(1f, 196f / 255f, 72f / 255f, 1f);
+        if (id == PersonIds.Asagi)
+            return new Color(64f / 255f, 176f / 255f, 168f / 255f, 1f);
         return new Color(0.92f, 0.9f, 0.82f, 1f);
     }
 
@@ -17090,6 +17106,591 @@ public class ControllerProduction : MonoBehaviour
         return ControllerBattle.ViewingMessageTalkId();
     }
 
+    public bool BondShowsTalk(string talkId)
+    {
+        return _bond != null && _bond.ShowsTalk(talkId);
+    }
+
+    public bool BondHasActive(string talkId)
+    {
+        return _bond != null && _bond.HasActive(talkId);
+    }
+
+    public bool BondShowsThanks(string talkId)
+    {
+        return _bond != null && _bond.ShowsThanks(talkId);
+    }
+
+    public bool BondShowsDecline(string talkId)
+    {
+        return _bond != null && _bond.ShowsDecline(talkId);
+    }
+
+    public bool BondShowsReceived(string talkId)
+    {
+        return _bond != null && _bond.ShowsReceived(talkId);
+    }
+
+    public bool BondUnread(string talkId)
+    {
+        return _bond != null && _bond.Unread(talkId);
+    }
+
+    public long BondFreshness(string talkId)
+    {
+        if (_bond == null)
+            return 0;
+        return _bond.Freshness(talkId);
+    }
+
+    public string BondPreview(string talkId)
+    {
+        if (_bond == null)
+            return "";
+        return _bond.Preview(this, talkId);
+    }
+
+    public List<BondCard> BondCards(string talkId)
+    {
+        List<BondCard> cards = new List<BondCard>();
+        if (_bond != null)
+            _bond.FillCards(this, talkId, cards);
+        return cards;
+    }
+
+    public List<BondFavor> BondFavors(string talkId)
+    {
+        List<BondFavor> favors = new List<BondFavor>();
+        if (_bond != null)
+            _bond.FillFavors(this, talkId, favors);
+        return favors;
+    }
+
+    public void BondAccept(string talkId)
+    {
+        BondAct(() => _bond.TryAccept(talkId));
+    }
+
+    public void BondDecline(string talkId)
+    {
+        BondAct(() => _bond.TryDecline(talkId));
+    }
+
+    public void BondDeliver(string talkId)
+    {
+        BondAct(() => _bond.TryDeliver(this, talkId));
+    }
+
+    public void BondReceive(string talkId)
+    {
+        BondAct(() => _bond.TryReceive(this, talkId));
+    }
+
+    public void BondAsk(string talkId, int index)
+    {
+        BondAct(() => _bond.TryFavor(this, talkId, index));
+    }
+
+    public int BondOrderKind(string talkId)
+    {
+        if (_bond == null)
+            return 0;
+        return _bond.OrderKind(talkId);
+    }
+
+    public int BondOrderReceived(string talkId)
+    {
+        if (_bond == null)
+            return 1;
+        return _bond.OrderReceived(talkId);
+    }
+
+    public List<BondOrderChoice> BondOrderChoices(string talkId)
+    {
+        List<BondOrderChoice> choices = new List<BondOrderChoice>();
+        if (_bond != null)
+            _bond.FillOrderChoices(this, talkId, choices);
+        return choices;
+    }
+
+    public List<BondOrderChoice> BondOrderCharacterChoices(string talkId)
+    {
+        List<BondOrderChoice> choices = new List<BondOrderChoice>();
+        if (_bond != null)
+            _bond.FillOrderCharacters(this, talkId, choices);
+        return choices;
+    }
+
+    public List<BondOrderChoice> BondOrderColorChoices(string talkId, uint characterId)
+    {
+        List<BondOrderChoice> choices = new List<BondOrderChoice>();
+        if (_bond != null)
+            _bond.FillOrderColors(this, talkId, characterId, choices);
+        return choices;
+    }
+
+    public void BondOrder(string talkId, uint characterId, int index, int difficulty)
+    {
+        BondAct(() => _bond.TryOrder(this, talkId, characterId, index, difficulty));
+    }
+
+    public bool BondSpecialty(int personId, int channel)
+    {
+        PersonClass person = GetPerson(personId);
+        CharacterAttribute[] specialties = person != null ? person.SpecialtyArray() : null;
+        return PersonFormulas.RgbSpecialty(specialties, channel);
+    }
+
+    public bool BondIsAuthor(int personId, uint characterId)
+    {
+        if (personId <= 0 || characterId == 0 || CharacterRoster.All == null)
+            return false;
+        for (int i = 0; i < CharacterRoster.All.Length; i++)
+        {
+            CharacterDefinition def = CharacterRoster.All[i];
+            if (def != null && def.Id == characterId && def.AuthorPersonId == personId)
+                return true;
+        }
+        return false;
+    }
+
+    public void BondMarkSeen(string talkId)
+    {
+        if (_bond == null || _bondBusy || !_bond.MarkSeen(talkId))
+            return;
+        CommitBond();
+    }
+
+    // 生産の仮手伝いはまだ入れない。あとから足すときは、この段階だけを見て、生産の式はいじらない。
+    public int BondAffectionLevel(int personId)
+    {
+        return BondBalance.Level(AffectionOfPerson(personId));
+    }
+
+    public int BondPointsOfTalk(string talkId)
+    {
+        return AffectionOfPerson(BondBalance.PersonId(talkId));
+    }
+
+    public int BondAuthorCount(int personId)
+    {
+        if (personId <= 0 || CharacterRoster.All == null)
+            return 0;
+        int count = 0;
+        for (int i = 0; i < CharacterRoster.All.Length; i++)
+        {
+            CharacterDefinition def = CharacterRoster.All[i];
+            if (def != null && def.AuthorPersonId == personId && def.Id != 0)
+                count++;
+        }
+        return count;
+    }
+
+    public void BondCollect(int personId, int pool, long needCount, List<uint> into)
+    {
+        if (into == null)
+            return;
+        into.Clear();
+        if (pool == BondBalance.PoolAuthor)
+        {
+            CharacterDefinition[] defs = CharacterRoster.All;
+            if (defs == null)
+                return;
+            for (int i = 0; i < defs.Length; i++)
+            {
+                CharacterDefinition def = defs[i];
+                if (def == null || def.AuthorPersonId != personId || def.Id == 0)
+                    continue;
+                into.Add(def.Id);
+            }
+            return;
+        }
+        int stage = pool == BondBalance.PoolTutorial ? 1 : pool == BondBalance.PoolForest ? 2 : 0;
+        if (stage == 0)
+            return;
+        List<uint> found = new List<uint>();
+        BattleStageCatalog.CollectEnemyIds(stage, found);
+        for (int i = 0; i < found.Count; i++)
+        {
+            uint id = found[i];
+            if (!CharacterRoster.Contains(id))
+                continue;
+            CharacterClass character = GetCharacter(id);
+            if (character == null)
+                continue;
+            if (pool == BondBalance.PoolForest && character.OwnedNumMax <= 0)
+                continue;
+            character.EnsureStock();
+            if (needCount > 0 && character.Stock.Total < needCount)
+                continue;
+            into.Add(id);
+        }
+    }
+
+    public bool BondPixelColors(int personId, List<int> into)
+    {
+        if (into == null)
+            return false;
+        into.Clear();
+        CharacterDefinition[] defs = CharacterRoster.All;
+        if (defs != null && personId > 0)
+        {
+            for (int i = 0; i < defs.Length; i++)
+            {
+                CharacterDefinition def = defs[i];
+                if (def == null || def.AuthorPersonId != personId || def.Id == 0)
+                    continue;
+                AddCharacterPixelColors(GetCharacter(def.Id), into);
+            }
+        }
+        AddStagePixelColors(1, into);
+        AddStagePixelColors(2, into);
+        return into.Count > 0;
+    }
+
+    public void BondOrderCharacters(int personId, List<uint> into)
+    {
+        if (into == null)
+            return;
+        into.Clear();
+        if (personId != PersonIds.Protagonist)
+            AddOrderAuthors(PersonIds.Protagonist, into);
+        AddOrderAuthors(personId, into);
+        AddOrderStage(1, into);
+        AddOrderStage(2, into);
+    }
+
+    public bool BondRgbChannels(int personId, List<int> into)
+    {
+        if (into == null)
+            return false;
+        into.Clear();
+        PersonClass person = GetPerson(personId);
+        CharacterAttribute[] specialties = person != null ? person.SpecialtyArray() : null;
+        for (int channel = 0; channel < 3; channel++)
+        {
+            if (PersonFormulas.RgbSpecialty(specialties, channel))
+                into.Add(channel);
+        }
+        if (into.Count == 0)
+        {
+            into.Add(0);
+            into.Add(1);
+            into.Add(2);
+        }
+        return true;
+    }
+
+    public bool BondRgbRequestChannels(int personId, List<int> into)
+    {
+        if (into == null)
+            return false;
+        into.Clear();
+        PersonClass person = GetPerson(personId);
+        CharacterAttribute[] specialties = person != null ? person.SpecialtyArray() : null;
+        for (int channel = 0; channel < 3; channel++)
+        {
+            if (!PersonFormulas.RgbSpecialty(specialties, channel))
+                into.Add(channel);
+        }
+        if (into.Count == 0)
+        {
+            into.Add(0);
+            into.Add(1);
+            into.Add(2);
+        }
+        return true;
+    }
+
+    void AddStagePixelColors(int stage, List<int> into)
+    {
+        List<uint> found = new List<uint>();
+        BattleStageCatalog.CollectEnemyIds(stage, found);
+        for (int i = 0; i < found.Count; i++)
+        {
+            uint id = found[i];
+            if (!CharacterRoster.Contains(id))
+                continue;
+            AddCharacterPixelColors(GetCharacter(id), into);
+        }
+    }
+
+    void AddOrderAuthors(int personId, List<uint> into)
+    {
+        if (personId <= 0 || into == null)
+            return;
+        VisitCharacters(character =>
+        {
+            if (character.AuthorPersonId != personId || character.ID == 0)
+                return;
+            if (!HasOrderColor(character) || into.Contains(character.ID))
+                return;
+            into.Add(character.ID);
+        });
+    }
+
+    void AddOrderStage(int stage, List<uint> into)
+    {
+        if (into == null)
+            return;
+        List<uint> found = new List<uint>();
+        BattleStageCatalog.CollectEnemyIds(stage, found);
+        for (int i = 0; i < found.Count; i++)
+        {
+            uint id = found[i];
+            if (!CharacterRoster.Contains(id) || into.Contains(id))
+                continue;
+            if (!HasOrderColor(GetCharacter(id)))
+                continue;
+            into.Add(id);
+        }
+    }
+
+    static bool HasOrderColor(CharacterClass character)
+    {
+        if (character == null || character.ListExistsColors == null)
+            return false;
+        for (int i = 0; i < character.ListExistsColors.Count; i++)
+        {
+            ExistColor entry = character.ListExistsColors[i];
+            if (entry != null && entry.Num > 0)
+                return true;
+        }
+        return false;
+    }
+
+    static void AddCharacterPixelColors(CharacterClass character, List<int> into)
+    {
+        if (character == null || character.ListExistsColors == null || into == null)
+            return;
+        for (int i = 0; i < character.ListExistsColors.Count; i++)
+        {
+            ExistColor entry = character.ListExistsColors[i];
+            if (entry == null)
+                continue;
+            int red = CharacterClass.ColorByte(entry.Color.r);
+            int green = CharacterClass.ColorByte(entry.Color.g);
+            int blue = CharacterClass.ColorByte(entry.Color.b);
+            int packed = red | (green << 8) | (blue << 16);
+            if (!into.Contains(packed))
+                into.Add(packed);
+        }
+    }
+
+    public string BondCharacterName(uint characterId)
+    {
+        CharacterClass character = GetCharacter(characterId);
+        if (character == null || string.IsNullOrEmpty(character.Name))
+            return "キャラ";
+        return character.Name;
+    }
+
+    public long BondPixels(int r, int g, int b)
+    {
+        ulong stock = PixelStock(r, g, b);
+        if (stock > long.MaxValue)
+            return long.MaxValue;
+        return (long)stock;
+    }
+
+    public ulong BondRgb(int channel)
+    {
+        if (channel == 1)
+            return CurG;
+        if (channel == 2)
+            return CurB;
+        return CurR;
+    }
+
+    public long BondOwned(uint characterId)
+    {
+        CharacterClass character = GetCharacter(characterId);
+        if (character == null)
+            return 0;
+        character.EnsureStock();
+        return character.Stock.Total;
+    }
+
+    public bool BondCanPay(BondSlot slot)
+    {
+        return slot != null && MessageCanPay(BondCosts(slot));
+    }
+
+    public void BondPay(BondSlot slot)
+    {
+        if (slot == null)
+            return;
+        MessagePay(BondCosts(slot));
+    }
+
+    public void BondGrant(BondSlot slot)
+    {
+        if (slot == null)
+            return;
+        MessageApply(BondGifts(slot));
+    }
+
+    // 交流の依頼は、メイン85（チグサとバトル１の100階クリア）から引き始める。
+    public bool BondRequestsOpen()
+    {
+        return GetHighestClearedBattleFloor(3) >= Constants.BATTLE_STAGE_FLOOR_MAX;
+    }
+
+    public void BondAddAffection(string talkId, int amount)
+    {
+        if (amount <= 0)
+            return;
+        int personId = BondBalance.PersonId(talkId);
+        if (personId <= 0)
+            return;
+        AddAffectionPerson(personId, amount);
+    }
+
+    void BondAct(Func<bool> act)
+    {
+        if (_bond == null || _bondBusy || act == null)
+            return;
+        _bondBusy = true;
+        try
+        {
+            bool done = act();
+            bool changed = _bond.CatchUp(this);
+            if (done || changed)
+                CommitBond();
+        }
+        finally
+        {
+            _bondBusy = false;
+        }
+    }
+
+    void CommitBond()
+    {
+        UpdateRGBProductionScene();
+        ShowCharacterOwnedNum();
+        _messageDirtyUi = true;
+        if (_saving)
+        {
+            _messageUnsaved = true;
+            return;
+        }
+        if (!SaveBlocked)
+            SaveGame();
+        else if (ControllerBattle != null)
+            ControllerBattle.OnMessagesChanged(true);
+    }
+
+    public void ReleaseHeldBond()
+    {
+        if (_bond == null || !_bond.ReleaseHeld(this))
+            return;
+        _messageDirtyUi = true;
+        if (_saving)
+        {
+            _messageUnsaved = true;
+            return;
+        }
+        if (!SaveBlocked)
+            SaveGame();
+        else if (ControllerBattle != null)
+            ControllerBattle.OnMessagesChanged(true);
+    }
+
+    void CatchUpBond()
+    {
+        if (_bond == null || !_bootReady || _bondCatching)
+            return;
+        _bondCatching = true;
+        bool changed = false;
+        try
+        {
+            changed = _bond.CatchUp(this);
+        }
+        finally
+        {
+            _bondCatching = false;
+        }
+        if (!changed)
+            return;
+        UpdateRGBProductionScene();
+        ShowCharacterOwnedNum();
+        _messageDirtyUi = true;
+        if (_saving)
+        {
+            _messageUnsaved = true;
+            return;
+        }
+        if (!SaveBlocked)
+            SaveGame();
+        else if (ControllerBattle != null)
+            ControllerBattle.OnMessagesChanged(true);
+    }
+
+    public bool BondTimer(string talkId, out long leftMs, out long totalMs)
+    {
+        leftMs = 0;
+        totalMs = 0;
+        if (_bond == null)
+            return false;
+        return _bond.ReadTimer(talkId, out leftMs, out totalMs);
+    }
+
+    public bool BondAnswer(string talkId, out long leftMs, out long totalMs)
+    {
+        leftMs = 0;
+        totalMs = 0;
+        if (_bond == null)
+            return false;
+        return _bond.ReadAnswer(talkId, out leftMs, out totalMs);
+    }
+
+    public bool BondDeadline(string talkId, out long leftMs, out long totalMs)
+    {
+        leftMs = 0;
+        totalMs = 0;
+        if (_bond == null)
+            return false;
+        return _bond.ReadDeadline(talkId, out leftMs, out totalMs);
+    }
+
+    public bool BondOutgoing(string talkId)
+    {
+        return _bond != null && _bond.IsOutgoing(talkId);
+    }
+
+    void RefreshBondClock()
+    {
+        if (_bond == null || ControllerBattle == null || !_bond.HasDeadline())
+            return;
+        long second = HospitalState.NowUnixMs() / 1000L;
+        if (second == _bondShownMinute)
+            return;
+        _bondShownMinute = second;
+        ControllerBattle.TickOpenMessage();
+    }
+
+    MessageCost[] BondCosts(BondSlot slot)
+    {
+        if (slot.Kind == BondBalance.KindPixel)
+            return new MessageCost[] { new MessageCost(MessagePayKind.Pixel, slot.R, slot.G, slot.B, slot.Count, 0) };
+        if (slot.Kind == BondBalance.KindRgb)
+            return new MessageCost[] { new MessageCost(MessagePayKind.Rgb, slot.R, slot.G, slot.B, 0, 0) };
+        if (slot.Kind == BondBalance.KindCharacter)
+            return new MessageCost[] { new MessageCost(MessagePayKind.Owned, 0, 0, 0, slot.Count, slot.CharacterId) };
+        return new MessageCost[0];
+    }
+
+    MessageGift[] BondGifts(BondSlot slot)
+    {
+        if (slot.Kind == BondBalance.KindPixel)
+            return new MessageGift[] { new MessageGift(MessageGiftKind.Pixel, slot.R, slot.G, slot.B, slot.Count, 0, "", default(QuestRewardKind), 0, 0) };
+        if (slot.Kind == BondBalance.KindRgb)
+            return new MessageGift[] { new MessageGift(MessageGiftKind.Rgb, slot.R, slot.G, slot.B, 0, 0, "", default(QuestRewardKind), 0, 0) };
+        if (slot.Kind == BondBalance.KindCharacter)
+            return new MessageGift[] { new MessageGift(MessageGiftKind.Owned, 0, 0, 0, slot.Count, slot.CharacterId, "", default(QuestRewardKind), 0, 0) };
+        return new MessageGift[0];
+    }
+
     public void RefreshMessages()
     {
         if (_messages == null || _messageRefreshing)
@@ -17105,6 +17706,7 @@ public class ControllerProduction : MonoBehaviour
                 _messageUnsaved = true;
                 _messageDirtyUi = true;
             }
+            CatchUpBond();
             if (granted)
                 RefreshCatalogIfOpen();
         }

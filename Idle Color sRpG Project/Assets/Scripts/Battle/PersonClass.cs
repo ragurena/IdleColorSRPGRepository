@@ -10,7 +10,9 @@ public static class PersonIds
     public const int ClassmateGreen = 3;
     public const int ClassmateRed = 4;
     public const int ClassmateBlue = 5;
-    public const int Count = 5;
+    public const int Hinata = 6;
+    public const int Asagi = 7;
+    public const int Count = 7;
 }
 
 public sealed class PersonClass
@@ -198,10 +200,12 @@ public sealed class PersonClass
     {
         PersonClass[] people = new PersonClass[PersonIds.Count + 1];
         people[PersonIds.Protagonist] = Create(PersonIds.Protagonist, "主人公");
-        people[PersonIds.TeacherBlack] = Create(PersonIds.TeacherBlack, "教師黒", CharacterAttribute.Dark);
-        people[PersonIds.ClassmateGreen] = Create(PersonIds.ClassmateGreen, "クラスメイト緑", CharacterAttribute.Grass);
-        people[PersonIds.ClassmateRed] = Create(PersonIds.ClassmateRed, "クラスメイト赤", CharacterAttribute.Fire);
-        people[PersonIds.ClassmateBlue] = Create(PersonIds.ClassmateBlue, "クラスメイト青", CharacterAttribute.Water);
+        people[PersonIds.TeacherBlack] = Create(PersonIds.TeacherBlack, "ゲンシロウ", CharacterAttribute.Dark);
+        people[PersonIds.ClassmateGreen] = Create(PersonIds.ClassmateGreen, "チグサ", CharacterAttribute.Grass);
+        people[PersonIds.ClassmateRed] = Create(PersonIds.ClassmateRed, "モア", CharacterAttribute.Fire);
+        people[PersonIds.ClassmateBlue] = Create(PersonIds.ClassmateBlue, "ソウガ", CharacterAttribute.Water);
+        people[PersonIds.Hinata] = Create(PersonIds.Hinata, "ヒナタ", CharacterAttribute.Fire, CharacterAttribute.Grass);
+        people[PersonIds.Asagi] = Create(PersonIds.Asagi, "アサギ", CharacterAttribute.Water, CharacterAttribute.Grass);
         return people;
     }
 

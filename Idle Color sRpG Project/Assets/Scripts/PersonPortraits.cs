@@ -20,6 +20,10 @@ public static class PersonPortraits
             return "moa_kaoaikon.png";
         if (id == PersonIds.ClassmateBlue)
             return "souga_kaoaikon.png";
+        if (id == PersonIds.Hinata)
+            return "hinata_kaoaikon.png";
+        if (id == PersonIds.Asagi)
+            return "asagi_kaoaikon.png";
         return null;
     }
 

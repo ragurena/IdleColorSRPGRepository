@@ -103,7 +103,13 @@ public static class MessageScripts
 
         Talk("souga", new MessageQuest[0],
             Chapter(new MessageCond[] { Cond.Stage(3, 100) },
-                Line.Say(1, "souga", "ソウガです、よろしく"))),
+                Line.Say(1, "souga", "ソウガです、よろしく。"))),
+
+        // 個別トーク。交流の依頼は、ここの発言番号には入れない。
+        // アサギと同じ。作者機能を受け取ったとき（メイン32）に、最初のアナウンスを出す。
+        Talk("hinata", new MessageQuest[0],
+            Chapter(new MessageCond[] { Cond.MainClaimed(32) },
+                Line.System(1, "以前のメッセージは復元できませんでした"))),
 
         Talk("asagi", new MessageQuest[]
         {

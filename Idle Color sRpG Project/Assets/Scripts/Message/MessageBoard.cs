@@ -7,6 +7,7 @@ public sealed class MessageBoard
 {
     const float Header = 96f;
     const float InputBar = 120f;
+    const float ThanksPaintSeconds = 1.4f;
 
     ControllerProduction _game;
     Font _font;
@@ -16,8 +17,29 @@ public sealed class MessageBoard
     RectTransform _listContent;
     RectTransform _talkContent;
     ScrollRect _talkScroll;
+    RectTransform _bondDock;
     Text _talkTitle;
     Image _talkIcon;
+    GameObject _affectionRoot;
+    Text _affectionLevel;
+    Text _affectionValue;
+    Image _affectionFill;
+    Text _bondClock;
+    Image _bondClockFill;
+    bool _bondClockGrows;
+    Image _bondDeclineFill;
+    Image _thanksHad;
+    Image _thanksGained;
+    float _thanksYellow;
+    float _thanksOrange;
+    float _thanksPaintAt;
+    bool _thanksMotion;
+    string _thanksMotionTalk = "";
+    long _thanksMotionSerial;
+    float _thanksMotionAt;
+    string _orderTalk = "";
+    int _orderChoice = -1;
+    uint _orderCharacterId;
     Text _inputText;
     Text _inputWarning;
     Button _send;
@@ -28,6 +50,9 @@ public sealed class MessageBoard
     string _talkId = "";
     int _newAfterLineId;
     readonly List<PlateView> _plates = new List<PlateView>();
+    readonly List<ListClock> _listClocks = new List<ListClock>();
+    readonly Dictionary<int, Sprite> _bondFaces = new Dictionary<int, Sprite>();
+    readonly Dictionary<int, int> _bondFaceTex = new Dictionary<int, int>();
     readonly List<int> _heldLineIds = new List<int>();
     GameObject _typingRow;
     readonly Text[] _typingDots = new Text[3];
@@ -97,6 +122,8 @@ public sealed class MessageBoard
         if (_root != null)
             _root.SetActive(false);
         _talkId = "";
+        if (_game != null)
+            _game.ReleaseHeldBond();
         if (_game == null)
             return;
         _game.RefreshMessages();
@@ -113,9 +140,36 @@ public sealed class MessageBoard
         if (_talkPage != null && _talkPage.activeSelf)
         {
             TakeUnreadCut();
+            if (_game != null)
+                _game.BondMarkSeen(_talkId);
             FillTalk();
         }
         FillList();
+    }
+
+    public void RefreshTimers()
+    {
+        if (_root == null || !_root.activeSelf)
+            return;
+        if (_talkPage != null && _talkPage.activeSelf)
+            FillTalk(false);
+    }
+
+    public void TickBondClock()
+    {
+        if (_game == null)
+            return;
+        if (_talkPage != null && _talkPage.activeSelf && _bondClock != null && !string.IsNullOrEmpty(_talkId))
+        {
+            long left;
+            long total;
+            if (_game.BondTimer(_talkId, out left, out total))
+                PaintBondClock(left, total);
+            if (_bondDeclineFill != null && _game.BondAnswer(_talkId, out left, out total))
+                PaintDecline(_bondDeclineFill, left, total);
+        }
+        if (_listPage != null && _listPage.activeSelf)
+            TickListClocks();
     }
 
     void BuildList()
@@ -182,6 +236,49 @@ public sealed class MessageBoard
         titleRect.offsetMin = new Vector2(251f, 0f);
         titleRect.offsetMax = new Vector2(-16f, 0f);
 
+        GameObject affection = new GameObject("Affection", typeof(RectTransform));
+        affection.transform.SetParent(header.transform, false);
+        _affectionRoot = affection;
+        RectTransform affectionRect = affection.GetComponent<RectTransform>();
+        affectionRect.anchorMin = new Vector2(1f, 0.5f);
+        affectionRect.anchorMax = new Vector2(1f, 0.5f);
+        affectionRect.pivot = new Vector2(1f, 0.5f);
+        affectionRect.anchoredPosition = new Vector2(-16f, 0f);
+        affectionRect.sizeDelta = new Vector2(210f, 78f);
+
+        _affectionLevel = CreateText("Level", affection.transform, 22, TextAnchor.MiddleRight);
+        _affectionLevel.color = new Color(1f, 0.86f, 0.45f, 1f);
+        _affectionLevel.horizontalOverflow = HorizontalWrapMode.Overflow;
+        RectTransform levelRect = _affectionLevel.rectTransform;
+        levelRect.anchorMin = new Vector2(0f, 1f);
+        levelRect.anchorMax = new Vector2(1f, 1f);
+        levelRect.pivot = new Vector2(0.5f, 1f);
+        levelRect.anchoredPosition = Vector2.zero;
+        levelRect.sizeDelta = new Vector2(0f, 24f);
+
+        _affectionValue = CreateText("Value", affection.transform, 22, TextAnchor.MiddleRight);
+        _affectionValue.color = Color.white;
+        _affectionValue.horizontalOverflow = HorizontalWrapMode.Overflow;
+        RectTransform valueRect = _affectionValue.rectTransform;
+        valueRect.anchorMin = new Vector2(0f, 1f);
+        valueRect.anchorMax = new Vector2(1f, 1f);
+        valueRect.pivot = new Vector2(0.5f, 1f);
+        valueRect.anchoredPosition = new Vector2(0f, -26f);
+        valueRect.sizeDelta = new Vector2(0f, 24f);
+
+        Image track = CreateImage("Track", affection.transform, new Color(1f, 1f, 1f, 0.2f));
+        track.raycastTarget = false;
+        RectTransform trackRect = track.rectTransform;
+        trackRect.anchorMin = new Vector2(0f, 0f);
+        trackRect.anchorMax = new Vector2(1f, 0f);
+        trackRect.pivot = new Vector2(0.5f, 0f);
+        trackRect.anchoredPosition = Vector2.zero;
+        trackRect.sizeDelta = new Vector2(0f, 16f);
+        _affectionFill = CreateImage("Fill", track.transform, new Color(1f, 0.72f, 0.28f, 1f));
+        _affectionFill.raycastTarget = false;
+        Stretch(_affectionFill.rectTransform);
+        affection.SetActive(false);
+
         _jumpTop = CreateButton("ButtonMessageQuestAbove", _talkPage.transform, "未処理のトーククエストがあります", new Color(0.95f, 0.86f, 0.45f, 1f));
         PlaceBand(_jumpTop.GetComponent<RectTransform>(), true);
         Text topLabel = _jumpTop.GetComponentInChildren<Text>();
@@ -206,6 +303,16 @@ public sealed class MessageBoard
         _talkScroll = _talkContent.parent.parent.GetComponent<ScrollRect>();
         if (_talkScroll != null)
             _talkScroll.onValueChanged.AddListener(value => UpdateQuestBanners());
+
+        GameObject dock = new GameObject("BondDock", typeof(RectTransform));
+        dock.transform.SetParent(_talkPage.transform, false);
+        _bondDock = dock.GetComponent<RectTransform>();
+        _bondDock.anchorMin = new Vector2(0f, 0f);
+        _bondDock.anchorMax = new Vector2(1f, 0f);
+        _bondDock.pivot = new Vector2(0.5f, 0f);
+        _bondDock.anchoredPosition = new Vector2(0f, InputBar);
+        _bondDock.sizeDelta = new Vector2(0f, 0f);
+        dock.SetActive(false);
 
         Image bar = CreateImage("ImageMessageInput", _talkPage.transform, new Color(0.95f, 0.96f, 0.97f, 1f));
         RectTransform barRect = bar.rectTransform;
@@ -259,12 +366,17 @@ public sealed class MessageBoard
     void ShowList()
     {
         ClearTyping();
+        _orderTalk = "";
+        _orderChoice = -1;
+        _orderCharacterId = 0;
         _talkId = "";
         _newAfterLineId = 0;
         if (_talkPage != null)
             _talkPage.SetActive(false);
         if (_listPage != null)
             _listPage.SetActive(true);
+        if (_game != null)
+            _game.ReleaseHeldBond();
         FillList();
         if (_game != null)
             _game.RefreshMessageButton();
@@ -272,6 +384,14 @@ public sealed class MessageBoard
 
     void OpenTalk(string talkId)
     {
+        _thanksMotion = false;
+        _thanksMotionTalk = "";
+        _thanksMotionSerial = 0;
+        _thanksMotionAt = 0f;
+        _thanksPaintAt = 0f;
+        _orderTalk = "";
+        _orderChoice = -1;
+        _orderCharacterId = 0;
         _talkId = talkId;
         if (_listPage != null)
             _listPage.SetActive(false);
@@ -282,11 +402,16 @@ public sealed class MessageBoard
             _talkTitle.text = face != null ? face.Name : "";
         if (_talkIcon != null)
             PaintFace(_talkIcon, face, face != null ? face.IconFile : "");
+        PaintAffection();
         _newAfterLineId = 0;
         _guidePhase = 0;
         if (_game != null)
             _game.RefreshMessages();
         TakeUnreadCut();
+        if (_game != null)
+            _game.BondMarkSeen(_talkId);
+        if (_game != null)
+            _game.ReleaseHeldBond();
         FillTalk();
         if (_game != null)
             _game.RefreshMessageButton();
@@ -296,6 +421,7 @@ public sealed class MessageBoard
     {
         if (_listContent == null || _game == null || _game.Messages == null)
             return;
+        _listClocks.Clear();
         Clear(_listContent);
         List<TalkRow> rows = _game.Messages.Rows();
         for (int i = 0; i < rows.Count; i++)
@@ -341,39 +467,211 @@ public sealed class MessageBoard
         name.fontStyle = FontStyle.Bold;
         RectTransform nameRect = name.rectTransform;
         nameRect.anchorMin = new Vector2(0f, 0.5f);
-        nameRect.anchorMax = new Vector2(1f, 1f);
+        nameRect.anchorMax = new Vector2(2f / 3f, 1f);
         nameRect.offsetMin = new Vector2(136f, 0f);
-        nameRect.offsetMax = new Vector2(-48f, -8f);
+        nameRect.offsetMax = new Vector2(-8f, -8f);
 
         Text preview = CreateText("Preview", button.transform, 25, TextAnchor.MiddleLeft);
         preview.text = row.Preview;
         preview.color = new Color(0.4f, 0.44f, 0.5f, 1f);
         RectTransform previewRect = preview.rectTransform;
         previewRect.anchorMin = new Vector2(0f, 0f);
-        previewRect.anchorMax = new Vector2(1f, 0.5f);
+        previewRect.anchorMax = new Vector2(2f / 3f, 0.5f);
         previewRect.offsetMin = new Vector2(136f, 8f);
-        previewRect.offsetMax = new Vector2(-48f, 0f);
+        previewRect.offsetMax = new Vector2(-8f, 0f);
+
+        CreateListMeters(button.transform, row, preview);
 
         if (row.Unread)
         {
             Image dot = CreateImage("Unread", button.transform, new Color(0.86f, 0.16f, 0.16f, 1f));
+            dot.raycastTarget = false;
             dot.sprite = MessageImages.Circle();
             RectTransform dotRect = dot.rectTransform;
-            dotRect.anchorMin = new Vector2(1f, 0.5f);
-            dotRect.anchorMax = new Vector2(1f, 0.5f);
-            dotRect.pivot = new Vector2(1f, 0.5f);
-            dotRect.anchoredPosition = new Vector2(-20f, 0f);
-            dotRect.sizeDelta = new Vector2(18f, 18f);
+            dotRect.anchorMin = new Vector2(1f, 1f);
+            dotRect.anchorMax = new Vector2(1f, 1f);
+            dotRect.pivot = new Vector2(1f, 1f);
+            dotRect.anchoredPosition = new Vector2(-10f, -10f);
+            dotRect.sizeDelta = new Vector2(16f, 16f);
         }
     }
 
-    void FillTalk()
+    void CreateListMeters(Transform parent, TalkRow row, Text preview)
+    {
+        if (parent == null || row == null || _game == null)
+            return;
+        MessageFace face = MessageRoster.Find(row.TalkId);
+        int personId = face != null ? face.PersonId : 0;
+        long left = 0;
+        long total = 0;
+        bool answer = _game.BondAnswer(row.TalkId, out left, out total);
+        bool deadline = !answer && _game.BondDeadline(row.TalkId, out left, out total);
+        if (personId <= 0 && !answer && !deadline)
+            return;
+
+        GameObject side = new GameObject("Meters", typeof(RectTransform));
+        side.transform.SetParent(parent, false);
+        RectTransform sideRect = side.GetComponent<RectTransform>();
+        sideRect.anchorMin = new Vector2(2f / 3f, 0f);
+        sideRect.anchorMax = Vector2.one;
+        sideRect.offsetMin = new Vector2(8f, 12f);
+        sideRect.offsetMax = new Vector2(-14f, -12f);
+
+        if (personId > 0)
+        {
+            int points = _game.AffectionOfPerson(personId);
+            if (points < 0)
+                points = 0;
+            int have;
+            int need;
+            BondBalance.LevelProgress(points, out have, out need);
+            Text level = CreateText("Level", side.transform, 22, TextAnchor.MiddleLeft);
+            level.text = "レベル" + BondBalance.Level(points).ToString();
+            level.color = new Color(0.55f, 0.38f, 0.08f, 1f);
+            level.horizontalOverflow = HorizontalWrapMode.Overflow;
+            RectTransform levelRect = level.rectTransform;
+            levelRect.anchorMin = new Vector2(0f, 1f);
+            levelRect.anchorMax = new Vector2(1f, 1f);
+            levelRect.pivot = new Vector2(0.5f, 1f);
+            levelRect.anchoredPosition = Vector2.zero;
+            levelRect.sizeDelta = new Vector2(0f, 26f);
+
+            Image track = CreateImage("AffectionTrack", side.transform, new Color(0.82f, 0.80f, 0.74f, 1f));
+            track.raycastTarget = false;
+            RectTransform trackRect = track.rectTransform;
+            trackRect.anchorMin = new Vector2(0f, 1f);
+            trackRect.anchorMax = new Vector2(1f, 1f);
+            trackRect.pivot = new Vector2(0.5f, 1f);
+            trackRect.anchoredPosition = new Vector2(0f, -30f);
+            trackRect.sizeDelta = new Vector2(0f, 28f);
+            Image fill = CreateImage("AffectionFill", track.transform, new Color(1f, 0.72f, 0.28f, 1f));
+            fill.raycastTarget = false;
+            PaintRatio(fill, need > 0 ? have / (float)need : 1f);
+        }
+
+        if (!answer && !deadline)
+            return;
+        Text clock = CreateText("Clock", side.transform, 22, TextAnchor.MiddleRight);
+        clock.color = new Color(0.15f, 0.16f, 0.18f, 1f);
+        clock.horizontalOverflow = HorizontalWrapMode.Overflow;
+        clock.text = ClockText(left);
+        RectTransform clockRect = clock.rectTransform;
+        clockRect.anchorMin = new Vector2(0f, 0f);
+        clockRect.anchorMax = new Vector2(1f, 0f);
+        clockRect.pivot = new Vector2(0.5f, 0f);
+        clockRect.anchoredPosition = new Vector2(0f, 18f);
+        clockRect.sizeDelta = new Vector2(0f, 22f);
+
+        Color trackColor = answer ? new Color(0.42f, 0.16f, 0.16f, 1f) : new Color(0.75f, 0.72f, 0.64f, 1f);
+        Image timerTrack = CreateImage("TimerTrack", side.transform, trackColor);
+        timerTrack.raycastTarget = false;
+        RectTransform timerRect = timerTrack.rectTransform;
+        timerRect.anchorMin = new Vector2(0f, 0f);
+        timerRect.anchorMax = new Vector2(1f, 0f);
+        timerRect.pivot = new Vector2(0.5f, 0f);
+        timerRect.anchoredPosition = Vector2.zero;
+        timerRect.sizeDelta = new Vector2(0f, 14f);
+        Image timerFill = CreateImage("TimerFill", timerTrack.transform, Color.white);
+        timerFill.raycastTarget = false;
+        bool grows = !answer && _game.BondOutgoing(row.TalkId);
+        if (answer)
+            PaintDecline(timerFill, left, total);
+        else
+            PaintWait(timerFill, left, total, grows);
+        _listClocks.Add(new ListClock(row.TalkId, clock, timerFill, preview, answer, grows));
+    }
+
+    void TickListClocks()
+    {
+        for (int i = 0; i < _listClocks.Count; i++)
+        {
+            ListClock clock = _listClocks[i];
+            if (clock == null)
+                continue;
+            long left;
+            long total;
+            bool alive = clock.Answer
+                ? _game.BondAnswer(clock.TalkId, out left, out total)
+                : _game.BondDeadline(clock.TalkId, out left, out total);
+            if (!alive)
+                continue;
+            if (clock.Label != null)
+                clock.Label.text = ClockText(left);
+            if (clock.Preview != null)
+            {
+                string line = _game.BondPreview(clock.TalkId);
+                if (!string.IsNullOrEmpty(line))
+                    clock.Preview.text = line;
+            }
+            if (clock.Answer)
+                PaintDecline(clock.Fill, left, total);
+            else
+                PaintWait(clock.Fill, left, total, clock.Grows);
+        }
+    }
+
+    static void PaintRatio(Image fill, float ratio)
+    {
+        if (fill == null)
+            return;
+        if (ratio < 0f)
+            ratio = 0f;
+        if (ratio > 1f)
+            ratio = 1f;
+        fill.enabled = ratio > 0.001f;
+        RectTransform rect = fill.rectTransform;
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = new Vector2(ratio, 1f);
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+    }
+
+    void PaintAffection()
+    {
+        MessageFace face = MessageRoster.Find(_talkId);
+        int personId = face != null ? face.PersonId : 0;
+        bool show = _affectionRoot != null && personId > 0 && _game != null;
+        if (_affectionRoot != null)
+            _affectionRoot.SetActive(show);
+        if (_talkTitle != null)
+            _talkTitle.rectTransform.offsetMax = new Vector2(show ? -236f : -16f, 0f);
+        if (!show)
+            return;
+        int points = _game.AffectionOfPerson(personId);
+        if (points < 0)
+            points = 0;
+        int have;
+        int need;
+        BondBalance.LevelProgress(points, out have, out need);
+        if (_affectionLevel != null)
+            _affectionLevel.text = "レベル" + BondBalance.Level(points).ToString();
+        if (_affectionValue != null)
+            _affectionValue.text = have.ToString() + " / " + need.ToString();
+        float ratio = 1f;
+        if (need > 0)
+            ratio = have / (float)need;
+        if (ratio < 0f)
+            ratio = 0f;
+        if (ratio > 1f)
+            ratio = 1f;
+        if (_affectionFill == null)
+            return;
+        _affectionFill.enabled = ratio > 0.001f;
+        RectTransform fillRect = _affectionFill.rectTransform;
+        fillRect.anchorMin = Vector2.zero;
+        fillRect.anchorMax = new Vector2(ratio, 1f);
+        fillRect.offsetMin = Vector2.zero;
+        fillRect.offsetMax = Vector2.zero;
+    }
+
+    void FillTalk(bool pinEnd = true)
     {
         if (_talkContent == null || _game == null || _game.Messages == null)
             return;
         Clear(_talkContent);
         _plates.Clear();
         KeepGuideHeld();
+        PaintAffection();
         MessageFace talkFace = MessageRoster.Find(_talkId);
         bool group = talkFace == null || talkFace.Group;
         List<ThreadLine> lines = _game.Messages.Thread(_talkId);
@@ -427,11 +725,1119 @@ public sealed class MessageBoard
                 continue;
             CreateOffer(offers[o]);
         }
+        FillBond();
         PaintPrompt();
         Canvas.ForceUpdateCanvases();
-        if (_talkScroll != null)
+        if (pinEnd && _talkScroll != null)
             _talkScroll.verticalNormalizedPosition = 0f;
         UpdateQuestBanners();
+    }
+
+    void FillBond()
+    {
+        if (_bondDock == null)
+            return;
+        _bondClock = null;
+        _bondClockFill = null;
+        _bondClockGrows = false;
+        _bondDeclineFill = null;
+        _thanksHad = null;
+        _thanksGained = null;
+        _thanksPaintAt = 0f;
+        Clear(_bondDock);
+        float height = 0f;
+        if (_game != null && !string.IsNullOrEmpty(_talkId))
+        {
+            List<BondCard> cards = _game.BondCards(_talkId);
+            BondCard current = null;
+            for (int i = 0; i < cards.Count; i++)
+            {
+                BondCard card = cards[i];
+                if (card == null || card.Tone == 4)
+                    continue;
+                current = card;
+            }
+            bool ordering = current != null && current.Tone == BondBalance.ToneThanks && _orderTalk == _talkId;
+            if (current != null && !ordering)
+                height = CreateBondCard(current);
+            else if (ordering)
+            {
+                height = CreateOrderCard();
+                if (height < 1f)
+                    height = CreateBondCard(current);
+            }
+            else
+            {
+                List<BondFavor> favors = _game.BondFavors(_talkId);
+                if (favors != null && favors.Count > 0)
+                    height = CreateFavorCard(favors);
+                else if (current != null)
+                    height = CreateBondCard(current);
+            }
+        }
+        PlaceBondDock(height);
+    }
+
+    void PlaceBondDock(float height)
+    {
+        if (_bondDock == null)
+            return;
+        bool show = height > 1f;
+        _bondDock.gameObject.SetActive(show);
+        float scrollBottom = InputBar + 36f;
+        float bandY = InputBar + 8f;
+        if (show)
+        {
+            _bondDock.sizeDelta = new Vector2(0f, height);
+            scrollBottom = InputBar + height + 8f;
+            bandY = scrollBottom;
+        }
+        if (_talkScroll != null)
+        {
+            RectTransform scrollRect = _talkScroll.GetComponent<RectTransform>();
+            scrollRect.offsetMin = new Vector2(0f, scrollBottom);
+            scrollRect.offsetMax = new Vector2(0f, -Header);
+        }
+        if (_jumpBottom != null)
+            _jumpBottom.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, bandY);
+    }
+
+    float CreateBondCard(BondCard card)
+    {
+        if (card == null || _bondDock == null)
+            return 0f;
+        string body = card.Body ?? "";
+        bool buttons = card.Accept || card.Decline || card.Deliver || card.Receive;
+        bool timer = card.Timer && card.TimerTotalMs > 0;
+        bool log = !string.IsNullOrEmpty(card.Log);
+        bool thanks = card.Tone == BondBalance.ToneThanks;
+        bool kept = thanks || card.Tone == BondBalance.ToneDecline || card.Tone == BondBalance.StateOutgoing;
+        bool gauge = thanks || card.ReceiveDone;
+        int lines = CountLines(body);
+        if (log)
+            lines += 1;
+        float height = 52f + lines * 40f;
+        if (card.Tone == BondBalance.StateOutgoing && lines < 2)
+            height += (2 - lines) * 40f;
+        if (timer || kept || card.Receive)
+            height += 60f;
+        if (buttons || kept)
+            height += 96f;
+        GameObject row = new GameObject("Bond_" + card.Serial.ToString(), typeof(RectTransform));
+        row.transform.SetParent(_bondDock, false);
+        Stretch(row.GetComponent<RectTransform>());
+        Image bubble = CreateImage("Bubble", row.transform, BondTone(card.Tone));
+        RectTransform bubbleRect = bubble.rectTransform;
+        bubbleRect.anchorMin = Vector2.zero;
+        bubbleRect.anchorMax = Vector2.one;
+        bubbleRect.offsetMin = new Vector2(16f, 8f);
+        bubbleRect.offsetMax = new Vector2(-16f, -8f);
+        Text label = CreateText("Text", bubble.transform, 27, TextAnchor.UpperLeft);
+        label.supportRichText = true;
+        string shown = card.RgbText ? ColorRgbLine(body, card.RgbChannel) : body;
+        label.text = ColorStock(shown, card.StockShort);
+        label.color = new Color(0.15f, 0.16f, 0.18f, 1f);
+        label.verticalOverflow = VerticalWrapMode.Overflow;
+        float textBottom = 16f;
+        if (buttons || kept)
+            textBottom = 96f;
+        if (timer || kept || card.Receive)
+            textBottom += 60f;
+        float textLeft = 104f;
+        PlacePartnerIcon(bubble.transform, 12f, -8f, 80f);
+        float textTop = 12f;
+        if (log)
+        {
+            Text logLabel = CreateText("Log", bubble.transform, 24, TextAnchor.UpperLeft);
+            logLabel.text = card.Log;
+            logLabel.color = new Color(0.45f, 0.45f, 0.45f, 1f);
+            logLabel.verticalOverflow = VerticalWrapMode.Overflow;
+            RectTransform logRect = logLabel.rectTransform;
+            logRect.anchorMin = new Vector2(0f, 1f);
+            logRect.anchorMax = new Vector2(1f, 1f);
+            logRect.offsetMin = new Vector2(card.Chip ? textLeft + 40f : textLeft, -44f);
+            logRect.offsetMax = new Vector2(-16f, -8f);
+            textTop = 44f;
+        }
+        if (card.Chip)
+        {
+            PlaceColorChip(bubble.transform, card.ChipR, card.ChipG, card.ChipB, textLeft, -14f, true);
+            textLeft += 40f;
+        }
+        else if (card.CharacterId != 0 && PlaceCharacterFace(bubble.transform, card.CharacterId, textLeft, -10f))
+            textLeft += 48f;
+        RectTransform textRect = label.rectTransform;
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        textRect.offsetMin = new Vector2(textLeft, textBottom);
+        textRect.offsetMax = new Vector2(-16f, -textTop);
+        string talkId = _talkId;
+        if (timer)
+            CreateBondTimer(bubble.transform, card, buttons || kept ? 84f : 12f, card.Tone == BondBalance.StateOutgoing);
+        else if (gauge)
+            CreateThanksGauge(bubble.transform, card, 84f);
+        if (thanks)
+            CreateOrderButton(bubble.transform, talkId, card.AffectionLevel >= BondBalance.OrderLevel);
+        if (card.Accept && card.Decline)
+        {
+            Button accept = CreateButton("Accept", bubble.transform, "依頼を受ける", new Color(0.22f, 0.45f, 0.82f, 1f));
+            PlaceBondButton(accept, 0f, 0.5f, 12f);
+            Text acceptText = accept.GetComponentInChildren<Text>();
+            if (acceptText != null)
+                acceptText.fontSize = 22;
+            accept.onClick.AddListener(() => PushBondAccept(talkId));
+            Button decline = CreateButton("Decline", bubble.transform, "依頼を受けない", new Color(0.42f, 0.16f, 0.16f, 1f));
+            PlaceBondButton(decline, 0.5f, 1f, 12f);
+            Text declineText = decline.GetComponentInChildren<Text>();
+            if (declineText != null)
+                declineText.fontSize = 22;
+            _bondDeclineFill = CreateImage("DeclineFill", decline.transform, new Color(0.80f, 0.22f, 0.20f, 1f));
+            _bondDeclineFill.raycastTarget = false;
+            _bondDeclineFill.transform.SetAsFirstSibling();
+            PaintDecline(_bondDeclineFill, card.AnswerLeftMs, card.AnswerTotalMs);
+            decline.onClick.AddListener(() => PushBondDecline(talkId));
+        }
+        else if (card.Deliver)
+        {
+            Button deliver = CreateButton("Deliver", bubble.transform, "送る", new Color(0.22f, 0.42f, 0.72f, 1f));
+            PlaceBondButton(deliver, 0f, 1f, 12f);
+            deliver.interactable = card.DeliverEnabled;
+            if (!card.DeliverEnabled)
+            {
+                Image image = deliver.GetComponent<Image>();
+                if (image != null)
+                    image.color = new Color(0.55f, 0.56f, 0.58f, 1f);
+            }
+            deliver.onClick.AddListener(() => PushBondDeliver(talkId));
+        }
+        else if (card.Receive)
+        {
+            bool done = card.ReceiveDone;
+            Button receive = CreateButton("Receive", bubble.transform, done ? "受け取った" : "受け取る", done ? new Color(0.55f, 0.56f, 0.58f, 1f) : new Color(0.25f, 0.50f, 0.40f, 1f));
+            PlaceBondButton(receive, done ? 0.42f : 0f, 1f, 12f);
+            if (done)
+            {
+                receive.interactable = false;
+                receive.transition = Selectable.Transition.None;
+            }
+            else
+                receive.onClick.AddListener(() => PushBondReceive(talkId));
+        }
+        return height;
+    }
+
+    static string ColorRgbLine(string body, int channel)
+    {
+        if (string.IsNullOrEmpty(body))
+            return "";
+        string letter = channel == 1 ? "G" : channel == 2 ? "B" : "R";
+        string hex = channel == 1 ? "#14B02A" : channel == 2 ? "#2A62FF" : "#FF2A2A";
+        int split = body.IndexOf('\n');
+        string first = split < 0 ? body : body.Substring(0, split);
+        string rest = split < 0 ? "" : body.Substring(split);
+        int at = first.IndexOf(letter);
+        if (at < 0)
+            return body;
+        return first.Substring(0, at) + "<color=" + hex + ">" + letter + "</color>" + first.Substring(at + letter.Length) + rest;
+    }
+
+    static string ColorStock(string body, bool shortfall)
+    {
+        if (!shortfall || string.IsNullOrEmpty(body))
+            return body ?? "";
+        int split = body.IndexOf('\n');
+        if (split < 0 || split >= body.Length - 1)
+            return body;
+        return body.Substring(0, split + 1) + "<color=#C62828>" + body.Substring(split + 1) + "</color>";
+    }
+
+    float CreateOrderCard()
+    {
+        if (_game == null || _bondDock == null || string.IsNullOrEmpty(_talkId))
+            return 0f;
+        int kind = _game.BondOrderKind(_talkId);
+        if (kind == 0)
+            return 0f;
+        if (kind == BondBalance.KindPixel)
+            return CreatePixelOrder();
+        List<BondOrderChoice> choices = _game.BondOrderChoices(_talkId);
+        if (choices == null || choices.Count == 0)
+            return 0f;
+        if (_orderChoice < 0 || _orderChoice >= choices.Count)
+            return CreateOrderChoices(choices, kind);
+        return CreateOrderAmounts(choices[_orderChoice]);
+    }
+
+    float CreatePixelOrder()
+    {
+        if (_orderCharacterId == 0)
+        {
+            List<BondOrderChoice> characters = _game.BondOrderCharacterChoices(_talkId);
+            return CreatePixelCharacters(characters);
+        }
+        List<BondOrderChoice> colors = _game.BondOrderColorChoices(_talkId, _orderCharacterId);
+        if (colors == null || _orderChoice < 0 || _orderChoice >= colors.Count)
+            return CreatePixelColors(colors);
+        return CreateOrderAmounts(colors[_orderChoice]);
+    }
+
+    float CreatePixelCharacters(List<BondOrderChoice> choices)
+    {
+        int count = choices != null ? choices.Count : 0;
+        float list = 24f + count * 76f;
+        if (list > 440f)
+            list = 440f;
+        float height = 96f + list;
+        Transform content = BeginOrderCard("キャラを選ぶ", height, true);
+        string talkId = _talkId;
+        for (int i = 0; i < count; i++)
+        {
+            BondOrderChoice choice = choices[i];
+            if (choice == null)
+                continue;
+            uint characterId = choice.CharacterId;
+            Button button = CreateButton("OrderCharacter" + i.ToString(), content, choice.Label ?? "", new Color(0.25f, 0.50f, 0.40f, 1f));
+            OrderRow(button);
+            PlaceOrderFace(button, characterId);
+            button.onClick.AddListener(() => PushBondOrderCharacter(talkId, characterId));
+        }
+        return height;
+    }
+
+    float CreatePixelColors(List<BondOrderChoice> choices)
+    {
+        int count = choices != null ? choices.Count : 0;
+        float list = 24f + count * 76f;
+        if (list > 440f)
+            list = 440f;
+        float height = 96f + list;
+        string name = _game.BondCharacterName(_orderCharacterId);
+        Transform content = BeginOrderCard(name + "のカラー", height, true, _orderCharacterId);
+        string talkId = _talkId;
+        for (int i = 0; i < count; i++)
+        {
+            BondOrderChoice choice = choices[i];
+            if (choice == null)
+                continue;
+            int index = i;
+            string caption = (choice.Label ?? "")
+                + "　1体 " + UiNumber.Format(choice.Need)
+                + "　所持 " + UiNumber.Format(choice.Owned);
+            Color color = choice.Locked ? new Color(0.55f, 0.56f, 0.58f, 1f) : new Color(0.25f, 0.50f, 0.40f, 1f);
+            Button button = CreateButton("OrderColor" + i.ToString(), content, caption, color);
+            OrderRow(button);
+            PlaceFavorChip(button, (int)choice.R, (int)choice.G, (int)choice.B);
+            Text text = button.GetComponentInChildren<Text>();
+            if (text != null)
+            {
+                text.fontSize = 22;
+                text.horizontalOverflow = HorizontalWrapMode.Overflow;
+                text.verticalOverflow = VerticalWrapMode.Overflow;
+            }
+            if (choice.Locked)
+            {
+                button.interactable = false;
+                button.transition = Selectable.Transition.None;
+            }
+            else
+                button.onClick.AddListener(() => PushBondOrderPick(talkId, index));
+        }
+        return height;
+    }
+
+    float CreateOrderChoices(List<BondOrderChoice> choices, int kind)
+    {
+        string title = kind == BondBalance.KindRgb ? "RGBを選ぶ" : kind == BondBalance.KindPixel ? "色を選ぶ" : "キャラを選ぶ";
+        float list = 24f + choices.Count * 76f;
+        if (list > 440f)
+            list = 440f;
+        float height = 96f + list;
+        Transform content = BeginOrderCard(title, height, true);
+        string talkId = _talkId;
+        for (int i = 0; i < choices.Count; i++)
+        {
+            BondOrderChoice choice = choices[i];
+            if (choice == null)
+                continue;
+            int index = i;
+            Color color = choice.Locked ? new Color(0.55f, 0.56f, 0.58f, 1f) : OrderChoiceColor(choice);
+            Button button = CreateButton("OrderChoice" + i.ToString(), content, choice.Label ?? "", color);
+            OrderRow(button);
+            if (choice.Kind == BondBalance.KindCharacter)
+            {
+                PlaceOrderFace(button, choice.CharacterId);
+                if (choice.SizeSteps > 0)
+                    PlaceOrderSizeWarn(button);
+            }
+            if (choice.Locked)
+            {
+                button.interactable = false;
+                button.transition = Selectable.Transition.None;
+            }
+            else
+                button.onClick.AddListener(() => PushBondOrderPick(talkId, index));
+        }
+        return height;
+    }
+
+    float CreateOrderAmounts(BondOrderChoice choice)
+    {
+        float height = 96f + 4f * 76f;
+        int received = _game.BondOrderReceived(_talkId);
+        string heading = choice != null && !string.IsNullOrEmpty(choice.Label) ? choice.Label : "個数を選ぶ";
+        int sizeSteps = choice != null && choice.Kind == BondBalance.KindCharacter ? choice.SizeSteps : 0;
+        int cap = BondBalance.OrderSizeChance(100, sizeSteps);
+        string title = heading + "　難易度" + received.ToString() + "まで" + cap.ToString() + "%";
+        uint headerCharacter = choice != null ? choice.CharacterId : 0;
+        Transform content = BeginOrderCard(title, height, false, headerCharacter);
+        string talkId = _talkId;
+        int level = BondBalance.Level(_game.BondPointsOfTalk(talkId));
+        int kind = choice != null ? choice.Kind : BondBalance.KindPixel;
+        bool bonus = choice != null && choice.Bonus;
+        for (int difficulty = 1; difficulty <= 4; difficulty++)
+        {
+            int picked = difficulty;
+            int count = BondBalance.OrderCount(kind, difficulty, level);
+            string unit = kind == BondBalance.KindCharacter ? "体" : "個";
+            long delay = BondBalance.OrderDelayMs(difficulty, level);
+            int chance = BondBalance.OrderSizeChance(BondBalance.OrderChance(difficulty, received), sizeSteps);
+            int affection = BondBalance.OrderAffection(difficulty, level, kind, bonus);
+            Button button = CreateButton("OrderAmount" + difficulty.ToString(), content, "", new Color(0.25f, 0.50f, 0.40f, 1f));
+            LayoutElement layout = button.gameObject.AddComponent<LayoutElement>();
+            layout.minHeight = 68f;
+            layout.preferredHeight = 68f;
+            Text hidden = button.GetComponentInChildren<Text>();
+            if (hidden != null)
+                hidden.gameObject.SetActive(false);
+            PlaceOrderAmountParts(button.transform, new string[]
+            {
+                BoldDigits("難易度" + difficulty.ToString()),
+                BoldDigits(count.ToString() + unit),
+                BoldDigits(BondBalance.OrderTimeText(delay)),
+                BoldDigits("成功" + chance.ToString() + "%"),
+                BoldDigits("好感度+" + affection.ToString())
+            });
+            button.onClick.AddListener(() => PushBondOrderSend(talkId, picked));
+        }
+        return height;
+    }
+
+    void PlaceOrderAmountParts(Transform parent, string[] parts)
+    {
+        if (parent == null || parts == null)
+            return;
+        for (int i = 0; i < parts.Length; i++)
+        {
+            Text text = CreateText("Part" + i.ToString(), parent, 26, TextAnchor.MiddleCenter);
+            text.supportRichText = true;
+            text.text = parts[i] ?? "";
+            text.color = Color.white;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.raycastTarget = false;
+            RectTransform rect = text.rectTransform;
+            rect.anchorMin = new Vector2(i / (float)parts.Length, 0f);
+            rect.anchorMax = new Vector2((i + 1) / (float)parts.Length, 1f);
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+        }
+    }
+
+    static string BoldDigits(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return "";
+        System.Text.StringBuilder built = new System.Text.StringBuilder();
+        bool digit = false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            bool now = text[i] >= '0' && text[i] <= '9';
+            if (now && !digit)
+                built.Append("<b>");
+            if (!now && digit)
+                built.Append("</b>");
+            built.Append(text[i]);
+            digit = now;
+        }
+        if (digit)
+            built.Append("</b>");
+        return built.ToString();
+    }
+
+    Transform BeginOrderCard(string title, float height, bool scrollList, uint headerCharacter = 0)
+    {
+        GameObject row = new GameObject("BondOrder", typeof(RectTransform));
+        row.transform.SetParent(_bondDock, false);
+        Stretch(row.GetComponent<RectTransform>());
+        Image bubble = CreateImage("Bubble", row.transform, new Color(0.90f, 0.96f, 0.90f, 1f));
+        RectTransform bubbleRect = bubble.rectTransform;
+        bubbleRect.anchorMin = Vector2.zero;
+        bubbleRect.anchorMax = Vector2.one;
+        bubbleRect.offsetMin = new Vector2(16f, 8f);
+        bubbleRect.offsetMax = new Vector2(-16f, -8f);
+        float textLeft = 16f;
+        if (headerCharacter != 0 && PlaceOrderHeaderFace(bubble.transform, headerCharacter))
+            textLeft = 76f;
+        Text label = CreateText("Text", bubble.transform, 22, TextAnchor.MiddleLeft);
+        label.text = title ?? "";
+        label.color = new Color(0.15f, 0.16f, 0.18f, 1f);
+        label.horizontalOverflow = HorizontalWrapMode.Overflow;
+        label.verticalOverflow = VerticalWrapMode.Overflow;
+        RectTransform textRect = label.rectTransform;
+        textRect.anchorMin = new Vector2(0f, 1f);
+        textRect.anchorMax = new Vector2(1f, 1f);
+        textRect.pivot = new Vector2(0.5f, 1f);
+        textRect.offsetMin = new Vector2(textLeft, -72f);
+        textRect.offsetMax = new Vector2(-140f, -4f);
+        Button back = CreateButton("OrderBack", bubble.transform, "戻る", new Color(0.30f, 0.34f, 0.42f, 1f));
+        RectTransform backRect = back.GetComponent<RectTransform>();
+        backRect.anchorMin = new Vector2(1f, 1f);
+        backRect.anchorMax = new Vector2(1f, 1f);
+        backRect.pivot = new Vector2(1f, 1f);
+        backRect.anchoredPosition = new Vector2(-12f, -8f);
+        backRect.sizeDelta = new Vector2(120f, 48f);
+        Text backText = back.GetComponentInChildren<Text>();
+        if (backText != null)
+            backText.fontSize = 22;
+        string talkId = _talkId;
+        back.onClick.AddListener(() => PushBondOrderBack(talkId));
+        if (!scrollList)
+        {
+            GameObject content = new GameObject("Amounts", typeof(RectTransform), typeof(VerticalLayoutGroup));
+            content.transform.SetParent(bubble.transform, false);
+            RectTransform contentRect = content.GetComponent<RectTransform>();
+            contentRect.anchorMin = Vector2.zero;
+            contentRect.anchorMax = Vector2.one;
+            contentRect.offsetMin = new Vector2(8f, 8f);
+            contentRect.offsetMax = new Vector2(-8f, -76f);
+            VerticalLayoutGroup layout = content.GetComponent<VerticalLayoutGroup>();
+            layout.spacing = 8f;
+            layout.childAlignment = TextAnchor.UpperCenter;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+            return content.transform;
+        }
+        return CreateScroll("OrderScroll", bubble.transform, 76f, 8f);
+    }
+
+    static Color OrderChoiceColor(BondOrderChoice choice)
+    {
+        if (choice != null && choice.Kind == BondBalance.KindRgb)
+        {
+            if (choice.Channel == 1)
+                return new Color(0.16f, 0.48f, 0.24f, 1f);
+            if (choice.Channel == 2)
+                return new Color(0.18f, 0.36f, 0.78f, 1f);
+            return new Color(0.72f, 0.22f, 0.20f, 1f);
+        }
+        return new Color(0.25f, 0.50f, 0.40f, 1f);
+    }
+
+    static void OrderRow(Button button)
+    {
+        if (button == null)
+            return;
+        LayoutElement layout = button.gameObject.AddComponent<LayoutElement>();
+        layout.minHeight = 68f;
+        layout.preferredHeight = 68f;
+    }
+
+    bool PlaceOrderHeaderFace(Transform parent, uint characterId)
+    {
+        Sprite sprite = BondFace(characterId);
+        if (sprite == null || parent == null)
+            return false;
+        Image face = CreateImage("HeaderFace", parent, Color.white);
+        face.sprite = sprite;
+        face.preserveAspect = true;
+        face.raycastTarget = false;
+        RectTransform rect = face.rectTransform;
+        rect.anchorMin = new Vector2(0f, 1f);
+        rect.anchorMax = new Vector2(0f, 1f);
+        rect.pivot = new Vector2(0f, 1f);
+        rect.anchoredPosition = new Vector2(12f, -8f);
+        rect.sizeDelta = new Vector2(56f, 56f);
+        return true;
+    }
+
+    void PlaceOrderSizeWarn(Button button)
+    {
+        if (button == null)
+            return;
+        Text name = button.GetComponentInChildren<Text>();
+        if (name == null)
+            return;
+        name.supportRichText = true;
+        name.horizontalOverflow = HorizontalWrapMode.Overflow;
+        name.text = name.text + "　<b><color=#FFF4B0>依頼されたキャラより大きいです</color></b>";
+    }
+
+    void PlaceOrderFace(Button button, uint characterId)
+    {
+        if (button == null || !PlaceCharacterFace(button.transform, characterId, 12f, -14f))
+            return;
+        Text text = button.GetComponentInChildren<Text>();
+        if (text == null)
+            return;
+        text.alignment = TextAnchor.MiddleLeft;
+        RectTransform rect = text.rectTransform;
+        rect.offsetMin = new Vector2(60f, 0f);
+        rect.offsetMax = new Vector2(-8f, 0f);
+    }
+
+    void PushBondOrderCharacter(string talkId, uint characterId)
+    {
+        if (_talkId != talkId)
+            return;
+        _orderCharacterId = characterId;
+        _orderChoice = -1;
+        FillTalk(false);
+    }
+
+    void PushBondOrderPick(string talkId, int index)
+    {
+        if (_talkId != talkId)
+            return;
+        _orderChoice = index;
+        FillTalk(false);
+    }
+
+    void PushBondOrderBack(string talkId)
+    {
+        if (_talkId != talkId)
+            return;
+        if (_orderChoice >= 0)
+            _orderChoice = -1;
+        else if (_orderCharacterId != 0)
+            _orderCharacterId = 0;
+        else
+            _orderTalk = "";
+        FillTalk(false);
+    }
+
+    void PushBondOrderSend(string talkId, int difficulty)
+    {
+        if (_game == null || _talkId != talkId)
+            return;
+        _game.BondOrder(talkId, _orderCharacterId, _orderChoice, difficulty);
+        _orderTalk = "";
+        _orderChoice = -1;
+        _orderCharacterId = 0;
+        FillTalk();
+        FillList();
+        _game.RefreshMessageButton();
+    }
+
+    float CreateFavorCard(List<BondFavor> favors)
+    {
+        if (favors == null || _bondDock == null)
+            return 0f;
+        const string title = "お願い";
+        float height = 96f + favors.Count * 76f;
+        GameObject row = new GameObject("BondFavor", typeof(RectTransform));
+        row.transform.SetParent(_bondDock, false);
+        Stretch(row.GetComponent<RectTransform>());
+        Image bubble = CreateImage("Bubble", row.transform, new Color(0.90f, 0.96f, 0.90f, 1f));
+        RectTransform bubbleRect = bubble.rectTransform;
+        bubbleRect.anchorMin = Vector2.zero;
+        bubbleRect.anchorMax = Vector2.one;
+        bubbleRect.offsetMin = new Vector2(16f, 8f);
+        bubbleRect.offsetMax = new Vector2(-16f, -8f);
+        Text label = CreateText("Text", bubble.transform, 27, TextAnchor.UpperLeft);
+        label.text = title;
+        label.color = new Color(0.15f, 0.16f, 0.18f, 1f);
+        RectTransform textRect = label.rectTransform;
+        textRect.anchorMin = new Vector2(0f, 1f);
+        textRect.anchorMax = new Vector2(1f, 1f);
+        textRect.pivot = new Vector2(0.5f, 1f);
+        textRect.anchoredPosition = new Vector2(0f, -12f);
+        textRect.sizeDelta = new Vector2(-32f, 40f);
+        string talkId = _talkId;
+        for (int i = 0; i < favors.Count; i++)
+        {
+            BondFavor favor = favors[i];
+            if (favor == null)
+                continue;
+            int index = i;
+            Button button = CreateButton("Favor" + i.ToString(), bubble.transform, favor.Label ?? "", new Color(0.25f, 0.50f, 0.40f, 1f));
+            PlaceBondButton(button, 0f, 1f, 12f + (favors.Count - 1 - i) * 76f);
+            if (favor.Kind == BondBalance.KindPixel)
+                PlaceFavorChip(button, (int)favor.R, (int)favor.G, (int)favor.B);
+            button.onClick.AddListener(() => PushBondAsk(talkId, index));
+        }
+        return height;
+    }
+
+    void PlaceFavorChip(Button button, int red, int green, int blue)
+    {
+        if (button == null)
+            return;
+        PlaceColorChip(button.transform, red, green, blue, 12f, 0f, false);
+        Text text = button.GetComponentInChildren<Text>();
+        if (text == null)
+            return;
+        text.alignment = TextAnchor.MiddleLeft;
+        RectTransform rect = text.rectTransform;
+        rect.offsetMin = new Vector2(48f, 0f);
+        rect.offsetMax = new Vector2(-8f, 0f);
+    }
+
+    void PlacePartnerIcon(Transform parent, float x, float y, float size)
+    {
+        if (parent == null)
+            return;
+        MessageFace face = MessageRoster.Find(_talkId);
+        Image icon = CreateImage("Partner", parent, Color.white);
+        PaintFace(icon, face, face != null ? face.IconFile : "");
+        icon.raycastTarget = false;
+        RectTransform rect = icon.rectTransform;
+        rect.anchorMin = new Vector2(0f, 1f);
+        rect.anchorMax = new Vector2(0f, 1f);
+        rect.pivot = new Vector2(0f, 1f);
+        rect.anchoredPosition = new Vector2(x, y);
+        rect.sizeDelta = new Vector2(size, size);
+    }
+
+    bool PlaceCharacterFace(Transform parent, uint characterId, float x, float y)
+    {
+        Sprite sprite = BondFace(characterId);
+        if (sprite == null || parent == null)
+            return false;
+        Image face = CreateImage("CharacterFace", parent, Color.white);
+        face.sprite = sprite;
+        face.preserveAspect = true;
+        face.raycastTarget = false;
+        RectTransform rect = face.rectTransform;
+        rect.anchorMin = new Vector2(0f, 1f);
+        rect.anchorMax = new Vector2(0f, 1f);
+        rect.pivot = new Vector2(0f, 1f);
+        rect.anchoredPosition = new Vector2(x, y);
+        rect.sizeDelta = new Vector2(40f, 40f);
+        return true;
+    }
+
+    Sprite BondFace(uint characterId)
+    {
+        if (_game == null || characterId == 0)
+            return null;
+        CharacterClass character = _game.GetCharacter(characterId);
+        if (character == null || character.ImageTexture2D == null)
+            return null;
+        character.ImageTexture2D.filterMode = FilterMode.Point;
+        int key = character.ID > int.MaxValue ? int.MaxValue : (int)character.ID;
+        int texId = character.ImageTexture2D.GetInstanceID();
+        Sprite existing;
+        int cached;
+        if (_bondFaceTex.TryGetValue(key, out cached) && cached == texId && _bondFaces.TryGetValue(key, out existing) && existing != null)
+            return existing;
+        if (_bondFaces.TryGetValue(key, out existing) && existing != null)
+            ControllerProduction.DestroyRuntime(existing);
+        Sprite sprite = Sprite.Create(
+            character.ImageTexture2D,
+            new Rect(0f, 0f, character.ImageTexture2D.width, character.ImageTexture2D.height),
+            new Vector2(0.5f, 0.5f),
+            100f);
+        sprite.hideFlags = HideFlags.HideAndDontSave;
+        ControllerProduction.MarkRuntime(sprite);
+        _bondFaces[key] = sprite;
+        _bondFaceTex[key] = texId;
+        return sprite;
+    }
+
+    static void PlaceColorChip(Transform parent, int red, int green, int blue, float x, float y, bool top)
+    {
+        if (red < 0)
+            red = 0;
+        if (green < 0)
+            green = 0;
+        if (blue < 0)
+            blue = 0;
+        if (red > 255)
+            red = 255;
+        if (green > 255)
+            green = 255;
+        if (blue > 255)
+            blue = 255;
+        Image chip = CreateImage("ColorChip", parent, new Color(red / 255f, green / 255f, blue / 255f, 1f));
+        chip.raycastTarget = false;
+        ControllerProduction.StyleColorChip(chip);
+        RectTransform rect = chip.rectTransform;
+        if (top)
+        {
+            rect.anchorMin = new Vector2(0f, 1f);
+            rect.anchorMax = new Vector2(0f, 1f);
+            rect.pivot = new Vector2(0f, 1f);
+        }
+        else
+        {
+            rect.anchorMin = new Vector2(0f, 0.5f);
+            rect.anchorMax = new Vector2(0f, 0.5f);
+            rect.pivot = new Vector2(0f, 0.5f);
+        }
+        rect.anchoredPosition = new Vector2(x, y);
+        rect.sizeDelta = new Vector2(28f, 28f);
+    }
+
+    void CreateBondTimer(Transform parent, BondCard card, float bottom, bool grows)
+    {
+        Image track = CreateImage("TimerTrack", parent, new Color(0.75f, 0.72f, 0.64f, 1f));
+        track.raycastTarget = false;
+        RectTransform trackRect = track.rectTransform;
+        trackRect.anchorMin = new Vector2(0f, 0f);
+        trackRect.anchorMax = new Vector2(1f, 0f);
+        trackRect.pivot = new Vector2(0.5f, 0f);
+        trackRect.offsetMin = new Vector2(16f, bottom + 4f);
+        trackRect.offsetMax = new Vector2(-112f, bottom + 36f);
+        _bondClockFill = CreateImage("TimerFill", track.transform, Color.white);
+        _bondClockFill.raycastTarget = false;
+        Stretch(_bondClockFill.rectTransform);
+        _bondClock = CreateText("Timer", parent, 24, TextAnchor.MiddleRight);
+        _bondClock.color = new Color(0.15f, 0.16f, 0.18f, 1f);
+        _bondClock.horizontalOverflow = HorizontalWrapMode.Overflow;
+        RectTransform clockRect = _bondClock.rectTransform;
+        clockRect.anchorMin = new Vector2(1f, 0f);
+        clockRect.anchorMax = new Vector2(1f, 0f);
+        clockRect.pivot = new Vector2(1f, 0f);
+        clockRect.anchoredPosition = new Vector2(-16f, bottom + 6f);
+        clockRect.sizeDelta = new Vector2(96f, 28f);
+        _bondClockGrows = grows;
+        PaintBondClock(card.TimerLeftMs, card.TimerTotalMs);
+    }
+
+    void CreateThanksGauge(Transform parent, BondCard card, float bottom)
+    {
+        if (parent == null || card == null)
+            return;
+        Text level = CreateText("AffectionLevel", parent, 22, TextAnchor.MiddleLeft);
+        level.text = "レベル" + card.AffectionLevel.ToString();
+        level.color = new Color(0.55f, 0.38f, 0.08f, 1f);
+        level.horizontalOverflow = HorizontalWrapMode.Overflow;
+        RectTransform levelRect = level.rectTransform;
+        levelRect.anchorMin = new Vector2(0f, 0f);
+        levelRect.anchorMax = new Vector2(0f, 0f);
+        levelRect.pivot = new Vector2(0f, 0f);
+        levelRect.anchoredPosition = new Vector2(16f, bottom + 40f);
+        levelRect.sizeDelta = new Vector2(220f, 28f);
+
+        Image track = CreateImage("AffectionTrack", parent, new Color(0.75f, 0.72f, 0.64f, 1f));
+        track.raycastTarget = false;
+        RectTransform trackRect = track.rectTransform;
+        trackRect.anchorMin = new Vector2(0f, 0f);
+        trackRect.anchorMax = new Vector2(1f, 0f);
+        trackRect.pivot = new Vector2(0.5f, 0f);
+        trackRect.offsetMin = new Vector2(16f, bottom + 4f);
+        trackRect.offsetMax = new Vector2(-16f, bottom + 36f);
+
+        ThanksGaugeSpan(card, out _thanksYellow, out _thanksOrange);
+        _thanksHad = CreateImage("AffectionHad", track.transform, new Color(1f, 0.86f, 0.2f, 1f));
+        _thanksHad.raycastTarget = false;
+        _thanksGained = CreateImage("AffectionGained", track.transform, new Color(1f, 0.55f, 0.12f, 1f));
+        _thanksGained.raycastTarget = false;
+        bool play = _thanksMotion && _thanksMotionTalk == _talkId && (_thanksMotionSerial == 0 || _thanksMotionSerial == card.Serial);
+        if (play && _thanksMotionSerial == 0)
+        {
+            _thanksMotionSerial = card.Serial;
+            _thanksMotionAt = Time.unscaledTime;
+        }
+        float shown = 1f;
+        _thanksPaintAt = 0f;
+        if (play && _thanksOrange - _thanksYellow > 0.001f && _thanksMotionAt > 0f)
+        {
+            float t = (Time.unscaledTime - _thanksMotionAt) / ThanksPaintSeconds;
+            if (t < 0f)
+                t = 0f;
+            if (t > 1f)
+                t = 1f;
+            shown = Mathf.SmoothStep(0f, 1f, t);
+            if (t < 1f)
+                _thanksPaintAt = _thanksMotionAt;
+        }
+        PaintThanksGauge(shown);
+        if (card.AffectionGain <= 0)
+            return;
+        Text gain = CreateText("AffectionGain", parent, 24, TextAnchor.MiddleLeft);
+        gain.text = "好感度 +" + card.AffectionGain.ToString();
+        gain.color = new Color(0.15f, 0.16f, 0.18f, 1f);
+        gain.horizontalOverflow = HorizontalWrapMode.Overflow;
+        RectTransform gainRect = gain.rectTransform;
+        gainRect.anchorMin = new Vector2(0f, 0f);
+        gainRect.anchorMax = new Vector2(0.42f, 0f);
+        gainRect.pivot = new Vector2(0.5f, 0.5f);
+        gainRect.offsetMin = new Vector2(16f, 28f);
+        gainRect.offsetMax = new Vector2(-4f, 60f);
+    }
+
+    void CreateOrderButton(Transform parent, string talkId, bool open)
+    {
+        if (parent == null)
+            return;
+        string caption = open ? "クエスト発注" : "クエスト発注\n好感度Lv" + BondBalance.OrderLevel.ToString() + "で開放";
+        Color color = open ? new Color(0.25f, 0.50f, 0.40f, 1f) : new Color(0.55f, 0.56f, 0.58f, 1f);
+        Button order = CreateButton("Order", parent, caption, color);
+        PlaceBondButton(order, 0.42f, 1f, 12f);
+        Text text = order.GetComponentInChildren<Text>();
+        if (text != null)
+        {
+            text.fontSize = open ? 24 : 20;
+            text.lineSpacing = 0.85f;
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+        }
+        order.interactable = open;
+        if (!open)
+        {
+            order.transition = Selectable.Transition.None;
+            return;
+        }
+        order.onClick.AddListener(() => PushBondOrder(talkId));
+    }
+
+    void TickThanksPaint()
+    {
+        if (_thanksHad == null || _thanksPaintAt <= 0f)
+            return;
+        float t = (Time.unscaledTime - _thanksPaintAt) / ThanksPaintSeconds;
+        if (t < 0f)
+            t = 0f;
+        if (t > 1f)
+            t = 1f;
+        PaintThanksGauge(Mathf.SmoothStep(0f, 1f, t));
+        if (t >= 1f)
+            _thanksPaintAt = 0f;
+    }
+
+    void PaintThanksGauge(float t)
+    {
+        if (t < 0f)
+            t = 0f;
+        if (t > 1f)
+            t = 1f;
+        float edge = _thanksYellow + (_thanksOrange - _thanksYellow) * t;
+        PaintSpan(_thanksHad, 0f, edge);
+        PaintSpan(_thanksGained, edge, _thanksOrange);
+    }
+
+    static void ThanksGaugeSpan(BondCard card, out float yellow, out float orange)
+    {
+        yellow = 0f;
+        orange = 0f;
+        int points = card.AffectionPoints;
+        if (points < 0)
+            points = 0;
+        int gain = card.AffectionGain;
+        if (gain < 0)
+            gain = 0;
+        if (gain > points)
+            gain = points;
+        int before = points - gain;
+        int start = BondBalance.LevelStart(points);
+        int next = BondBalance.NextNeed(points);
+        if (next <= points || next <= start)
+        {
+            yellow = before >= start ? 1f : 0f;
+            orange = 1f;
+            return;
+        }
+        float span = next - start;
+        float had = before;
+        if (had < start)
+            had = start;
+        if (had > next)
+            had = next;
+        float after = points;
+        if (after > next)
+            after = next;
+        yellow = (had - start) / span;
+        orange = (after - start) / span;
+    }
+
+    static void PaintSpan(Image fill, float from, float to)
+    {
+        if (fill == null)
+            return;
+        if (from < 0f)
+            from = 0f;
+        if (to > 1f)
+            to = 1f;
+        if (to < from)
+            to = from;
+        fill.enabled = to - from > 0.001f;
+        RectTransform rect = fill.rectTransform;
+        rect.anchorMin = new Vector2(from, 0f);
+        rect.anchorMax = new Vector2(to, 1f);
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+    }
+
+    void PaintBondClock(long leftMs, long totalMs)
+    {
+        if (leftMs < 0)
+            leftMs = 0;
+        if (totalMs < 1)
+            totalMs = 1;
+        if (leftMs > totalMs)
+            leftMs = totalMs;
+        if (_bondClock != null)
+            _bondClock.text = ClockText(leftMs);
+        if (_bondClockFill == null)
+            return;
+        PaintWait(_bondClockFill, leftMs, totalMs, _bondClockGrows);
+    }
+
+    static void PaintWait(Image fill, long leftMs, long totalMs, bool grows)
+    {
+        if (fill == null)
+            return;
+        if (leftMs < 0)
+            leftMs = 0;
+        if (totalMs < 1)
+            totalMs = 1;
+        if (leftMs > totalMs)
+            leftMs = totalMs;
+        float remain = leftMs / (float)totalMs;
+        PaintRatio(fill, grows ? 1f - remain : remain);
+        fill.color = TimerFillColor(grows ? 1f : remain);
+    }
+
+    static void PaintDecline(Image fill, long leftMs, long totalMs)
+    {
+        if (fill == null)
+            return;
+        if (leftMs < 0)
+            leftMs = 0;
+        if (totalMs < 1)
+            totalMs = 1;
+        if (leftMs > totalMs)
+            leftMs = totalMs;
+        PaintRatio(fill, leftMs / (float)totalMs);
+        fill.color = new Color(0.80f, 0.22f, 0.20f, 1f);
+    }
+
+    static void PaintTimer(Image fill, float ratio)
+    {
+        PaintRatio(fill, ratio);
+        if (fill != null)
+            fill.color = TimerFillColor(ratio);
+    }
+
+    static Color TimerFillColor(float ratio)
+    {
+        if (ratio < 0.2f)
+            return new Color(0.86f, 0.22f, 0.18f, 1f);
+        if (ratio < 0.5f)
+            return new Color(0.95f, 0.55f, 0.12f, 1f);
+        return new Color(0.29f, 0.62f, 0.45f, 1f);
+    }
+
+    static string ClockText(long leftMs)
+    {
+        if (leftMs < 0)
+            leftMs = 0;
+        long seconds = (leftMs + 999L) / 1000L;
+        long minutes = seconds / 60L;
+        long remain = seconds % 60L;
+        return minutes.ToString("00") + ":" + remain.ToString("00");
+    }
+
+    static Color BondTone(int tone)
+    {
+        if (tone == BondBalance.StateOffered)
+            return new Color(1f, 0.96f, 0.86f, 1f);
+        if (tone == BondBalance.StateIncoming)
+            return new Color(0.90f, 0.95f, 1f, 1f);
+        if (tone == BondBalance.StateOutgoing)
+            return new Color(0.94f, 0.90f, 1f, 1f);
+        if (tone == BondBalance.StateReady)
+            return new Color(0.90f, 0.96f, 0.90f, 1f);
+        if (tone == BondBalance.ToneThanks || tone == BondBalance.ToneDecline)
+            return new Color(1f, 0.95f, 0.88f, 1f);
+        return new Color(0.94f, 0.94f, 0.94f, 1f);
+    }
+
+    static void PlaceBondButton(Button button, float xMin, float xMax, float bottom)
+    {
+        if (button == null)
+            return;
+        RectTransform rect = button.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(xMin, 0f);
+        rect.anchorMax = new Vector2(xMax, 0f);
+        rect.pivot = new Vector2(0.5f, 0f);
+        rect.offsetMin = new Vector2(8f, bottom);
+        rect.offsetMax = new Vector2(-8f, bottom + 64f);
+    }
+
+    void PushBondAccept(string talkId)
+    {
+        if (_game == null)
+            return;
+        _game.BondAccept(talkId);
+        FillTalk();
+        FillList();
+        _game.RefreshMessageButton();
+    }
+
+    void PushBondDecline(string talkId)
+    {
+        if (_game == null)
+            return;
+        _game.BondDecline(talkId);
+        FillTalk();
+        FillList();
+        _game.RefreshMessageButton();
+    }
+
+    void PushBondDeliver(string talkId)
+    {
+        if (_game == null)
+            return;
+        _thanksMotion = true;
+        _thanksMotionTalk = talkId;
+        _thanksMotionSerial = 0;
+        _thanksMotionAt = 0f;
+        _orderTalk = "";
+        _orderChoice = -1;
+        _orderCharacterId = 0;
+        _game.BondDeliver(talkId);
+        FillTalk();
+        FillList();
+        _game.RefreshMessageButton();
+    }
+
+    void PushBondReceive(string talkId)
+    {
+        if (_game == null)
+            return;
+        _thanksMotion = true;
+        _thanksMotionTalk = talkId;
+        _thanksMotionSerial = 0;
+        _thanksMotionAt = 0f;
+        _game.BondReceive(talkId);
+        FillTalk();
+        FillList();
+        _game.RefreshMessageButton();
+    }
+
+    void PushBondOrder(string talkId)
+    {
+        _orderTalk = talkId ?? "";
+        _orderChoice = -1;
+        _orderCharacterId = 0;
+        FillTalk();
+    }
+
+    void PushBondAsk(string talkId, int index)
+    {
+        if (_game == null)
+            return;
+        _game.BondAsk(talkId, index);
+        _orderTalk = "";
+        _orderChoice = -1;
+        _orderCharacterId = 0;
+        FillTalk();
+        FillList();
+        _game.RefreshMessageButton();
     }
 
     void CreateNewArrival()
@@ -1194,6 +2600,7 @@ public sealed class MessageBoard
 
     public void Tick()
     {
+        TickThanksPaint();
         if (_ownPhase != 0)
         {
             if (!TickOwnSend())
@@ -1559,5 +2966,25 @@ public sealed class MessageBoard
     {
         public RectTransform Rect;
         public bool Open;
+    }
+
+    sealed class ListClock
+    {
+        public string TalkId;
+        public Text Label;
+        public Text Preview;
+        public Image Fill;
+        public bool Answer;
+        public bool Grows;
+
+        public ListClock(string talkId, Text label, Image fill, Text preview, bool answer, bool grows)
+        {
+            TalkId = talkId;
+            Label = label;
+            Fill = fill;
+            Preview = preview;
+            Answer = answer;
+            Grows = grows;
+        }
     }
 }

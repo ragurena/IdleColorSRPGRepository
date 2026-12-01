@@ -3725,6 +3725,18 @@ public class ControllerBattleClass : MonoBehaviour
             _messages.Refresh();
     }
 
+    public void RefreshOpenMessage()
+    {
+        if (_messages != null && _messages.IsOpen)
+            _messages.RefreshTimers();
+    }
+
+    public void TickOpenMessage()
+    {
+        if (_messages != null && _messages.IsOpen)
+            _messages.TickBondClock();
+    }
+
     public void RefreshMessageButton()
     {
         bool show = _production != null && _production.Messages != null && _production.Messages.AnyVisible();

@@ -339,6 +339,7 @@ public sealed class MessageSave
     public readonly Dictionary<string, MessageQuestState> Quests = new Dictionary<string, MessageQuestState>();
     // 0 は未着手。1 は見たあとに画面を閉じた。2 は、そのあと条件のクリアが起きた。
     public readonly Dictionary<string, int> Gates = new Dictionary<string, int>();
+    public readonly Dictionary<string, long> Activity = new Dictionary<string, long>();
 
     public void Clear()
     {
@@ -348,6 +349,7 @@ public sealed class MessageSave
         Done.Clear();
         Quests.Clear();
         Gates.Clear();
+        Activity.Clear();
     }
 
     public MessageSave Copy()
@@ -369,6 +371,8 @@ public sealed class MessageSave
         }
         foreach (KeyValuePair<string, int> pair in Gates)
             copy.Gates[pair.Key] = pair.Value;
+        foreach (KeyValuePair<string, long> pair in Activity)
+            copy.Activity[pair.Key] = pair.Value;
         return copy;
     }
 
@@ -393,6 +397,8 @@ public sealed class MessageSave
         }
         foreach (KeyValuePair<string, int> pair in source.Gates)
             Gates[pair.Key] = pair.Value;
+        foreach (KeyValuePair<string, long> pair in source.Activity)
+            Activity[pair.Key] = pair.Value;
     }
 
     public List<int> OrderOf(string talkId)
@@ -449,6 +455,24 @@ public sealed class MessageSave
         Gates[gateId] = value;
     }
 
+    public long ActivityOf(string talkId)
+    {
+        long value;
+        if (string.IsNullOrEmpty(talkId) || !Activity.TryGetValue(talkId, out value) || value < 0)
+            return 0;
+        return value;
+    }
+
+    public void Touch(string talkId, long unixMs)
+    {
+        if (string.IsNullOrEmpty(talkId) || unixMs <= 0)
+            return;
+        long current;
+        if (Activity.TryGetValue(talkId, out current) && current >= unixMs)
+            return;
+        Activity[talkId] = unixMs;
+    }
+
     public void Write(System.IO.StreamWriter sw)
     {
         if (sw == null)
@@ -480,6 +504,12 @@ public sealed class MessageSave
             if (pair.Value <= 0 || string.IsNullOrEmpty(pair.Key))
                 continue;
             sw.WriteLine("MessageGate[" + pair.Key + "]," + pair.Value.ToString(CultureInfo.InvariantCulture));
+        }
+        foreach (KeyValuePair<string, long> pair in Activity)
+        {
+            if (pair.Value <= 0 || string.IsNullOrEmpty(pair.Key))
+                continue;
+            sw.WriteLine("MessageActivity[" + pair.Key + "]," + pair.Value.ToString(CultureInfo.InvariantCulture));
         }
     }
 
@@ -536,6 +566,17 @@ public sealed class MessageSave
                 value = 0;
             if (value > 0)
                 Gates[gateId] = value;
+            return true;
+        }
+        if (key.StartsWith("MessageActivity[", StringComparison.Ordinal) && key.EndsWith("]"))
+        {
+            string talkId = Inside(key, "MessageActivity[");
+            if (values.Length < 2)
+                return true;
+            long unixMs;
+            if (!long.TryParse(values[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out unixMs) || unixMs < 1)
+                return true;
+            Activity[talkId] = unixMs;
             return true;
         }
         return false;
