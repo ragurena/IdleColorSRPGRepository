@@ -26,6 +26,8 @@ public class ControllerFusionClass : MonoBehaviour
     RectTransform _content;
     uint _selectedId;
     bool _fusionFxPlaying;
+    bool _ownedWatchReady;
+    long _ownedWatch;
     const float FrameThin = 3f;
     const float FrameSelected = 8f;
     static readonly Color CellBackground = Color.black;
@@ -60,6 +62,23 @@ public class ControllerFusionClass : MonoBehaviour
             GameAudio.BindAllButtons(Panel.transform);
     }
 
+    // 開いたまま生産や消費で所持が変わっても、一覧の合計と詳細の内訳を最新にする。
+    void Update()
+    {
+        if (_fusionFxPlaying || _content == null || _production == null || Panel == null)
+            return;
+        CanvasGroup group = Panel.GetComponent<CanvasGroup>();
+        if (group == null || group.alpha <= 0f)
+            return;
+        long watch = OwnedWatch();
+        if (_ownedWatchReady && watch == _ownedWatch)
+            return;
+        if (ListedMatchesCells())
+            PaintOwnedCounts();
+        else
+            Refresh();
+    }
+
     public void Refresh()
     {
         if (_content == null || _production == null)
@@ -73,31 +92,8 @@ public class ControllerFusionClass : MonoBehaviour
         _cells.Clear();
 
         bool selectedStillThere = false;
-        CharacterDefinition[] roster = CharacterRoster.All;
-        for (int i = 0; i < roster.Length; i++)
+        VisitListed(character =>
         {
-            CharacterClass character = _production.GetCharacter(roster[i].Id);
-            if (character == null || character.ID != roster[i].Id)
-                continue;
-            if (character.OwnedNumMax < 1)
-                continue;
-            _cells.Add(CreateCell(character));
-            if (character.ID == _selectedId)
-                selectedStillThere = true;
-        }
-
-        ImportedCharacters.ForEach(character =>
-        {
-            if (character == null || character.ID < ImportedCharacters.FirstId || character.OwnedNumMax < 1)
-                return;
-            _cells.Add(CreateCell(character));
-            if (character.ID == _selectedId)
-                selectedStillThere = true;
-        });
-        ShareStageLibrary.ForEachCompanion(character =>
-        {
-            if (character == null || character.OwnedNumMax < 1)
-                return;
             _cells.Add(CreateCell(character));
             if (character.ID == _selectedId)
                 selectedStillThere = true;
@@ -112,6 +108,92 @@ public class ControllerFusionClass : MonoBehaviour
             _selectedId = 0;
             ShowDetail();
         }
+        NoteOwnedWatch();
+    }
+
+    void VisitListed(System.Action<CharacterClass> visit)
+    {
+        if (_production == null || visit == null)
+            return;
+        CharacterDefinition[] roster = CharacterRoster.All;
+        for (int i = 0; i < roster.Length; i++)
+        {
+            CharacterClass character = _production.GetCharacter(roster[i].Id);
+            if (character == null || character.ID != roster[i].Id || character.OwnedNumMax < 1)
+                continue;
+            visit(character);
+        }
+        ImportedCharacters.ForEach(character =>
+        {
+            if (character == null || character.ID < ImportedCharacters.FirstId || character.OwnedNumMax < 1)
+                return;
+            visit(character);
+        });
+        ShareStageLibrary.ForEachCompanion(character =>
+        {
+            if (character == null || character.OwnedNumMax < 1)
+                return;
+            visit(character);
+        });
+    }
+
+    long OwnedWatch()
+    {
+        unchecked
+        {
+            long hash = 17;
+            int count = 0;
+            VisitListed(character =>
+            {
+                count++;
+                hash = hash * 31 + character.ID;
+                hash = hash * 31 + (long)character.OwnedNumCur;
+                hash = hash * 31 + (long)character.FusionCount;
+                hash = hash * 31 + character.Stock.Full;
+                hash = hash * 31 + character.Stock.Eight;
+                hash = hash * 31 + character.Stock.Half;
+            });
+            return hash * 31 + count;
+        }
+    }
+
+    void NoteOwnedWatch()
+    {
+        _ownedWatch = OwnedWatch();
+        _ownedWatchReady = true;
+    }
+
+    bool ListedMatchesCells()
+    {
+        int index = 0;
+        bool match = true;
+        VisitListed(character =>
+        {
+            if (!match)
+                return;
+            if (index >= _cells.Count || _cells[index].Id != character.ID)
+                match = false;
+            index++;
+        });
+        return match && index == _cells.Count;
+    }
+
+    void PaintOwnedCounts()
+    {
+        ShowDetail();
+        for (int i = 0; i < _cells.Count; i++)
+        {
+            CellEntry cell = _cells[i];
+            if (cell.Label == null)
+                continue;
+            CharacterClass character = _production.GetCharacter(cell.Id);
+            if (character == null || character.ID != cell.Id)
+                continue;
+            string stats = CellStats(character);
+            if (cell.Label.text != stats)
+                cell.Label.text = stats;
+        }
+        NoteOwnedWatch();
     }
 
     static bool IsNearBlack(CharacterClass character)

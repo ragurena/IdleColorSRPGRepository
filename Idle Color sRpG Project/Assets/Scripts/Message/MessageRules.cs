@@ -60,6 +60,8 @@ public static class MessageRules
             return game.HasHeldItem(cond.Arg) ? 1 : 0;
         if (cond.Kind == MessageCondKind.GuideReady)
             return game.GuideChatReady() ? 1 : 0;
+        if (cond.Kind == MessageCondKind.ProductionPace)
+            return game.ProductionPaceReady() ? 1 : 0;
         MessageFace face = MessageRoster.Find(cond.Key);
         int personId = face != null ? face.PersonId : 0;
         if (cond.Kind == MessageCondKind.AffectionAtLeast)
@@ -97,6 +99,8 @@ public static class MessageRules
         if (cond.Kind == MessageCondKind.ItemHeld)
             return "";
         if (cond.Kind == MessageCondKind.GuideReady)
+            return "";
+        if (cond.Kind == MessageCondKind.ProductionPace)
             return "";
         long current = Raw(cond, game, save);
         long target = cond.Target < 0 ? 0 : cond.Target;
@@ -145,6 +149,8 @@ public static class MessageRules
             return "アイテム所持";
         if (cond.Kind == MessageCondKind.GuideReady)
             return "攻略の話";
+        if (cond.Kind == MessageCondKind.ProductionPace)
+            return "生産量";
         return "";
     }
 

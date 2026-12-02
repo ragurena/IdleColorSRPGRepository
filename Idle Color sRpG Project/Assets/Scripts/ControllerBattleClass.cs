@@ -78,6 +78,11 @@ public class ControllerBattleClass : MonoBehaviour
         GameObject _charmIcon;
         GameObject _messageBadge;
         Text _messageBadgeText;
+        int _messageBadgeCount;
+        bool _messageNotifyArmed;
+        float _messageShakeLeft;
+        const float MessageShakeSeconds = 0.8f;
+        const float MessageShakeDegrees = 15f;
         GameObject _storyBadge;
     Transform _questOverlay;
     GameObject _questBanner;
@@ -2120,6 +2125,7 @@ public class ControllerBattleClass : MonoBehaviour
 
     void Update()
     {
+        TickMessageShake();
         TickSpeedHint();
         TickSpeedUnlock();
         TickChallengeTimer();
@@ -3756,6 +3762,70 @@ public class ControllerBattleClass : MonoBehaviour
             }
         }
         RefreshStoryButton();
+        NoteMessageBadge(badge, show);
+    }
+
+    // 起動時に既にある未読では震えない。そのあとの増加だけ知らせる。
+    public void ArmMessageNotify()
+    {
+        _messageNotifyArmed = true;
+        _messageBadgeCount = _production != null && _production.Messages != null && _production.Messages.AnyVisible()
+            ? _production.Messages.BadgeCount()
+            : 0;
+    }
+
+    void NoteMessageBadge(int badge, bool show)
+    {
+        int previous = _messageBadgeCount;
+        _messageBadgeCount = badge;
+        if (!show)
+        {
+            StopMessageShake();
+            return;
+        }
+        if (_messageNotifyArmed && badge > previous)
+            BeginMessageShake();
+    }
+
+    void BeginMessageShake()
+    {
+        _messageShakeLeft = MessageShakeSeconds;
+        GameAudio.PlayMessage();
+    }
+
+    void StopMessageShake()
+    {
+        _messageShakeLeft = 0f;
+        RectTransform rect = MessageButtonRect();
+        if (rect != null)
+            rect.localRotation = Quaternion.identity;
+    }
+
+    void TickMessageShake()
+    {
+        if (_messageShakeLeft <= 0f)
+            return;
+        RectTransform rect = MessageButtonRect();
+        if (rect == null)
+        {
+            _messageShakeLeft = 0f;
+            return;
+        }
+        _messageShakeLeft -= Time.unscaledDeltaTime;
+        if (_messageShakeLeft <= 0f)
+        {
+            _messageShakeLeft = 0f;
+            rect.localRotation = Quaternion.identity;
+            return;
+        }
+        float u = 1f - (_messageShakeLeft / MessageShakeSeconds);
+        float angle = Mathf.Sin(u * Mathf.PI * 6f) * MessageShakeDegrees;
+        rect.localRotation = Quaternion.Euler(0f, 0f, angle);
+    }
+
+    RectTransform MessageButtonRect()
+    {
+        return _messageButton != null ? _messageButton.transform as RectTransform : null;
     }
 
     public void CloseMessages()

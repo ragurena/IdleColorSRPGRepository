@@ -8,6 +8,7 @@ using UnityEngine.UI;
 // BGM と SE。
 // 通常BGMは healing08、ストーリー閲覧中は piano18。
 // 通常クリックは system48、生産スピードアップは system46。
+// 新着メッセージは onepoint22 を 1.3 倍速、音量は通常SEの 1.5 倍。
 // RGB生産タップとスピードアップボタンには通常SEを付けない。
 // スライダーは指を離したときに通常SE。
 // 音量は 0〜10（0=消音）の11段階。
@@ -39,6 +40,9 @@ public sealed class GameAudio : MonoBehaviour
     const string UiSePath = "Audio/SE/maou_se_system48";
     const string SpeedSePath = "Audio/SE/maou_se_system46";
     const string HitSePath = "Audio/SE/maou_se_battle14";
+    const string MessageSePath = "Audio/SE/maou_se_onepoint22";
+    const float MessageSeSpeed = 1.3f;
+    const float MessageSeVolumeScale = 1.5f;
     // 1.25 のさらに約 1.1 倍で、少し軽い音にする。通常速の基準。
     const float HitSeSpeed = 1.375f;
     // バトル倍速が 1→2→4→8… と上がるたびに、この倍率を掛ける。
@@ -55,11 +59,13 @@ public sealed class GameAudio : MonoBehaviour
     AudioSource _bgm;
     AudioSource _se;
     AudioSource _hit;
+    AudioSource _message;
     AudioClip _fieldBgmClip;
     AudioClip _storyBgmClip;
     AudioClip _uiSe;
     AudioClip _speedSe;
     AudioClip _hitSe;
+    AudioClip _messageSe;
     int _bgmVolume = DefaultBgmVolume;
     int _seVolume = DefaultSeVolume;
     bool _storyBgm;
@@ -95,6 +101,7 @@ public sealed class GameAudio : MonoBehaviour
         _uiSe = Resources.Load<AudioClip>(UiSePath);
         _speedSe = Resources.Load<AudioClip>(SpeedSePath);
         _hitSe = Resources.Load<AudioClip>(HitSePath);
+        _messageSe = Resources.Load<AudioClip>(MessageSePath);
         if (_fieldBgmClip == null)
             Debug.LogWarning("通常BGM が読めませんでした: Resources/" + FieldBgmPath);
         if (_storyBgmClip == null)
@@ -105,6 +112,8 @@ public sealed class GameAudio : MonoBehaviour
             Debug.LogWarning("スピードアップSE が読めませんでした: Resources/" + SpeedSePath);
         if (_hitSe == null)
             Debug.LogWarning("被弾SE が読めませんでした: Resources/" + HitSePath);
+        if (_messageSe == null)
+            Debug.LogWarning("メッセージSE が読めませんでした: Resources/" + MessageSePath);
 
         _bgm = gameObject.AddComponent<AudioSource>();
         _bgm.playOnAwake = false;
@@ -116,6 +125,12 @@ public sealed class GameAudio : MonoBehaviour
         _se.playOnAwake = false;
         _se.loop = false;
         _se.spatialBlend = 0f;
+
+        _message = gameObject.AddComponent<AudioSource>();
+        _message.playOnAwake = false;
+        _message.loop = false;
+        _message.spatialBlend = 0f;
+        _message.pitch = MessageSeSpeed;
 
         _hit = gameObject.AddComponent<AudioSource>();
         _hit.playOnAwake = false;
@@ -179,6 +194,20 @@ public sealed class GameAudio : MonoBehaviour
     public static void PlaySpeedUpAuto()
     {
         Ensure().PlayClip(Ensure()._speedSe, ProductionSeVolumeScale * 0.5f);
+    }
+
+    // 新着メッセージ。onepoint22 を 1.3 倍速、通常SEの 1.5 倍の音量で、別の再生にする。
+    public static void PlayMessage()
+    {
+        Ensure().PlayMessageClip();
+    }
+
+    void PlayMessageClip()
+    {
+        if (_messageSe == null || _message == null || _seVolume <= 0)
+            return;
+        _message.pitch = MessageSeSpeed;
+        _message.PlayOneShot(_messageSe, StepToSeVolume(_seVolume) * MessageSeVolumeScale);
     }
 
     // 敵味方どちらが攻撃を受けても鳴らす。バトル倍速が上がるたびに 1.05 倍。

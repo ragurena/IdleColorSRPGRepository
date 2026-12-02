@@ -28,7 +28,9 @@ public enum MessageCondKind
     ProtagonistSpecialty,
     Gate,
     ItemHeld,
-    GuideReady
+    GuideReady,
+    // キャラ累計400体、または R・G・B のどれかが累計50万。
+    ProductionPace
 }
 
 public enum MessagePayKind

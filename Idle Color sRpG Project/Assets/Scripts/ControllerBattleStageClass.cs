@@ -71,6 +71,10 @@ public class ControllerBattleStageClass : MonoBehaviour
     bool FloorFromSliderMeasured;
     float FloorFromSliderFullWidth;
     float FloorFromSliderLeft;
+    // 起動中だけ持つ。ステージでは分けない。セーブには書かない。起動し直すと、また初期位置から始まる。
+    bool _floorSlidersKept;
+    int _keptFromBand = 1;
+    int _keptToBand = 1;
 
     Image[,] CellImages = new Image[Constants.BATTLE_FORMATION_SIZE + 1, Constants.BATTLE_FORMATION_SIZE + 1];
 
@@ -944,6 +948,7 @@ public class ControllerBattleStageClass : MonoBehaviour
 
         // ドラッグ中は一覧全体を作り直さず、選択範囲の文字だけ即時更新する。
         PaintFloorRangeText();
+        RememberFloorSliders();
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1196,31 +1201,6 @@ public class ControllerBattleStageClass : MonoBehaviour
         else if (activeSet != 0)
             CurrentSetIndex = activeSet;
 
-        int activeFloorFrom = ControllerProduction.GetActiveBattleFloorFrom();
-        int activeFloorTo = ControllerProduction.GetActiveBattleFloorTo();
-        if (_sharedList)
-        {
-            SharedStageRecord picked = ShareStageLibrary.Find(_sharedKey);
-            int sharedStart = picked != null ? ShareStageRules.WindowStart(picked.ClearedFloor) : 1;
-            int sharedEnd = picked != null ? ShareStageRules.WindowEnd(picked.ClearedFloor) : sharedStart + 99;
-            if (picked != null && activeStage == Constants.BATTLE_STAGE_SHARED
-                && ShareStageRules.IsPlayableWindow(picked.ClearedFloor, activeFloorFrom, activeFloorTo)
-                && activeFloorFrom >= sharedStart && activeFloorTo <= sharedEnd)
-                SetFloorSliders(activeFloorFrom, activeFloorTo);
-            else
-                SetFloorSliders(sharedStart, sharedStart + Constants.BATTLE_STAGE_FLOOR_STEP - 1);
-        }
-        else
-        {
-            int windowStart = ControllerProduction.GetViewedFloorWindowStart(CurrentStageIndex);
-            int windowEnd = ControllerProduction.GetViewedFloorWindowEnd(CurrentStageIndex);
-            if (activeStage == CurrentStageIndex && ControllerProduction.IsSortieFloorRange(activeStage, activeFloorFrom, activeFloorTo)
-                && activeFloorFrom >= windowStart && activeFloorTo <= windowEnd)
-                SetFloorSliders(activeFloorFrom, activeFloorTo);
-            else
-                SetFloorSliders(windowStart, windowStart + Constants.BATTLE_STAGE_FLOOR_STEP - 1);
-        }
-
         Refresh();
     }
 
@@ -1238,6 +1218,7 @@ public class ControllerBattleStageClass : MonoBehaviour
             CurrentStageIndex = openedStage;
         }
 
+        PlaceFloorSliders();
         if (TextBattleStageDetail != null)
         {
             if (_sharedList)
@@ -1253,6 +1234,7 @@ public class ControllerBattleStageClass : MonoBehaviour
         }
 
         ApplyFloorFromLimit();
+        RememberFloorSliders();
 
         if (ControllerProduction.IsBattleRunning() && activeStage != 0)
             ControllerProduction.ShowBattleStageBackground(activeStage);
@@ -1589,6 +1571,62 @@ public class ControllerBattleStageClass : MonoBehaviour
                 return ShareStageRules.MaxStart(picked.ClearedFloor);
         }
         return ControllerProduction != null ? ControllerProduction.GetMaxBattleFloorFrom(CurrentStageIndex) : 1;
+    }
+
+    // 今回の起動でまだ位置が無ければ、今のステージの初期位置にする。あるなら、そのバーの位置を使う。
+    void PlaceFloorSliders()
+    {
+        if (ControllerProduction == null)
+            return;
+        if (!_floorSlidersKept)
+        {
+            SetDefaultFloorSliders();
+            return;
+        }
+        if (SliderBattleFloorFrom != null)
+            SliderBattleFloorFrom.SetValueWithoutNotify(_keptFromBand);
+        if (SliderBattleFloorTo != null)
+            SliderBattleFloorTo.SetValueWithoutNotify(_keptToBand);
+    }
+
+    void SetDefaultFloorSliders()
+    {
+        int activeStage = ControllerProduction.GetActiveBattleStage();
+        int activeFloorFrom = ControllerProduction.GetActiveBattleFloorFrom();
+        int activeFloorTo = ControllerProduction.GetActiveBattleFloorTo();
+        if (_sharedList)
+        {
+            SharedStageRecord picked = ShareStageLibrary.Find(_sharedKey);
+            int sharedStart = picked != null ? ShareStageRules.WindowStart(picked.ClearedFloor) : 1;
+            int sharedEnd = picked != null ? ShareStageRules.WindowEnd(picked.ClearedFloor) : sharedStart + 99;
+            if (picked != null && activeStage == Constants.BATTLE_STAGE_SHARED
+                && ShareStageRules.IsPlayableWindow(picked.ClearedFloor, activeFloorFrom, activeFloorTo)
+                && activeFloorFrom >= sharedStart && activeFloorTo <= sharedEnd)
+                SetFloorSliders(activeFloorFrom, activeFloorTo);
+            else
+                SetFloorSliders(sharedStart, sharedStart + Constants.BATTLE_STAGE_FLOOR_STEP - 1);
+            return;
+        }
+        int windowStart = ControllerProduction.GetViewedFloorWindowStart(CurrentStageIndex);
+        int windowEnd = ControllerProduction.GetViewedFloorWindowEnd(CurrentStageIndex);
+        if (activeStage == CurrentStageIndex && ControllerProduction.IsSortieFloorRange(activeStage, activeFloorFrom, activeFloorTo)
+            && activeFloorFrom >= windowStart && activeFloorTo <= windowEnd)
+            SetFloorSliders(activeFloorFrom, activeFloorTo);
+        else
+            SetFloorSliders(windowStart, windowStart + Constants.BATTLE_STAGE_FLOOR_STEP - 1);
+    }
+
+    void RememberFloorSliders()
+    {
+        if (SliderBattleFloorFrom == null || SliderBattleFloorTo == null || ControllerProduction == null)
+            return;
+        _keptFromBand = Mathf.RoundToInt(SliderBattleFloorFrom.value);
+        _keptToBand = Mathf.RoundToInt(SliderBattleFloorTo.value);
+        if (_keptFromBand < 1)
+            _keptFromBand = 1;
+        if (_keptToBand < _keptFromBand)
+            _keptToBand = _keptFromBand;
+        _floorSlidersKept = true;
     }
 
     void SetFloorSliders(int floorFrom, int floorTo)
@@ -2000,8 +2038,6 @@ public class ControllerBattleStageClass : MonoBehaviour
         if (ControllerProduction == null || !ControllerProduction.TryShiftViewedFloorWindow(stageIndex, direction))
             return;
         CurrentStageIndex = stageIndex;
-        int start = ControllerProduction.GetViewedFloorWindowStart(stageIndex);
-        SetFloorSliders(start, start + Constants.BATTLE_STAGE_FLOOR_STEP - 1);
         Refresh();
     }
 

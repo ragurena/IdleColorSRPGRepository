@@ -33,6 +33,11 @@ public class ControllerCharacterSelectClass : MonoBehaviour
     bool _workerTabsReady;
     Sprite _previewSprite;
     readonly List<Sprite> _listSprites = new List<Sprite>();
+    GameObject _battleAssignNotice;
+    CanvasGroup _battleAssignNoticeGroup;
+    float _battleAssignNoticeLeft;
+    const float BattleAssignNoticeSeconds = 2.2f;
+    const float BattleAssignNoticeFadeSeconds = 0.4f;
     bool _statLineHomeSaved;
     bool _paintStatsPlaced;
     StatLineHome _statLine1;
@@ -89,7 +94,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
-        
+        TickBattleAssignNotice();
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -267,7 +272,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
     //キャラクターセレクトの決定ボタンが押されたら
     public void ConfirmSelectCharacter(Button ButtonTmp)
     {
-        if (IsLockedOutOfProduction(CharacterIDTmp, ButtonTmp))
+        if (IsBattleProductionAssign(ButtonTmp) || IsLockedOutOfProduction(CharacterIDTmp, ButtonTmp))
             return;
 
         Sprite handed = _previewSprite;
@@ -902,7 +907,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         // バトル編成の候補一覧には、生産・出撃の透かしアイコンを載せない。
         bool battlePartyPick = ControllerBattlePartyClass.IsCellButton(argButtonTmp);
 
-        //出撃中のキャラは生産へ割り当てられない。一覧には残して、グレーで押せなくする
+        // 看病の入れ違いはグレーで押せなくする。出撃中は押して見られるようにする
         if (!plainPortrait && (IsLockedOutOfProduction((uint)argCharacterIndex, argButtonTmp)
             || (battlePartyPick && GetComponent<ControllerProduction>() != null && GetComponent<ControllerProduction>().IsHospitalNurse((uint)argCharacterIndex))))
         {
@@ -1252,14 +1257,128 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         CharacterClass character = ImportedCharacters.FindAny(CharactersAll, characterId);
         if (character == null || character.ID != characterId)
             return false;
-        if (character.Whereabouts == Place.Battle)
-            return true;
         ControllerProduction production = GetComponent<ControllerProduction>();
         if (production == null || !production.IsHospitalNurse(characterId))
             return false;
         if (ControllerProduction.IsHospitalNurseButton(sourceButton))
             return production.HospitalNurseCard(characterId) != ControllerProduction.HospitalNurseCardIndex(sourceButton.name);
         return false;
+    }
+
+    // 出撃中でも一覧では選べる。生産への割り振りだけ止めて案内する。
+    public bool RejectBattleProductionAssign(Button button)
+    {
+        if (!IsBattleProductionAssign(button))
+            return false;
+        ShowBattleAssignNotice();
+        return true;
+    }
+
+    bool IsBattleProductionAssign(Button button)
+    {
+        if (SelectedPersonId != 0 || !IsProductionAssignmentButton(button))
+            return false;
+        CharacterClass character = ImportedCharacters.FindAny(CharactersAll, CharacterIDTmp);
+        return character != null && character.ID == CharacterIDTmp && character.Whereabouts == Place.Battle;
+    }
+
+    void ShowBattleAssignNotice()
+    {
+        EnsureBattleAssignNotice();
+        if (_battleAssignNotice == null)
+            return;
+        _battleAssignNoticeLeft = BattleAssignNoticeSeconds;
+        if (_battleAssignNoticeGroup != null)
+            _battleAssignNoticeGroup.alpha = 1f;
+        _battleAssignNotice.SetActive(true);
+        _battleAssignNotice.transform.SetAsLastSibling();
+    }
+
+    void HideBattleAssignNotice()
+    {
+        _battleAssignNoticeLeft = 0f;
+        if (_battleAssignNotice != null)
+            _battleAssignNotice.SetActive(false);
+    }
+
+    void TickBattleAssignNotice()
+    {
+        if (_battleAssignNotice == null || !_battleAssignNotice.activeSelf)
+            return;
+        _battleAssignNoticeLeft -= Time.unscaledDeltaTime;
+        if (_battleAssignNoticeLeft <= 0f)
+        {
+            _battleAssignNotice.SetActive(false);
+            return;
+        }
+        if (_battleAssignNoticeGroup == null)
+            return;
+        if (_battleAssignNoticeLeft >= BattleAssignNoticeFadeSeconds)
+            _battleAssignNoticeGroup.alpha = 1f;
+        else
+            _battleAssignNoticeGroup.alpha = _battleAssignNoticeLeft / BattleAssignNoticeFadeSeconds;
+    }
+
+    void EnsureBattleAssignNotice()
+    {
+        if (_battleAssignNotice != null)
+            return;
+        Transform panel = FindSelectPanel();
+        if (panel == null)
+            return;
+
+        _battleAssignNotice = new GameObject("BattleAssignNotice", typeof(RectTransform));
+        _battleAssignNotice.transform.SetParent(panel, false);
+        RectTransform rect = _battleAssignNotice.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0.08f, 0.5f);
+        rect.anchorMax = new Vector2(0.92f, 0.5f);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = new Vector2(0f, 150f);
+        rect.anchoredPosition = Vector2.zero;
+        rect.localScale = Vector3.one;
+        Image image = _battleAssignNotice.AddComponent<Image>();
+        Texture2D pixel = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+        pixel.SetPixel(0, 0, Color.white);
+        pixel.Apply();
+        image.sprite = Sprite.Create(pixel, new Rect(0f, 0f, 1f, 1f), new Vector2(0.5f, 0.5f));
+        image.color = new Color(0.08f, 0.05f, 0.05f, 0.92f);
+        image.raycastTarget = false;
+        _battleAssignNoticeGroup = _battleAssignNotice.AddComponent<CanvasGroup>();
+        _battleAssignNoticeGroup.interactable = false;
+        _battleAssignNoticeGroup.blocksRaycasts = false;
+
+        GameObject textObject = new GameObject("Text", typeof(RectTransform));
+        textObject.transform.SetParent(_battleAssignNotice.transform, false);
+        RectTransform textRect = textObject.GetComponent<RectTransform>();
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        textRect.offsetMin = new Vector2(24f, 12f);
+        textRect.offsetMax = new Vector2(-24f, -12f);
+        Text text = textObject.AddComponent<Text>();
+        text.font = TextSelectCharacter1 != null && TextSelectCharacter1.font != null
+            ? TextSelectCharacter1.font
+            : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        if (text.font == null)
+            text.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+        text.fontSize = 40;
+        text.alignment = TextAnchor.MiddleCenter;
+        text.color = Color.white;
+        text.horizontalOverflow = HorizontalWrapMode.Wrap;
+        text.verticalOverflow = VerticalWrapMode.Overflow;
+        text.raycastTarget = false;
+        text.text = "バトル中のキャラは選択できません";
+        _battleAssignNotice.SetActive(false);
+    }
+
+    Transform FindSelectPanel()
+    {
+        Transform panel = ImageSelectCharacter != null ? ImageSelectCharacter.transform : null;
+        while (panel != null && panel.name != "PanelSelectCharacter")
+            panel = panel.parent;
+        if (panel != null)
+            return panel;
+        GameObject found = GameObject.Find("PanelSelectCharacter");
+        return found != null ? found.transform : null;
     }
 
     static void GrayOutCharacterButton(GameObject buttonObject)
@@ -1501,6 +1620,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
     //キャラクターセレクトパネルの非表示
     public void NotShowPanelSelectCharacter()
     {
+        HideBattleAssignNotice();
         //どのキャラクターが選ばれたか削除
         CharacterIDTmp = 0;
         SelectedPersonId = 0;

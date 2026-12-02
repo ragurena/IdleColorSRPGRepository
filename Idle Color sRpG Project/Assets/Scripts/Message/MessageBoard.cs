@@ -472,6 +472,7 @@ public sealed class MessageBoard
         nameRect.offsetMax = new Vector2(-8f, -8f);
 
         Text preview = CreateText("Preview", button.transform, 25, TextAnchor.MiddleLeft);
+        preview.supportRichText = true;
         preview.text = row.Preview;
         preview.color = new Color(0.4f, 0.44f, 0.5f, 1f);
         RectTransform previewRect = preview.rectTransform;
@@ -849,20 +850,21 @@ public sealed class MessageBoard
         if (log)
         {
             Text logLabel = CreateText("Log", bubble.transform, 24, TextAnchor.UpperLeft);
+            logLabel.supportRichText = true;
             logLabel.text = card.Log;
             logLabel.color = new Color(0.45f, 0.45f, 0.45f, 1f);
             logLabel.verticalOverflow = VerticalWrapMode.Overflow;
             RectTransform logRect = logLabel.rectTransform;
             logRect.anchorMin = new Vector2(0f, 1f);
             logRect.anchorMax = new Vector2(1f, 1f);
-            logRect.offsetMin = new Vector2(card.Chip ? textLeft + 40f : textLeft, -44f);
+            logRect.offsetMin = new Vector2(card.Chip ? textLeft + 56f : textLeft, -44f);
             logRect.offsetMax = new Vector2(-16f, -8f);
             textTop = 44f;
         }
         if (card.Chip)
         {
             PlaceColorChip(bubble.transform, card.ChipR, card.ChipG, card.ChipB, textLeft, -14f, true);
-            textLeft += 40f;
+            textLeft += 56f;
         }
         else if (card.CharacterId != 0 && PlaceCharacterFace(bubble.transform, card.CharacterId, textLeft, -10f))
             textLeft += 48f;
@@ -1020,20 +1022,20 @@ public sealed class MessageBoard
             if (choice == null)
                 continue;
             int index = i;
-            string caption = (choice.Label ?? "")
-                + "　1体 " + UiNumber.Format(choice.Need)
-                + "　所持 " + UiNumber.Format(choice.Owned);
             Color color = choice.Locked ? new Color(0.55f, 0.56f, 0.58f, 1f) : new Color(0.25f, 0.50f, 0.40f, 1f);
-            Button button = CreateButton("OrderColor" + i.ToString(), content, caption, color);
+            Button button = CreateButton("OrderColor" + i.ToString(), content, "", color);
             OrderRow(button);
-            PlaceFavorChip(button, (int)choice.R, (int)choice.G, (int)choice.B);
-            Text text = button.GetComponentInChildren<Text>();
-            if (text != null)
+            PlaceColorChip(button.transform, (int)choice.R, (int)choice.G, (int)choice.B, 12f, 0f, false);
+            Text hidden = button.GetComponentInChildren<Text>();
+            if (hidden != null)
+                hidden.gameObject.SetActive(false);
+            PlaceColorColumns(button.transform, new string[]
             {
-                text.fontSize = 22;
-                text.horizontalOverflow = HorizontalWrapMode.Overflow;
-                text.verticalOverflow = VerticalWrapMode.Overflow;
-            }
+                BondBalance.ColorText((int)choice.R, (int)choice.G, (int)choice.B),
+                choice.Bonus ? "2倍" : "",
+                "1体" + UiNumber.Format(choice.Need) + "ピクセル",
+                "所持 " + UiNumber.Format(choice.Owned)
+            });
             if (choice.Locked)
             {
                 button.interactable = false;
@@ -1097,11 +1099,11 @@ public sealed class MessageBoard
         for (int difficulty = 1; difficulty <= 4; difficulty++)
         {
             int picked = difficulty;
-            int count = BondBalance.OrderCount(kind, difficulty, level);
+            int count = BondBalance.OrderCount(kind, difficulty, level, bonus);
             string unit = kind == BondBalance.KindCharacter ? "体" : "個";
             long delay = BondBalance.OrderDelayMs(difficulty, level);
             int chance = BondBalance.OrderSizeChance(BondBalance.OrderChance(difficulty, received), sizeSteps);
-            int affection = BondBalance.OrderAffection(difficulty, level, kind, bonus);
+            int affection = BondBalance.OrderAffection(difficulty, level, kind);
             Button button = CreateButton("OrderAmount" + difficulty.ToString(), content, "", new Color(0.25f, 0.50f, 0.40f, 1f));
             LayoutElement layout = button.gameObject.AddComponent<LayoutElement>();
             layout.minHeight = 68f;
@@ -1244,6 +1246,40 @@ public sealed class MessageBoard
         layout.preferredHeight = 68f;
     }
 
+    // 色、2倍、1体あたり、所持。色の文字数が違っても、各列の左端は揃う。
+    void PlaceColorColumns(Transform parent, string[] parts)
+    {
+        if (parent == null || parts == null || parts.Length == 0)
+            return;
+        float[] cuts = { 0f, 0.40f, 0.52f, 0.78f, 1f };
+        int count = parts.Length;
+        if (count > cuts.Length - 1)
+            count = cuts.Length - 1;
+        for (int i = 0; i < count; i++)
+        {
+            Text text = CreateText("ColorPart" + i.ToString(), parent, 22, TextAnchor.MiddleLeft);
+            text.supportRichText = true;
+            text.text = parts[i] ?? "";
+            text.color = Color.white;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.raycastTarget = false;
+            if (i == 0)
+            {
+                Outline outline = text.gameObject.AddComponent<Outline>();
+                outline.effectColor = Color.white;
+                outline.effectDistance = new Vector2(1.5f, -1.5f);
+            }
+            RectTransform rect = text.rectTransform;
+            rect.anchorMin = new Vector2(cuts[i], 0f);
+            rect.anchorMax = new Vector2(cuts[i + 1], 1f);
+            float left = i == 0 ? 64f : 0f;
+            float right = i == count - 1 ? -8f : 0f;
+            rect.offsetMin = new Vector2(left, 0f);
+            rect.offsetMax = new Vector2(right, 0f);
+        }
+    }
+
     bool PlaceOrderHeaderFace(Transform parent, uint characterId)
     {
         Sprite sprite = BondFace(characterId);
@@ -1380,7 +1416,7 @@ public sealed class MessageBoard
             return;
         text.alignment = TextAnchor.MiddleLeft;
         RectTransform rect = text.rectTransform;
-        rect.offsetMin = new Vector2(48f, 0f);
+        rect.offsetMin = new Vector2(64f, 0f);
         rect.offsetMax = new Vector2(-8f, 0f);
     }
 
@@ -1863,12 +1899,56 @@ public sealed class MessageBoard
             return;
         int read = _game.Messages.Save.ReadOf(_talkId);
         bool guide = GuideLinesUnread(read);
+        bool hello = !guide && HelloReplyUnread(read);
         if (_newAfterLineId == 0 && read != 0)
             _newAfterLineId = read;
         _game.Messages.MarkRead(_talkId);
         _game.NoteMessageRead();
         if (guide)
             ArmGuide();
+        else if (hello)
+            ArmHello();
+    }
+
+    int HelloMineLineId()
+    {
+        if (_talkId == "chigusa")
+            return MessageScripts.ChigusaHelloLine;
+        if (_talkId == "moa")
+            return MessageScripts.MoaHelloLine;
+        if (_talkId == "souga")
+            return MessageScripts.SougaHelloLine;
+        return 0;
+    }
+
+    // あいさつの「よろしく」が、まだ自分の送信モーションを見ていないとき。
+    bool HelloReplyUnread(int read)
+    {
+        int mineId = HelloMineLineId();
+        if (mineId == 0)
+            return false;
+        List<int> order = _game.Messages.Save.OrderOf(_talkId);
+        int mine = order.IndexOf(mineId);
+        if (mine < 0)
+            return false;
+        if (read == 0)
+            return true;
+        int readIndex = order.IndexOf(read);
+        if (readIndex < 0)
+            return true;
+        return readIndex < mine;
+    }
+
+    void ArmHello()
+    {
+        if (_ownPhase != 0)
+            return;
+        int lineId = HelloMineLineId();
+        List<int> order = _game.Messages.Save.OrderOf(_talkId);
+        int mine = order.IndexOf(lineId);
+        for (int i = mine; i < order.Count; i++)
+            HoldLine(order[i]);
+        PlayOwnSend(lineId, TextOf(lineId));
     }
 
     bool GuideLinesUnread(int read)
@@ -1909,7 +1989,7 @@ public sealed class MessageBoard
         return "";
     }
 
-    // 自分の発言を、1秒待ってから入力欄へ1文字0.3秒で打ち、送信ボタンを押してから出す。
+    // 自分の発言を、1秒待ってから入力欄へ1文字0.15秒で打ち、送信ボタンを押してから出す。
     void PlayOwnSend(int lineId, string text)
     {
         HoldLine(lineId);
@@ -1936,7 +2016,7 @@ public sealed class MessageBoard
             }
             _ownCount = 1;
             PaintOwnDraft();
-            _ownUntil = now + 0.3f;
+            _ownUntil = now + 0.15f;
             return false;
         }
         if (_ownPhase == 2)
@@ -1948,7 +2028,7 @@ public sealed class MessageBoard
             }
             _ownCount++;
             PaintOwnDraft();
-            _ownUntil = now + 0.3f;
+            _ownUntil = now + 0.15f;
             return false;
         }
         if (_send != null)

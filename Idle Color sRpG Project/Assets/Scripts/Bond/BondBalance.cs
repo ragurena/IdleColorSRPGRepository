@@ -19,6 +19,11 @@ public static class BondBalance
     public const int KindPixel = 1;
     public const int KindRgb = 2;
     public const int KindCharacter = 3;
+    // 依頼の種類。RGB 6割、ピクセル 3割、キャラ 1割。出せない種類は外して、残りで振り直す。
+    // キャラは作者・チュートリアル・森をまとめて1割。中では均等。
+    public const int RequestWeightRgb = 60;
+    public const int RequestWeightPixel = 30;
+    public const int RequestWeightCharacter = 10;
 
     public const int PoolNone = 0;
     public const int PoolAuthor = 1;
@@ -91,6 +96,24 @@ public static class BondBalance
         if (face == null)
             return 0;
         return face.PersonId;
+    }
+
+    public static int PickRequestTemplate(bool pixel, System.Collections.Generic.List<int> characters)
+    {
+        int rgb = RequestWeightRgb;
+        int pix = pixel ? RequestWeightPixel : 0;
+        bool hasCharacter = characters != null && characters.Count > 0;
+        int cha = hasCharacter ? RequestWeightCharacter : 0;
+        int total = rgb + pix + cha;
+        if (total <= 0)
+            return 0;
+        int roll = UnityEngine.Random.Range(0, total);
+        if (roll < rgb)
+            return TemplateRgb;
+        roll -= rgb;
+        if (roll < pix)
+            return TemplatePixel;
+        return characters[UnityEngine.Random.Range(0, characters.Count)];
     }
 
     public static long DrawDelayMs()
@@ -282,13 +305,15 @@ public static class BondBalance
         return amount;
     }
 
-    public static int OrderCount(int kind, int difficulty, int affectionLevel)
+    // 得意のRGB、得意色のピクセル、その人の作者キャラは個数を2倍にする。好感度は変えない。
+    public static int OrderCount(int kind, int difficulty, int affectionLevel, bool bonus)
     {
-        if (kind == KindCharacter)
-            return CharacterNeed(difficulty, affectionLevel);
-        if (kind == KindRgb)
-            return ScaledCount(RgbCount, difficulty, affectionLevel);
-        return ScaledCount(PixelCount, difficulty, affectionLevel);
+        int count = kind == KindCharacter
+            ? CharacterNeed(difficulty, affectionLevel)
+            : ScaledCount(kind == KindRgb ? RgbCount : PixelCount, difficulty, affectionLevel);
+        if (bonus && count > 0 && count <= int.MaxValue / 2)
+            count *= 2;
+        return count;
     }
 
     // 受ける時間の半分から、好感度レベル分を引く。1分を下回らない。
@@ -344,12 +369,9 @@ public static class BondBalance
         return chance;
     }
 
-    public static int OrderAffection(int difficulty, int affectionLevel, int kind, bool bonus)
+    public static int OrderAffection(int difficulty, int affectionLevel, int kind)
     {
-        int amount = DeliveryAffection(difficulty, affectionLevel, kind);
-        if (bonus && amount < int.MaxValue / 2)
-            amount *= 2;
-        return amount;
+        return DeliveryAffection(difficulty, affectionLevel, kind);
     }
 
     public static bool ChannelIsMax(int channel, int red, int green, int blue)
@@ -360,11 +382,11 @@ public static class BondBalance
 
     public static string OrderAmountLabel(int kind, int difficulty, int affectionLevel, bool bonus, int receivedDifficulty, int sizeSteps)
     {
-        int count = OrderCount(kind, difficulty, affectionLevel);
+        int count = OrderCount(kind, difficulty, affectionLevel, bonus);
         string unit = kind == KindCharacter ? "体" : "個";
         long delay = OrderDelayMs(difficulty, affectionLevel);
         int chance = OrderSizeChance(OrderChance(difficulty, receivedDifficulty), kind == KindCharacter ? sizeSteps : 0);
-        int affection = OrderAffection(difficulty, affectionLevel, kind, bonus);
+        int affection = OrderAffection(difficulty, affectionLevel, kind);
         return "難易度" + difficulty.ToString(CultureInfo.InvariantCulture) + "　" + count.ToString(CultureInfo.InvariantCulture) + unit
             + "　" + OrderTimeText(delay) + "　成功" + chance.ToString(CultureInfo.InvariantCulture) + "%　好感度+" + affection.ToString(CultureInfo.InvariantCulture);
     }
@@ -405,9 +427,10 @@ public static class BondBalance
             g = 255;
         if (b > 255)
             b = 255;
-        return "(" + r.ToString(CultureInfo.InvariantCulture)
-            + "," + g.ToString(CultureInfo.InvariantCulture)
-            + "," + b.ToString(CultureInfo.InvariantCulture) + ")";
+        return "("
+            + "<color=#FF2A2A>" + r.ToString(CultureInfo.InvariantCulture) + "</color>, "
+            + "<color=#14B02A>" + g.ToString(CultureInfo.InvariantCulture) + "</color>, "
+            + "<color=#2A62FF>" + b.ToString(CultureInfo.InvariantCulture) + "</color>)";
     }
 
     public static string ColorName(int r, int g, int b)

@@ -701,12 +701,12 @@ public sealed class BondState
         if (kind == BondBalance.KindCharacter && choice.CharacterId == 0)
             return false;
         int level = BondBalance.Level(game.BondPointsOfTalk(talkId));
-        int count = BondBalance.OrderCount(kind, difficulty, level);
+        int count = BondBalance.OrderCount(kind, difficulty, level, choice.Bonus);
         if (count < 1)
             count = 1;
         long delay = BondBalance.OrderDelayMs(difficulty, level);
         int chance = BondBalance.OrderSizeChance(BondBalance.OrderChance(difficulty, received), kind == BondBalance.KindCharacter ? choice.SizeSteps : 0);
-        int affection = BondBalance.OrderAffection(difficulty, level, kind, choice.Bonus);
+        int affection = BondBalance.OrderAffection(difficulty, level, kind);
         int roll = UnityEngine.Random.Range(0, 100);
         long now = EffectiveNow();
         int minutes = (int)((delay + 59999L) / 60000L);
@@ -1035,19 +1035,17 @@ public sealed class BondState
         long characters = BondBalance.CharacterNeed(level, affectionLevel);
         if (characters < 1)
             characters = 1;
+        bool pixel = game.BondPixelColors(personId, _colors);
         _templates.Clear();
-        if (game.BondPixelColors(personId, _colors))
-            _templates.Add(BondBalance.TemplatePixel);
-        _templates.Add(BondBalance.TemplateRgb);
         if (HasPool(game, personId, BondBalance.PoolAuthor, 0))
             _templates.Add(BondBalance.TemplateAuthor);
         if (HasPool(game, personId, BondBalance.PoolTutorial, characters))
             _templates.Add(BondBalance.TemplateTutorial);
         if (HasPool(game, personId, BondBalance.PoolForest, characters))
             _templates.Add(BondBalance.TemplateForest);
-        if (_templates.Count == 0)
+        int template = BondBalance.PickRequestTemplate(pixel, _templates);
+        if (template == 0)
             return false;
-        int template = _templates[UnityEngine.Random.Range(0, _templates.Count)];
         BondSlot slot = new BondSlot();
         slot.TemplateId = template;
         slot.Minutes = BondBalance.At(BondBalance.RequestMinutes, level);

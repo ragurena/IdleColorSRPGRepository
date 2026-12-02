@@ -5,7 +5,7 @@
 // 差し出しは前を待たない。条件がそろったら、トークの末尾にアナウンスで「はい」を待つ。
 // プレゼントは Present で作る。案内文、中身、受け取り後のアナウンスを渡す。そのあとの発言は続けて書ける。
 // ピクセルの色は 0, 32, 64, 96, 128, 160, 192, 224, 255。
-// スタンプ画像は Assets/StreamingAssets/message/stamp/ 。楽しみスタンプ.png、それなのスタンプ.png、お願いスタンプ.png、感謝スタンプ.png、美味しいスタンプ.png は仮画像。神スタンプ.png、丸のスタンプ.png、了解のスタンプ.png は未配置。
+// スタンプ画像は Assets/StreamingAssets/message/stamp/ 。楽しみスタンプ.png、それなのスタンプ.png、お願いスタンプ.png、感謝スタンプ.png、美味しいスタンプ.png は仮画像。神スタンプ.png、丸のスタンプ.png、了解のスタンプ.png、ワクワクのスタンプ.png は未配置。
 public static class MessageScripts
 {
     // 美味しいスタンプ（いつメンの発言8）を見て画面を閉じたとき、スライムの森1階かチュートリアル230階をすでにクリアしていれば届く。まだなら、そのあとクリアしたときに届く。
@@ -14,6 +14,10 @@ public static class MessageScripts
     // 攻略の話。24は自分の「俺も」で、入力して送信したように出す。25はアサギの了解スタンプ。
     public const int GuideMineLine = 24;
     public const int GuideAckLine = 25;
+    // あいさつへの返事。トークを開いたとき、入力して送信したように出す。
+    public const int ChigusaHelloLine = 3;
+    public const int MoaHelloLine = 2;
+    public const int SougaHelloLine = 2;
 
     public static readonly MessageTalk[] All =
     {
@@ -75,6 +79,22 @@ public static class MessageScripts
                 Line.Say(15, "asagi", "キャラたくさん生産して合成すると強くなる"),
                 Line.Say(16, "hinata", "なるほど、めちゃピクセル使うな"),
                 Line.Stamp(17, "asagi", "それなのスタンプ.png")),
+            // キャラ読み込みが開放されたとき（メイン42を受け取ったとき）。前のまとまりを待たない。
+            Notice(new MessageCond[] { Cond.MainClaimed(42) },
+                Line.Say(26, "hinata", "やっと自分のキャラ読み込める！"),
+                Line.Stamp(27, "asagi", "ワクワクのスタンプ.png")),
+            // チュートリアル100階クリアでスライムの森が開いたとき。前のまとまりを待たない。
+            Notice(new MessageCond[] { Cond.Stage(1, 100) },
+                Line.Say(28, "hinata", "新ステージ解放！経験値うま、敵つよ"),
+                Line.Say(29, "asagi", "仲間になるキャラは1.0倍率"),
+                Line.Say(30, "hinata", "スライム倒れたらここで補充だな"),
+                Line.Say(31, "asagi", "赤スライムは1〜10 青スライムは11〜20 緑スライムは21〜30がおすすめ")),
+            // キャラを累計400体、または R・G・B のどれかを累計50万生産したとき。前のまとまりを待たない。
+            Notice(new MessageCond[] { Cond.ProductionPace() },
+                Line.Say(32, "hinata", "生産量上げたいな"),
+                Line.Say(33, "asagi", "キャラのレベル上げると生産量も上がるって"),
+                Line.Say(34, "hinata", "キャラのレベル上げ大事だな"),
+                Line.Say(35, "asagi", "10レベ単位で上げるのがオススメ")),
             // 縁結びのお守りを初めて所持したとき。使ったあとも届く。前のまとまりを待たない。
             Notice(new MessageCond[] { Cond.ItemHeld(ItemIds.EnmusubiOmamori) },
                 Line.Say(18, "hinata", "縁結びのお守りってアイテム見た？メチャいい"),
@@ -92,6 +112,9 @@ public static class MessageScripts
         Talk("chigusa", new MessageQuest[0],
             Chapter(new MessageCond[] { Cond.Stage(1, 110) },
                 Line.Say(1, "chigusa", "次の実習、よろしくね")),
+            // あいさつを見てトークを開いたとき、自分から「よろしく」を打って送る。
+            Chapter(new MessageCond[] { Cond.Stage(1, 110) },
+                Line.Mine(ChigusaHelloLine, "よろしく")),
             // 「次の実習、よろしくね」のあと、キャラ読み込みが開放されたとき（メイン42を受け取ったとき）。
             Chapter(new MessageCond[] { Cond.MainClaimed(42) },
                 Line.Say(2, "chigusa", "こっちは草キャラを使うから、炎キャラを育てておくといいかもね"))),
@@ -99,11 +122,15 @@ public static class MessageScripts
         // チグサとバトル１の100階をクリアしたとき。
         Talk("moa", new MessageQuest[0],
             Chapter(new MessageCond[] { Cond.Stage(3, 100) },
-                Line.Say(1, "moa", "よろしくね！"))),
+                Line.Say(1, "moa", "よろしくね！")),
+            Chapter(new MessageCond[] { Cond.Stage(3, 100) },
+                Line.Mine(MoaHelloLine, "よろしく"))),
 
         Talk("souga", new MessageQuest[0],
             Chapter(new MessageCond[] { Cond.Stage(3, 100) },
-                Line.Say(1, "souga", "ソウガです、よろしく。"))),
+                Line.Say(1, "souga", "ソウガです、よろしく。")),
+            Chapter(new MessageCond[] { Cond.Stage(3, 100) },
+                Line.Mine(SougaHelloLine, "よろしく"))),
 
         // 個別トーク。交流の依頼は、ここの発言番号には入れない。
         // アサギと同じ。作者機能を受け取ったとき（メイン32）に、最初のアナウンスを出す。
@@ -253,6 +280,11 @@ public static class Cond
     public static MessageCond GuideReady()
     {
         return new MessageCond(MessageCondKind.GuideReady, 0, 0, 1, "", 0);
+    }
+
+    public static MessageCond ProductionPace()
+    {
+        return new MessageCond(MessageCondKind.ProductionPace, 0, 0, 1, "", 0);
     }
 }
 

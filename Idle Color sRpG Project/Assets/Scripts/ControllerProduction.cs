@@ -625,7 +625,10 @@ public class ControllerProduction : MonoBehaviour
         RefreshMessages();
         SaveMessagesIfNeeded();
         if (ControllerBattle != null)
+        {
             ControllerBattle.RefreshMessageButton();
+            ControllerBattle.ArmMessageNotify();
+        }
 
         PushButtonSelectSceneRGBProduction();
         if (ControllerBattle != null)
@@ -3993,6 +3996,8 @@ public class ControllerProduction : MonoBehaviour
     //キャラクターセレクトの決定ボタンが押されたら
     public void PushButtonConfirmSelectCharacter()
     {
+        if (ControllerCharacterSelect.RejectBattleProductionAssign(ButtonCharacterTmp))
+            return;
         if (ButtonCharacterTmp != null && IsHospitalNurseButton(ButtonCharacterTmp))
         {
             int card = HospitalNurseCardIndex(ButtonCharacterTmp.name);
@@ -16050,12 +16055,15 @@ public class ControllerProduction : MonoBehaviour
     {
         if (added == 0)
             return;
+        bool ready = ProductionPaceReady();
         if (channel == 0)
             Quests.TotalR = AddUlong(Quests.TotalR, added);
         else if (channel == 1)
             Quests.TotalG = AddUlong(Quests.TotalG, added);
         else
             Quests.TotalB = AddUlong(Quests.TotalB, added);
+        if (!ready && ProductionPaceReady())
+            RefreshMessages();
     }
 
     void NotePixelCompletion()
@@ -17822,6 +17830,15 @@ public class ControllerProduction : MonoBehaviour
         if (GetHighestClearedBattleFloor(1) >= 250)
             return true;
         return GetHighestClearedBattleFloor(2) >= 60;
+    }
+
+    // キャラ累計400体、または R・G・B のどれかが累計50万。
+    public bool ProductionPaceReady()
+    {
+        if (Quests.CharacterCompletions >= 400)
+            return true;
+        const ulong rgb = 500000;
+        return Quests.TotalR >= rgb || Quests.TotalG >= rgb || Quests.TotalB >= rgb;
     }
 
     public int CharacterAuthor(uint characterId)
