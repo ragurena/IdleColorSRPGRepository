@@ -36,9 +36,9 @@ public static class BondLines
             (chara, number, color, channel, minute) => color + "のピクセルを" + number + "個お願いします！",
             (chara, number, color, channel, minute) => channel + "を" + number + "お願いします！");
         Person(rows, ref n, "souga",
-            (chara, number, color, channel, minute) => chara + "を" + number + "体お願い",
-            (chara, number, color, channel, minute) => color + "のピクセルを" + number + "個、お願い",
-            (chara, number, color, channel, minute) => channel + "を" + number + "、お願い");
+            (chara, number, color, channel, minute) => chara + "を" + number + "体お願い。",
+            (chara, number, color, channel, minute) => color + "のピクセルを" + number + "個、お願い。",
+            (chara, number, color, channel, minute) => channel + "を" + number + "、お願い。");
         Rows = rows;
     }
 
@@ -169,6 +169,50 @@ public static class BondDecline
             new Row { Talk = "chigusa", Line = (chara, number, color, channel, minute) => "忙しかったかな、ごめんね" },
             new Row { Talk = "moa", Line = (chara, number, color, channel, minute) => "無理言ってごめんなさい…" },
             new Row { Talk = "souga", Line = (chara, number, color, channel, minute) => "次はよろしく。" },
+        };
+    }
+
+    public static string Line(string talkId, string chara, string number, string color, string channel, string minute)
+    {
+        if (Rows == null || string.IsNullOrEmpty(talkId))
+            return "";
+        for (int i = 0; i < Rows.Length; i++)
+        {
+            if (Rows[i].Line == null || Rows[i].Talk != talkId)
+                continue;
+            string line = Rows[i].Line(chara ?? "", number ?? "", color ?? "", channel ?? "", minute ?? "");
+            if (string.IsNullOrEmpty(line))
+                return "";
+            return line;
+        }
+        return "";
+    }
+}
+
+// 依頼したクエストが失敗したときのごめんね。キャラごとに、ここの1行を書き換える。
+// 使える名前は chara（キャラ名）、number（数）、color（(255, 0, 0) の形）、channel（R / G / B）、minute（分）。
+// 使わない名前は、引数に残したままでよい。
+public static class BondFail
+{
+    public delegate string Say(string chara, string number, string color, string channel, string minute);
+
+    struct Row
+    {
+        public string Talk;
+        public Say Line;
+    }
+
+    static readonly Row[] Rows;
+
+    static BondFail()
+    {
+        Rows = new Row[]
+        {
+            new Row { Talk = "hinata", Line = (chara, number, color, channel, minute) => "ごめん、間に合わなかった" },
+            new Row { Talk = "asagi", Line = (chara, number, color, channel, minute) => "間に合わなかった…" },
+            new Row { Talk = "chigusa", Line = (chara, number, color, channel, minute) => "ごめんね、できなかった" },
+            new Row { Talk = "moa", Line = (chara, number, color, channel, minute) => "ごめんなさい…" },
+            new Row { Talk = "souga", Line = (chara, number, color, channel, minute) => "すまない、失敗した。" },
         };
     }
 

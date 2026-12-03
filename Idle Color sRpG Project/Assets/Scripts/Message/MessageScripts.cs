@@ -95,6 +95,15 @@ public static class MessageScripts
                 Line.Say(33, "asagi", "キャラのレベル上げると生産量も上がるって"),
                 Line.Say(34, "hinata", "キャラのレベル上げ大事だな"),
                 Line.Say(35, "asagi", "10レベ単位で上げるのがオススメ")),
+            // ステージに出るキャラを15種仲間にしたとき。前のまとまりを待たない。
+            Notice(new MessageCond[] { Cond.StageCompanions(15) },
+                Line.Say(36, "hinata", "生産キャラの余裕出てきたな！マジ楽しい"),
+                Line.Stamp(37, "asagi", "それなのスタンプ.png"),
+                Line.Say(38, "hinata", "生産担当とバトル担当で分けると、配置し直ししなくて楽だけど、生産担当のレベル上がんねーな"),
+                Line.Say(39, "asagi", "時々生産担当バトルに出せばいい"),
+                Line.Say(40, "asagi", "その間はRGB生産の自動割当するのが楽"),
+                Line.Say(41, "hinata", "なるほど！"),
+                Line.Say(42, "hinata", "バトル担当に戻すときも、自動割当使って確認すれば、戻し忘れなく生産体制整えられるな！")),
             // 縁結びのお守りを初めて所持したとき。使ったあとも届く。前のまとまりを待たない。
             Notice(new MessageCond[] { Cond.ItemHeld(ItemIds.EnmusubiOmamori) },
                 Line.Say(18, "hinata", "縁結びのお守りってアイテム見た？メチャいい"),
@@ -285,6 +294,11 @@ public static class Cond
     public static MessageCond ProductionPace()
     {
         return new MessageCond(MessageCondKind.ProductionPace, 0, 0, 1, "", 0);
+    }
+
+    public static MessageCond StageCompanions(int count)
+    {
+        return new MessageCond(MessageCondKind.StageCompanions, 0, 0, count, "", 0);
     }
 }
 

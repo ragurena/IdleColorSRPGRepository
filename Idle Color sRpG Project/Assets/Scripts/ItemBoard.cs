@@ -62,8 +62,8 @@ public sealed class ItemBoard
         _root.transform.SetParent(parent, false);
         _root.GetComponent<Image>().color = new Color(0.93f, 0.94f, 0.96f, 1f);
         RectTransform rootRect = _root.GetComponent<RectTransform>();
-        rootRect.anchorMin = new Vector2(0.1f, 0.1f);
-        rootRect.anchorMax = new Vector2(0.9f, 0.9f);
+        rootRect.anchorMin = new Vector2(0.08f, 0.08f);
+        rootRect.anchorMax = new Vector2(0.92f, 0.92f);
         rootRect.offsetMin = Vector2.zero;
         rootRect.offsetMax = Vector2.zero;
 

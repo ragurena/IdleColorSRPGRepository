@@ -62,6 +62,8 @@ public static class MessageRules
             return game.GuideChatReady() ? 1 : 0;
         if (cond.Kind == MessageCondKind.ProductionPace)
             return game.ProductionPaceReady() ? 1 : 0;
+        if (cond.Kind == MessageCondKind.StageCompanions)
+            return game.StageCompanionCount();
         MessageFace face = MessageRoster.Find(cond.Key);
         int personId = face != null ? face.PersonId : 0;
         if (cond.Kind == MessageCondKind.AffectionAtLeast)
@@ -151,6 +153,8 @@ public static class MessageRules
             return "攻略の話";
         if (cond.Kind == MessageCondKind.ProductionPace)
             return "生産量";
+        if (cond.Kind == MessageCondKind.StageCompanions)
+            return "ステージの仲間";
         return "";
     }
 

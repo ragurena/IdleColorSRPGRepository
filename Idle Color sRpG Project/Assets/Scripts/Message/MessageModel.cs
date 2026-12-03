@@ -30,7 +30,9 @@ public enum MessageCondKind
     ItemHeld,
     GuideReady,
     // キャラ累計400体、または R・G・B のどれかが累計50万。
-    ProductionPace
+    ProductionPace,
+    // ステージに出るキャラを、仲間にした種類数。
+    StageCompanions
 }
 
 public enum MessagePayKind

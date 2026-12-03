@@ -2355,14 +2355,103 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             outline.effectColor = new Color(0f, 0f, 0f, 0.9f);
             outline.effectDistance = new Vector2(1f, -1f);
         }
-        if (IsPersonLockedOutOfProduction(personId, source))
-        {
+        bool locked = IsPersonLockedOutOfProduction(personId, source);
+        if (locked)
             GrayOutCharacterButton(buttonObject);
+        if (!ControllerBattlePartyClass.IsPersonButton(source))
+            PaintPersonAssignment(buttonObject, personId, locked);
+        if (locked)
             return;
-        }
         int captured = personId;
         button.onClick.AddListener(() => SelectPerson(captured, source));
         GameAudio.BindUi(button);
+    }
+
+    void PaintPersonAssignment(GameObject buttonObject, int personId, bool grayed)
+    {
+        Place place;
+        Color pixel;
+        uint producedId;
+        if (!TryPersonPlace(personId, out place, out pixel, out producedId))
+            return;
+        if (!grayed && place != Place.Battle)
+            DarkenAssignedPortrait(buttonObject);
+        if (IsProductionPlace(place) || place == Place.Battle)
+            AddPlaceIcon(buttonObject, place);
+        if (place == Place.CreateR || place == Place.CreateG || place == Place.CreateB)
+            AddRgbMark(buttonObject, place);
+        else if (place == Place.CreatePixel)
+            AddPixelColorMark(buttonObject, pixel);
+        else if (place == Place.CreateCharacter)
+            AddProducedCharacterMark(buttonObject, producedId, true);
+        else if (place != Place.Battle)
+            AddFaintWarningMark(buttonObject, place);
+        RaiseNewMark(buttonObject);
+    }
+
+    bool TryPersonPlace(int personId, out Place place, out Color pixel, out uint producedId)
+    {
+        place = Place.None;
+        pixel = Color.black;
+        producedId = 0;
+        if (personId <= 0)
+            return false;
+        uint id = (uint)personId;
+        if (FindPersonSlot(PersonIdHelpProductionR, id) > 0)
+        {
+            place = Place.CreateR;
+            return true;
+        }
+        if (FindPersonSlot(PersonIdHelpProductionG, id) > 0)
+        {
+            place = Place.CreateG;
+            return true;
+        }
+        if (FindPersonSlot(PersonIdHelpProductionB, id) > 0)
+        {
+            place = Place.CreateB;
+            return true;
+        }
+        int pixelSlot = FindPersonSlot(PersonIdProductionPixel, id);
+        if (pixelSlot > 0)
+        {
+            place = Place.CreatePixel;
+            if (ColorProductionPixel != null && pixelSlot < ColorProductionPixel.Length)
+                pixel = ColorProductionPixel[pixelSlot];
+            return true;
+        }
+        int characterSlot = FindPersonSlot(PersonIdProductionCharacter, id);
+        if (characterSlot > 0)
+        {
+            place = Place.CreateCharacter;
+            if (CharactersIDProducedCharacter != null && characterSlot < CharactersIDProducedCharacter.Length)
+                producedId = CharactersIDProducedCharacter[characterSlot];
+            return true;
+        }
+        ControllerProduction production = GetComponent<ControllerProduction>();
+        if (production != null && production.IsHospitalPerson(id))
+        {
+            place = Place.Hospital;
+            return true;
+        }
+        if (PersonSortieCheck != null && PersonSortieCheck(personId))
+        {
+            place = Place.Battle;
+            return true;
+        }
+        return false;
+    }
+
+    static int FindPersonSlot(uint[] slots, uint personId)
+    {
+        if (slots == null || personId == 0)
+            return 0;
+        for (int i = 1; i < slots.Length; i++)
+        {
+            if (slots[i] == personId)
+                return i;
+        }
+        return 0;
     }
 
     bool IsPersonLockedOutOfProduction(int personId, Button source)

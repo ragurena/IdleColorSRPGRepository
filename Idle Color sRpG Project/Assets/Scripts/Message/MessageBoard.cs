@@ -5,7 +5,10 @@ using UnityEngine.UI;
 // メッセージの一覧とトーク。判定は MessageDirector に任せる。
 public sealed class MessageBoard
 {
-    const float Header = 96f;
+    const float Header = 140f;
+    const float HeaderPad = 10f;
+    const float HeaderButtonH = (Header - HeaderPad * 2f) * 0.72f;
+    const float HeaderButtonW = 120f * HeaderButtonH / 64f;
     const float InputBar = 120f;
     const float ThanksPaintSeconds = 1.4f;
 
@@ -28,6 +31,9 @@ public sealed class MessageBoard
     Image _bondClockFill;
     bool _bondClockGrows;
     Image _bondDeclineFill;
+    Text _bondStockLabel;
+    string _bondStockHead = "";
+    long _bondStockHave = long.MinValue;
     Image _thanksHad;
     Image _thanksGained;
     float _thanksYellow;
@@ -91,8 +97,8 @@ public sealed class MessageBoard
         _root.transform.SetParent(parent, false);
         _root.GetComponent<Image>().color = new Color(0.93f, 0.94f, 0.96f, 1f);
         RectTransform rootRect = _root.GetComponent<RectTransform>();
-        rootRect.anchorMin = new Vector2(0.1f, 0.1f);
-        rootRect.anchorMax = new Vector2(0.9f, 0.9f);
+        rootRect.anchorMin = new Vector2(0.08f, 0.08f);
+        rootRect.anchorMax = new Vector2(0.92f, 0.92f);
         rootRect.offsetMin = Vector2.zero;
         rootRect.offsetMax = Vector2.zero;
         BuildList();
@@ -168,6 +174,7 @@ public sealed class MessageBoard
             if (_bondDeclineFill != null && _game.BondAnswer(_talkId, out left, out total))
                 PaintDecline(_bondDeclineFill, left, total);
         }
+        PaintBondStock();
         if (_listPage != null && _listPage.activeSelf)
             TickListClocks();
     }
@@ -181,18 +188,21 @@ public sealed class MessageBoard
         Text title = CreateText("TextMessageTitle", _listPage.transform, 35, TextAnchor.MiddleCenter);
         title.text = "メッセージ";
         title.color = new Color(0.12f, 0.14f, 0.18f, 1f);
-        PlaceTop(title.rectTransform, 16f, 0f, 360f, 56f);
+        PlaceTop(title.rectTransform, (Header - 56f) * 0.5f, 0f, 360f, 56f);
 
         Button close = CreateButton("ButtonMessageClose", _listPage.transform, "閉じる", new Color(0.75f, 0.28f, 0.24f, 1f));
         RectTransform closeRect = close.GetComponent<RectTransform>();
         closeRect.anchorMin = new Vector2(1f, 1f);
         closeRect.anchorMax = new Vector2(1f, 1f);
-        closeRect.pivot = new Vector2(1f, 1f);
-        closeRect.anchoredPosition = new Vector2(-16f, -12f);
-        closeRect.sizeDelta = new Vector2(140f, 64f);
+        closeRect.pivot = new Vector2(1f, 0.5f);
+        closeRect.anchoredPosition = new Vector2(-HeaderPad, -Header * 0.5f);
+        closeRect.sizeDelta = new Vector2(HeaderButtonW, HeaderButtonH);
+        Text closeLabel = close.GetComponentInChildren<Text>();
+        if (closeLabel != null)
+            closeLabel.fontSize = 36;
         close.onClick.AddListener(Close);
 
-        _listContent = CreateScroll("ScrollMessageList", _listPage.transform, 88f, 16f);
+        _listContent = CreateScroll("ScrollMessageList", _listPage.transform, Header, 16f);
     }
 
     void BuildTalk()
@@ -212,11 +222,14 @@ public sealed class MessageBoard
 
         Button back = CreateButton("ButtonMessageBack", header.transform, "戻る", new Color(0.30f, 0.34f, 0.42f, 1f));
         RectTransform backRect = back.GetComponent<RectTransform>();
-        backRect.anchorMin = new Vector2(0f, 0.5f);
-        backRect.anchorMax = new Vector2(0f, 0.5f);
-        backRect.pivot = new Vector2(0f, 0.5f);
-        backRect.anchoredPosition = new Vector2(16f, 0f);
-        backRect.sizeDelta = new Vector2(120f, 64f);
+        backRect.anchorMin = new Vector2(1f, 0.5f);
+        backRect.anchorMax = new Vector2(1f, 0.5f);
+        backRect.pivot = new Vector2(1f, 0.5f);
+        backRect.anchoredPosition = new Vector2(-HeaderPad, 0f);
+        backRect.sizeDelta = new Vector2(HeaderButtonW, HeaderButtonH);
+        Text backLabel = back.GetComponentInChildren<Text>();
+        if (backLabel != null)
+            backLabel.fontSize = 36;
         back.onClick.AddListener(ShowList);
 
         _talkIcon = CreateImage("ImageMessageTalkIcon", header.transform, Color.white);
@@ -225,7 +238,7 @@ public sealed class MessageBoard
         iconRect.anchorMin = new Vector2(0f, 0.5f);
         iconRect.anchorMax = new Vector2(0f, 0.5f);
         iconRect.pivot = new Vector2(0f, 0.5f);
-        iconRect.anchoredPosition = new Vector2(152f, 0f);
+        iconRect.anchoredPosition = new Vector2(16f, 0f);
         iconRect.sizeDelta = new Vector2(83f, 83f);
 
         _talkTitle = CreateText("TextMessageTalkTitle", header.transform, 31, TextAnchor.MiddleLeft);
@@ -233,38 +246,40 @@ public sealed class MessageBoard
         RectTransform titleRect = _talkTitle.rectTransform;
         titleRect.anchorMin = new Vector2(0f, 0f);
         titleRect.anchorMax = new Vector2(1f, 1f);
-        titleRect.offsetMin = new Vector2(251f, 0f);
-        titleRect.offsetMax = new Vector2(-16f, 0f);
+        titleRect.offsetMin = new Vector2(111f, 0f);
+        titleRect.offsetMax = new Vector2(-(HeaderPad + HeaderButtonW + 12f), 0f);
 
         GameObject affection = new GameObject("Affection", typeof(RectTransform));
         affection.transform.SetParent(header.transform, false);
         _affectionRoot = affection;
         RectTransform affectionRect = affection.GetComponent<RectTransform>();
-        affectionRect.anchorMin = new Vector2(1f, 0.5f);
-        affectionRect.anchorMax = new Vector2(1f, 0.5f);
-        affectionRect.pivot = new Vector2(1f, 0.5f);
-        affectionRect.anchoredPosition = new Vector2(-16f, 0f);
-        affectionRect.sizeDelta = new Vector2(210f, 78f);
+        affectionRect.anchorMin = new Vector2(0.5f, 0.5f);
+        affectionRect.anchorMax = new Vector2(0.5f, 0.5f);
+        affectionRect.pivot = new Vector2(0.5f, 0.5f);
+        affectionRect.anchoredPosition = Vector2.zero;
+        affectionRect.sizeDelta = new Vector2(210f, 96f);
 
-        _affectionLevel = CreateText("Level", affection.transform, 22, TextAnchor.MiddleRight);
+        _affectionLevel = CreateText("Level", affection.transform, 22, TextAnchor.MiddleCenter);
         _affectionLevel.color = new Color(1f, 0.86f, 0.45f, 1f);
         _affectionLevel.horizontalOverflow = HorizontalWrapMode.Overflow;
+        _affectionLevel.verticalOverflow = VerticalWrapMode.Overflow;
         RectTransform levelRect = _affectionLevel.rectTransform;
         levelRect.anchorMin = new Vector2(0f, 1f);
         levelRect.anchorMax = new Vector2(1f, 1f);
         levelRect.pivot = new Vector2(0.5f, 1f);
         levelRect.anchoredPosition = Vector2.zero;
-        levelRect.sizeDelta = new Vector2(0f, 24f);
+        levelRect.sizeDelta = new Vector2(0f, 32f);
 
-        _affectionValue = CreateText("Value", affection.transform, 22, TextAnchor.MiddleRight);
+        _affectionValue = CreateText("Value", affection.transform, 22, TextAnchor.MiddleCenter);
         _affectionValue.color = Color.white;
         _affectionValue.horizontalOverflow = HorizontalWrapMode.Overflow;
+        _affectionValue.verticalOverflow = VerticalWrapMode.Overflow;
         RectTransform valueRect = _affectionValue.rectTransform;
         valueRect.anchorMin = new Vector2(0f, 1f);
         valueRect.anchorMax = new Vector2(1f, 1f);
         valueRect.pivot = new Vector2(0.5f, 1f);
-        valueRect.anchoredPosition = new Vector2(0f, -26f);
-        valueRect.sizeDelta = new Vector2(0f, 24f);
+        valueRect.anchoredPosition = new Vector2(0f, -34f);
+        valueRect.sizeDelta = new Vector2(0f, 32f);
 
         Image track = CreateImage("Track", affection.transform, new Color(1f, 1f, 1f, 0.2f));
         track.raycastTarget = false;
@@ -635,7 +650,19 @@ public sealed class MessageBoard
         if (_affectionRoot != null)
             _affectionRoot.SetActive(show);
         if (_talkTitle != null)
-            _talkTitle.rectTransform.offsetMax = new Vector2(show ? -236f : -16f, 0f);
+        {
+            RectTransform titleRect = _talkTitle.rectTransform;
+            if (show)
+            {
+                titleRect.anchorMax = new Vector2(0.5f, 1f);
+                titleRect.offsetMax = new Vector2(-113f, 0f);
+            }
+            else
+            {
+                titleRect.anchorMax = new Vector2(1f, 1f);
+                titleRect.offsetMax = new Vector2(-(HeaderPad + HeaderButtonW + 12f), 0f);
+            }
+        }
         if (!show)
             return;
         int points = _game.AffectionOfPerson(personId);
@@ -742,6 +769,9 @@ public sealed class MessageBoard
         _bondClockFill = null;
         _bondClockGrows = false;
         _bondDeclineFill = null;
+        _bondStockLabel = null;
+        _bondStockHead = "";
+        _bondStockHave = long.MinValue;
         _thanksHad = null;
         _thanksGained = null;
         _thanksPaintAt = 0f;
@@ -837,6 +867,7 @@ public sealed class MessageBoard
         label.supportRichText = true;
         string shown = card.RgbText ? ColorRgbLine(body, card.RgbChannel) : body;
         label.text = ColorStock(shown, card.StockShort);
+        RememberBondStock(label, shown);
         label.color = new Color(0.15f, 0.16f, 0.18f, 1f);
         label.verticalOverflow = VerticalWrapMode.Overflow;
         float textBottom = 16f;
@@ -914,9 +945,12 @@ public sealed class MessageBoard
         }
         else if (card.Receive)
         {
-            bool done = card.ReceiveDone;
-            Button receive = CreateButton("Receive", bubble.transform, done ? "受け取った" : "受け取る", done ? new Color(0.55f, 0.56f, 0.58f, 1f) : new Color(0.25f, 0.50f, 0.40f, 1f));
-            PlaceBondButton(receive, done ? 0.42f : 0f, 1f, 12f);
+            bool failed = card.ReceiveFailed;
+            bool done = card.ReceiveDone || failed;
+            string caption = failed ? "失敗した" : done ? "受け取った" : "受け取る";
+            Color color = done ? new Color(0.55f, 0.56f, 0.58f, 1f) : new Color(0.25f, 0.50f, 0.40f, 1f);
+            Button receive = CreateButton("Receive", bubble.transform, caption, color);
+            PlaceBondButton(receive, 0f, done ? 0.58f : 1f, 12f);
             if (done)
             {
                 receive.interactable = false;
@@ -951,6 +985,36 @@ public sealed class MessageBoard
         if (split < 0 || split >= body.Length - 1)
             return body;
         return body.Substring(0, split + 1) + "<color=#C62828>" + body.Substring(split + 1) + "</color>";
+    }
+
+    void RememberBondStock(Text label, string shown)
+    {
+        _bondStockLabel = null;
+        _bondStockHead = "";
+        _bondStockHave = long.MinValue;
+        if (label == null || string.IsNullOrEmpty(shown))
+            return;
+        int split = shown.IndexOf('\n');
+        if (split < 0 || split >= shown.Length - 1)
+            return;
+        _bondStockLabel = label;
+        _bondStockHead = shown.Substring(0, split + 1);
+    }
+
+    // 依頼カードの（所持 / 必要）は、開いたあとの生産でも最新にする。
+    void PaintBondStock()
+    {
+        if (_bondStockLabel == null || _game == null || _talkPage == null || !_talkPage.activeSelf)
+            return;
+        long have;
+        string line;
+        bool shortfall;
+        if (!_game.BondStockLine(_talkId, out have, out line, out shortfall))
+            return;
+        if (have == _bondStockHave)
+            return;
+        _bondStockHave = have;
+        _bondStockLabel.text = ColorStock(_bondStockHead + line, shortfall);
     }
 
     float CreateOrderCard()
@@ -1088,13 +1152,16 @@ public sealed class MessageBoard
         int received = _game.BondOrderReceived(_talkId);
         string heading = choice != null && !string.IsNullOrEmpty(choice.Label) ? choice.Label : "個数を選ぶ";
         int sizeSteps = choice != null && choice.Kind == BondBalance.KindCharacter ? choice.SizeSteps : 0;
-        int cap = BondBalance.OrderSizeChance(100, sizeSteps);
+        int kind = choice != null ? choice.Kind : BondBalance.KindPixel;
+        int colorStepsMore = 0;
+        if (choice != null && kind == BondBalance.KindPixel)
+            colorStepsMore = BondBalance.ColorSteps(choice.R, choice.G, choice.B) - _game.BondOrderColorSteps(_talkId);
+        int cap = BondBalance.OrderSuccess(kind, received, received, sizeSteps, colorStepsMore);
         string title = heading + "　難易度" + received.ToString() + "まで" + cap.ToString() + "%";
         uint headerCharacter = choice != null ? choice.CharacterId : 0;
         Transform content = BeginOrderCard(title, height, false, headerCharacter);
         string talkId = _talkId;
         int level = BondBalance.Level(_game.BondPointsOfTalk(talkId));
-        int kind = choice != null ? choice.Kind : BondBalance.KindPixel;
         bool bonus = choice != null && choice.Bonus;
         for (int difficulty = 1; difficulty <= 4; difficulty++)
         {
@@ -1102,7 +1169,7 @@ public sealed class MessageBoard
             int count = BondBalance.OrderCount(kind, difficulty, level, bonus);
             string unit = kind == BondBalance.KindCharacter ? "体" : "個";
             long delay = BondBalance.OrderDelayMs(difficulty, level);
-            int chance = BondBalance.OrderSizeChance(BondBalance.OrderChance(difficulty, received), sizeSteps);
+            int chance = BondBalance.OrderSuccess(kind, difficulty, received, sizeSteps, colorStepsMore);
             int affection = BondBalance.OrderAffection(difficulty, level, kind);
             Button button = CreateButton("OrderAmount" + difficulty.ToString(), content, "", new Color(0.25f, 0.50f, 0.40f, 1f));
             LayoutElement layout = button.gameObject.AddComponent<LayoutElement>();
@@ -1593,16 +1660,16 @@ public sealed class MessageBoard
         PaintThanksGauge(shown);
         if (card.AffectionGain <= 0)
             return;
-        Text gain = CreateText("AffectionGain", parent, 24, TextAnchor.MiddleLeft);
+        Text gain = CreateText("AffectionGain", parent, 24, TextAnchor.MiddleRight);
         gain.text = "好感度 +" + card.AffectionGain.ToString();
         gain.color = new Color(0.15f, 0.16f, 0.18f, 1f);
         gain.horizontalOverflow = HorizontalWrapMode.Overflow;
         RectTransform gainRect = gain.rectTransform;
-        gainRect.anchorMin = new Vector2(0f, 0f);
-        gainRect.anchorMax = new Vector2(0.42f, 0f);
+        gainRect.anchorMin = new Vector2(0.58f, 0f);
+        gainRect.anchorMax = new Vector2(1f, 0f);
         gainRect.pivot = new Vector2(0.5f, 0.5f);
-        gainRect.offsetMin = new Vector2(16f, 28f);
-        gainRect.offsetMax = new Vector2(-4f, 60f);
+        gainRect.offsetMin = new Vector2(4f, 28f);
+        gainRect.offsetMax = new Vector2(-16f, 60f);
     }
 
     void CreateOrderButton(Transform parent, string talkId, bool open)
@@ -1612,7 +1679,7 @@ public sealed class MessageBoard
         string caption = open ? "クエスト発注" : "クエスト発注\n好感度Lv" + BondBalance.OrderLevel.ToString() + "で開放";
         Color color = open ? new Color(0.25f, 0.50f, 0.40f, 1f) : new Color(0.55f, 0.56f, 0.58f, 1f);
         Button order = CreateButton("Order", parent, caption, color);
-        PlaceBondButton(order, 0.42f, 1f, 12f);
+        PlaceBondButton(order, 0f, 0.58f, 12f);
         Text text = order.GetComponentInChildren<Text>();
         if (text != null)
         {
@@ -2680,6 +2747,7 @@ public sealed class MessageBoard
 
     public void Tick()
     {
+        PaintBondStock();
         TickThanksPaint();
         if (_ownPhase != 0)
         {

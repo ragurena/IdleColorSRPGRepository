@@ -106,6 +106,15 @@ public sealed class BondState
         return note != null && note.Phase == BondBalance.PhaseFavorSuccess;
     }
 
+    public bool ShowsFailed(string talkId)
+    {
+        BondSlot slot = SlotOf(talkId);
+        if (slot != null && slot.State != BondBalance.StateEmpty)
+            return false;
+        BondNote note = LatestNote(talkId);
+        return note != null && note.Phase == BondBalance.PhaseFavorFail;
+    }
+
     public bool HasActive(string talkId)
     {
         BondSlot slot = SlotOf(talkId);
@@ -125,8 +134,8 @@ public sealed class BondState
             BondNote note = notes[i];
             if (note == null || note.Seen != 0)
                 continue;
-            // 納品の感謝と断りは、その場のカードで見る。一覧の赤丸にはしない。
-            if (note.Phase == BondBalance.PhaseDelivered || note.Phase == BondBalance.PhaseDeclined)
+            // 納品の感謝と断り、依頼の失敗は、その場のカードで見る。一覧の赤丸にはしない。
+            if (note.Phase == BondBalance.PhaseDelivered || note.Phase == BondBalance.PhaseDeclined || note.Phase == BondBalance.PhaseFavorFail)
                 continue;
             return true;
         }
@@ -292,6 +301,7 @@ public sealed class BondState
             AddThanksCard(game, talkId, into);
             AddDeclineCard(game, talkId, into);
             AddReceivedCard(game, talkId, into);
+            AddFailedCard(game, talkId, into);
             return;
         }
         long now = EffectiveNow();
@@ -546,6 +556,16 @@ public sealed class BondState
         return received;
     }
 
+    public int OrderColorSteps(string talkId)
+    {
+        int red;
+        int green;
+        int blue;
+        if (!DeliveredPixelColor(talkId, out red, out green, out blue))
+            return 0;
+        return BondBalance.ColorSteps(red, green, blue);
+    }
+
     public void FillOrderChoices(ControllerProduction game, string talkId, List<BondOrderChoice> into)
     {
         if (into == null)
@@ -705,7 +725,10 @@ public sealed class BondState
         if (count < 1)
             count = 1;
         long delay = BondBalance.OrderDelayMs(difficulty, level);
-        int chance = BondBalance.OrderSizeChance(BondBalance.OrderChance(difficulty, received), kind == BondBalance.KindCharacter ? choice.SizeSteps : 0);
+        int colorStepsMore = 0;
+        if (kind == BondBalance.KindPixel)
+            colorStepsMore = BondBalance.ColorSteps(choice.R, choice.G, choice.B) - OrderColorSteps(talkId);
+        int chance = BondBalance.OrderSuccess(kind, difficulty, received, choice.SizeSteps, colorStepsMore);
         int affection = BondBalance.OrderAffection(difficulty, level, kind);
         int roll = UnityEngine.Random.Range(0, 100);
         long now = EffectiveNow();
@@ -1396,6 +1419,35 @@ public sealed class BondState
         into.Add(card);
     }
 
+    void AddFailedCard(ControllerProduction game, string talkId, List<BondCard> into)
+    {
+        BondNote note = LatestNote(talkId);
+        if (note == null || note.Phase != BondBalance.PhaseFavorFail || into == null)
+            return;
+        BondCard card = new BondCard();
+        card.Serial = note.Serial;
+        card.Tone = BondBalance.StateReady;
+        card.Log = Ask(game, note.Kind, note.R, note.G, note.B, note.Count, note.CharacterId);
+        card.Body = FailText(game, talkId, note);
+        card.Receive = true;
+        card.ReceiveDone = true;
+        card.ReceiveFailed = true;
+        int points = game != null ? game.BondPointsOfTalk(talkId) : 0;
+        if (points < 0)
+            points = 0;
+        card.AffectionPoints = points;
+        card.AffectionGain = 0;
+        card.AffectionLevel = BondBalance.Level(points);
+        if (note.Kind == BondBalance.KindPixel)
+        {
+            card.Chip = true;
+            card.ChipR = (int)note.R;
+            card.ChipG = (int)note.G;
+            card.ChipB = (int)note.B;
+        }
+        into.Add(card);
+    }
+
     BondNote LatestNote(string talkId)
     {
         List<BondNote> notes;
@@ -1552,7 +1604,7 @@ public sealed class BondState
         if (note.Phase == BondBalance.PhaseExpired)
             return "納品が時間切れになった";
         if (note.Phase == BondBalance.PhaseFavorFail)
-            return "お願いには応えられなかった";
+            return FailText(game, talkId, note);
         if (note.Phase == BondBalance.PhaseDelivered)
             return ThanksText(game, talkId, note);
         string ask = Ask(game, note.Kind, note.R, note.G, note.B, note.Count, note.CharacterId);
@@ -1669,6 +1721,20 @@ public sealed class BondState
         return "届いたよ";
     }
 
+    string FailText(ControllerProduction game, string talkId, BondNote note)
+    {
+        string chara;
+        string number;
+        string color;
+        string channel;
+        string minute;
+        NoteWords(game, note, out chara, out number, out color, out channel, out minute);
+        string line = BondFail.Line(talkId, chara, number, color, channel, minute);
+        if (line.Length > 0)
+            return line;
+        return "ごめんね";
+    }
+
     string ThanksText(ControllerProduction game, string talkId, BondNote note)
     {
         if (note == null)
@@ -1745,6 +1811,24 @@ public sealed class BondState
         if (!StockOf(game, slot, out have, out need))
             return "";
         return "（" + Num(have) + " / " + Num(need) + "）";
+    }
+
+    public bool ReadStock(ControllerProduction game, string talkId, out long have, out string line, out bool shortfall)
+    {
+        have = 0;
+        line = "";
+        shortfall = false;
+        BondSlot slot = SlotOf(talkId);
+        if (slot == null)
+            return false;
+        if (slot.State != BondBalance.StateOffered && slot.State != BondBalance.StateIncoming)
+            return false;
+        long need;
+        if (!StockOf(game, slot, out have, out need))
+            return false;
+        line = "（" + Num(have) + " / " + Num(need) + "）";
+        shortfall = have < need;
+        return true;
     }
 
     static bool StockShort(ControllerProduction game, BondSlot slot)

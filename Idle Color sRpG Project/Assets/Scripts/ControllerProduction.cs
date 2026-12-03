@@ -16109,6 +16109,14 @@ public class ControllerProduction : MonoBehaviour
     readonly HashSet<uint> StageCharacterIds = new HashSet<uint>();
     bool StageCharacterIdsReady;
 
+    public long StageCompanionCount()
+    {
+        ulong count = CountStageCompanions();
+        if (count > long.MaxValue)
+            return long.MaxValue;
+        return (long)count;
+    }
+
     ulong CountStageCompanions()
     {
         EnsureStageCharacterIds();
@@ -17139,6 +17147,11 @@ public class ControllerProduction : MonoBehaviour
         return _bond != null && _bond.ShowsReceived(talkId);
     }
 
+    public bool BondShowsFailed(string talkId)
+    {
+        return _bond != null && _bond.ShowsFailed(talkId);
+    }
+
     public bool BondUnread(string talkId)
     {
         return _bond != null && _bond.Unread(talkId);
@@ -17156,6 +17169,16 @@ public class ControllerProduction : MonoBehaviour
         if (_bond == null)
             return "";
         return _bond.Preview(this, talkId);
+    }
+
+    public bool BondStockLine(string talkId, out long have, out string line, out bool shortfall)
+    {
+        have = 0;
+        line = "";
+        shortfall = false;
+        if (_bond == null)
+            return false;
+        return _bond.ReadStock(this, talkId, out have, out line, out shortfall);
     }
 
     public List<BondCard> BondCards(string talkId)
@@ -17211,6 +17234,13 @@ public class ControllerProduction : MonoBehaviour
         if (_bond == null)
             return 1;
         return _bond.OrderReceived(talkId);
+    }
+
+    public int BondOrderColorSteps(string talkId)
+    {
+        if (_bond == null)
+            return 0;
+        return _bond.OrderColorSteps(talkId);
     }
 
     public List<BondOrderChoice> BondOrderChoices(string talkId)

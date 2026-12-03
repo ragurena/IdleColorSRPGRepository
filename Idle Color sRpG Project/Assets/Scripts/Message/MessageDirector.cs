@@ -130,7 +130,7 @@ public sealed class MessageDirector
                     continue;
                 break;
             }
-            bool bondFirst = _game != null && (_game.BondHasActive(face.Id) || _game.BondUnread(face.Id) || _game.BondShowsThanks(face.Id) || _game.BondShowsDecline(face.Id) || _game.BondShowsReceived(face.Id));
+            bool bondFirst = _game != null && (_game.BondHasActive(face.Id) || _game.BondUnread(face.Id) || _game.BondShowsThanks(face.Id) || _game.BondShowsDecline(face.Id) || _game.BondShowsReceived(face.Id) || _game.BondShowsFailed(face.Id));
             if (bondFirst)
             {
                 string bondPreview = _game.BondPreview(face.Id);

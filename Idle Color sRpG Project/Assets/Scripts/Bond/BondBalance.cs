@@ -52,7 +52,8 @@ public static class BondBalance
     public const int AffectionLevelCap = 99;
     public static readonly int[] RequestMinutes = { 10, 15, 20, 30 };
     public static readonly int[] PixelCount = { 50, 100, 250, 500 };
-    public static readonly int[] RgbCount = { 500, 2500, 5000, 10000 };
+    // メッセージクエストのRGB。難易度1から4。届く依頼と、自分から出す依頼の両方。
+    public static readonly int[] RgbCount = { 1000, 5000, 10000, 20000 };
     public static readonly int[] CharacterCount = { 1, 2, 3, 5 };
     public static readonly int[] AffectionBase = { 1, 2, 5, 10 };
     // 昔の納品記録から難易度を戻すときだけ使う。
@@ -279,13 +280,24 @@ public static class BondBalance
         return (int)amount;
     }
 
-    // 好感度レベル1がベース。1段階上がるごとに1体足す。
+    // 好感度レベル1がベース。
+    // 難易度1は3レベルごとに1体。難易度2と3は3レベルごとに1.5体を、合計してから切り上げ。難易度4は2レベルごとに1体。
     public static int CharacterNeed(int difficulty, int affectionLevel)
     {
         int steps = affectionLevel - 1;
         if (steps < 0)
             steps = 0;
-        int amount = At(CharacterCount, difficulty) + steps;
+        int extra;
+        if (difficulty <= 1)
+            extra = steps / 3;
+        else if (difficulty >= 4)
+            extra = steps / 2;
+        else
+        {
+            int groups = steps / 3;
+            extra = (groups * 3 + 1) / 2;
+        }
+        int amount = At(CharacterCount, difficulty) + extra;
         if (amount < 1)
             return 1;
         return amount;
@@ -316,15 +328,16 @@ public static class BondBalance
         return count;
     }
 
-    // 受ける時間の半分から、好感度レベル分を引く。1分を下回らない。
+    // 受ける時間の半分。好感度5までは引かず、6から1レベルにつき30秒引く。1分を下回らない。
     public static long OrderDelayMs(int difficulty, int affectionLevel)
     {
         int receive = At(RequestMinutes, difficulty);
         if (receive < 1)
             receive = 1;
-        if (affectionLevel < 0)
-            affectionLevel = 0;
-        long ms = receive * 60000L / 2L - affectionLevel * 60000L;
+        int steps = affectionLevel - 5;
+        if (steps < 0)
+            steps = 0;
+        long ms = receive * 60000L / 2L - steps * 30000L;
         if (ms < 60000L)
             ms = 60000L;
         return ms;
@@ -369,6 +382,56 @@ public static class BondBalance
         return chance;
     }
 
+    // 色の階調数。各色を生産の階調へ寄せ、その段の番号を足す。0 が最低、255 が最高。
+    public static int ColorSteps(long red, long green, long blue)
+    {
+        return ChannelIndex((int)red) + ChannelIndex((int)green) + ChannelIndex((int)blue);
+    }
+
+    // 求めた色より階調が1段多いと5%下げる。少ないと5%上げる。全難易度で、5〜100。
+    public static int OrderColorChance(int chance, int stepsMore)
+    {
+        chance -= 5 * stepsMore;
+        if (chance < 5)
+            chance = 5;
+        if (chance > 100)
+            chance = 100;
+        return chance;
+    }
+
+    public static int OrderSuccess(int kind, int difficulty, int receivedDifficulty, int sizeSteps, int colorStepsMore)
+    {
+        int chance = OrderSizeChance(OrderChance(difficulty, receivedDifficulty), kind == KindCharacter ? sizeSteps : 0);
+        if (kind == KindPixel)
+            chance = OrderColorChance(chance, colorStepsMore);
+        return chance;
+    }
+
+    static int ChannelIndex(int value)
+    {
+        if (value < 0)
+            value = 0;
+        if (value > 255)
+            value = 255;
+        int best = 0;
+        int bestDist = Abs(value - Channels[0]);
+        for (int i = 1; i < Channels.Length; i++)
+        {
+            int dist = Abs(value - Channels[i]);
+            if (dist < bestDist)
+            {
+                best = i;
+                bestDist = dist;
+            }
+        }
+        return best;
+    }
+
+    static int Abs(int value)
+    {
+        return value < 0 ? -value : value;
+    }
+
     public static int OrderAffection(int difficulty, int affectionLevel, int kind)
     {
         return DeliveryAffection(difficulty, affectionLevel, kind);
@@ -385,7 +448,7 @@ public static class BondBalance
         int count = OrderCount(kind, difficulty, affectionLevel, bonus);
         string unit = kind == KindCharacter ? "体" : "個";
         long delay = OrderDelayMs(difficulty, affectionLevel);
-        int chance = OrderSizeChance(OrderChance(difficulty, receivedDifficulty), kind == KindCharacter ? sizeSteps : 0);
+        int chance = OrderSuccess(kind, difficulty, receivedDifficulty, sizeSteps, 0);
         int affection = OrderAffection(difficulty, affectionLevel, kind);
         return "難易度" + difficulty.ToString(CultureInfo.InvariantCulture) + "　" + count.ToString(CultureInfo.InvariantCulture) + unit
             + "　" + OrderTimeText(delay) + "　成功" + chance.ToString(CultureInfo.InvariantCulture) + "%　好感度+" + affection.ToString(CultureInfo.InvariantCulture);
@@ -486,6 +549,7 @@ public sealed class BondCard
     public bool DeliverEnabled;
     public bool Receive;
     public bool ReceiveDone;
+    public bool ReceiveFailed;
     public bool Timer;
     public long TimerTotalMs;
     public long TimerLeftMs;
