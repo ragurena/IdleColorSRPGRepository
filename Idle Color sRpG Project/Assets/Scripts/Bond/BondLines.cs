@@ -102,7 +102,7 @@ public static class BondThanks
             (chara, number, color, channel, minute, affection) => "ありがとう",
             (chara, number, color, channel, minute, affection) => "本当にありがとう",
             (chara, number, color, channel, minute, affection) => "本当にありがとう、お願いしてよかった",
-            (chara, number, color, channel, minute, affection) => "難しいお願いだったのに、本当にありがとうね");
+            (chara, number, color, channel, minute, affection) => "難しいお願いだったのに、本当にありがとね");
         Person(rows, ref n, "moa",
             (chara, number, color, channel, minute, affection) => "ありがとうございます！",
             (chara, number, color, channel, minute, affection) => "本当にありがとうございます！",
@@ -254,13 +254,13 @@ public static class BondComplete
         Row[] rows = new Row[15];
         int n = 0;
         Person(rows, ref n, "hinata",
-            (chara, number, color, channel, minute) => chara + "" + number + "体、送ったぜ",
-            (chara, number, color, channel, minute) => color + "のピクセル" + number + "個、送ったぜ",
+            (chara, number, color, channel, minute) => chara + "、" + number + "体、送ったぜ",
+            (chara, number, color, channel, minute) => color + "のピクセル、" + number + "個、送ったぜ",
             (chara, number, color, channel, minute) => channel + "" + number + "、送ったぜ");
         Person(rows, ref n, "asagi",
-            (chara, number, color, channel, minute) => chara + "、" + number + "体",
-            (chara, number, color, channel, minute) => color + "のピクセル、" + number + "個",
-            (chara, number, color, channel, minute) => channel + "、" + number);
+            (chara, number, color, channel, minute) => chara + "" + number + "体",
+            (chara, number, color, channel, minute) => color + "のピクセル" + number + "個",
+            (chara, number, color, channel, minute) => channel + "" + number);
         Person(rows, ref n, "chigusa",
             (chara, number, color, channel, minute) => chara + "を" + number + "体、送ったよ",
             (chara, number, color, channel, minute) => color + "のピクセルを" + number + "個、送ったよ",
