@@ -1938,7 +1938,10 @@ public class ControllerBattleStageClass : MonoBehaviour
         int end = ChallengeRules.RangeEnd(rangeStart);
         int seconds = Mathf.RoundToInt(ChallengeRules.TimeLimit(kind));
         if (kind == ChallengeKind.Rush)
-            return rangeStart.ToString() + "~" + end.ToString() + "階を一気にクリア";
+        {
+            int minutes = Mathf.Max(1, Mathf.RoundToInt(ChallengeRules.TimeLimit(kind) / 60f));
+            return rangeStart.ToString() + "~" + end.ToString() + "階を" + minutes.ToString() + "分以内に一気にクリア";
+        }
         if (kind == ChallengeKind.NoDamage)
             return ChallengeRules.NoDamageFloor(rangeStart).ToString() + "~" + end.ToString() + "階を誰も倒れずにクリア";
         if (kind == ChallengeKind.MidBossTime)

@@ -33,6 +33,10 @@ public class ControllerBattleClass : MonoBehaviour
     Image _timeFill;
     Text _timeText;
     bool _rushOk;
+    float _rushNormal;
+    Image _rushTrack;
+    Image _rushFill;
+    Text _rushTimeText;
     bool _nodmgArmed;
     bool _nodmgFailed;
     bool _timingBoss;
@@ -512,6 +516,7 @@ public class ControllerBattleClass : MonoBehaviour
         if (end > cap)
             end = cap;
         _rushOk = startFloor == range && floorFrom == range && floorTo == end;
+        _rushNormal = 0f;
         RefreshRushLabel();
     }
 
@@ -526,6 +531,7 @@ public class ControllerBattleClass : MonoBehaviour
     void ClearChallengeRun()
     {
         _rushOk = false;
+        _rushNormal = 0f;
         _nodmgArmed = false;
         _nodmgFailed = false;
         _timingBoss = false;
@@ -537,6 +543,23 @@ public class ControllerBattleClass : MonoBehaviour
         RefreshRushLabel();
     }
 
+    void TickRushTimer()
+    {
+        if (!_rushOk || !_running)
+            return;
+        float step = Time.deltaTime * BattleSpeed();
+        if (step < 0f)
+            step = 0f;
+        _rushNormal += step;
+        float limit = ChallengeRules.TimeLimit(ChallengeKind.Rush);
+        if (limit > 0f && _rushNormal > limit)
+        {
+            BreakRush();
+            return;
+        }
+        PaintRushTimer();
+    }
+
     void RefreshRushLabel()
     {
         if (_rushLabel == null)
@@ -546,8 +569,13 @@ public class ControllerBattleClass : MonoBehaviour
             && _production != null && _production.IsFloorRangeSelectUnlocked();
         if (_rushLabel.gameObject.activeSelf != show)
             _rushLabel.gameObject.SetActive(show);
+        if (_rushTrack != null && _rushTrack.gameObject.activeSelf != show)
+            _rushTrack.gameObject.SetActive(show);
         if (show)
+        {
             PlaceRushLabel();
+            PaintRushTimer();
+        }
     }
 
     void PlaceRushLabel()
@@ -558,6 +586,37 @@ public class ControllerBattleClass : MonoBehaviour
         if (_speedRemain != null && _speedRemain.gameObject.activeSelf)
             y = _speedRemain.rectTransform.anchoredPosition.y - _speedRemain.rectTransform.sizeDelta.y - 2f;
         _rushLabel.rectTransform.anchoredPosition = new Vector2(0f, y);
+        if (_rushTrack == null)
+            return;
+        float gaugeY = y - _rushLabel.rectTransform.sizeDelta.y - 2f;
+        _rushTrack.rectTransform.anchoredPosition = new Vector2(0f, gaugeY);
+    }
+
+    void PaintRushTimer()
+    {
+        if (_rushTrack == null || !_rushOk)
+            return;
+        float limit = ChallengeRules.TimeLimit(ChallengeKind.Rush);
+        float left = limit - _rushNormal;
+        if (left < 0f)
+            left = 0f;
+        float rate = limit <= 0f ? 0f : left / limit;
+        if (rate > 1f)
+            rate = 1f;
+        if (_rushFill != null)
+        {
+            _rushFill.rectTransform.anchorMax = new Vector2(rate, 1f);
+            _rushFill.color = rate <= 0.15f
+                ? new Color(0.85f, 0.22f, 0.18f, 1f)
+                : new Color(0.95f, 0.78f, 0.2f, 1f);
+        }
+        if (_rushTimeText != null)
+        {
+            int total = Mathf.Max(0, Mathf.FloorToInt(left));
+            int minutes = total / 60;
+            int seconds = total % 60;
+            _rushTimeText.text = minutes.ToString("00") + ":" + seconds.ToString("00");
+        }
     }
 
     void OnChallengeFloorStarted(int floor)
@@ -651,7 +710,8 @@ public class ControllerBattleClass : MonoBehaviour
             end = cap;
         if (floor != end)
             return;
-        if (_rushOk)
+        float rushLimit = ChallengeRules.TimeLimit(ChallengeKind.Rush);
+        if (_rushOk && (rushLimit <= 0f || _rushNormal <= rushLimit))
             _production.TryCompleteChallenge(stageIndex, range, ChallengeKind.Rush);
         if (_nodmgArmed && !_nodmgFailed)
             _production.TryCompleteChallenge(stageIndex, range, ChallengeKind.NoDamage);
@@ -2129,6 +2189,7 @@ public class ControllerBattleClass : MonoBehaviour
         TickSpeedHint();
         TickSpeedUnlock();
         TickChallengeTimer();
+        TickRushTimer();
         TickDrops();
         TickQuestBannerMarquee();
         if (_questBoard != null)
@@ -2449,6 +2510,35 @@ public class ControllerBattleClass : MonoBehaviour
         rushRect.anchoredPosition = new Vector2(0f, -4f);
         rushRect.sizeDelta = new Vector2(140f, 32f);
         _rushLabel.gameObject.SetActive(false);
+        _rushTrack = CreateImage("ImageBattleRushTrack", _fastButton.transform, new Color(0.12f, 0.12f, 0.14f, 0.9f));
+        _rushTrack.sprite = ChallengeMarks.Square();
+        _rushTrack.raycastTarget = false;
+        RectTransform rushTrackRect = _rushTrack.rectTransform;
+        rushTrackRect.anchorMin = new Vector2(0.5f, 0f);
+        rushTrackRect.anchorMax = new Vector2(0.5f, 0f);
+        rushTrackRect.pivot = new Vector2(0.5f, 1f);
+        rushTrackRect.anchoredPosition = new Vector2(0f, -38f);
+        rushTrackRect.sizeDelta = new Vector2(120f, 22f);
+        _rushFill = CreateImage("ImageBattleRushFill", _rushTrack.transform, new Color(0.95f, 0.78f, 0.2f, 1f));
+        _rushFill.sprite = ChallengeMarks.Square();
+        _rushFill.raycastTarget = false;
+        RectTransform rushFillRect = _rushFill.rectTransform;
+        rushFillRect.anchorMin = Vector2.zero;
+        rushFillRect.anchorMax = Vector2.one;
+        rushFillRect.offsetMin = Vector2.zero;
+        rushFillRect.offsetMax = Vector2.zero;
+        _rushTimeText = CreateText("TextBattleRushTime", _rushTrack.transform, 18, TextAnchor.MiddleCenter);
+        _rushTimeText.raycastTarget = false;
+        _rushTimeText.color = Color.white;
+        Outline rushTimeOutline = _rushTimeText.gameObject.AddComponent<Outline>();
+        rushTimeOutline.effectColor = new Color(0f, 0f, 0f, 0.95f);
+        rushTimeOutline.effectDistance = new Vector2(1.2f, -1.2f);
+        RectTransform rushTimeRect = _rushTimeText.rectTransform;
+        rushTimeRect.anchorMin = Vector2.zero;
+        rushTimeRect.anchorMax = Vector2.one;
+        rushTimeRect.offsetMin = Vector2.zero;
+        rushTimeRect.offsetMax = Vector2.zero;
+        _rushTrack.gameObject.SetActive(false);
         ApplySpeedButton();
 
         PlaceTextPlate(_header);

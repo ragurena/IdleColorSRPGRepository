@@ -17388,6 +17388,7 @@ public class ControllerProduction : MonoBehaviour
         return into.Count > 0;
     }
 
+    // こちらからカラーを依頼する候補。一度所持したキャラだけ（未所持はネタバレになる）。
     public void BondOrderCharacters(int personId, List<uint> into)
     {
         if (into == null)
@@ -17463,6 +17464,8 @@ public class ControllerProduction : MonoBehaviour
         {
             if (character.AuthorPersonId != personId || character.ID == 0)
                 return;
+            if (character.OwnedNumMax <= 0)
+                return;
             if (!HasOrderColor(character) || into.Contains(character.ID))
                 return;
             into.Add(character.ID);
@@ -17480,7 +17483,10 @@ public class ControllerProduction : MonoBehaviour
             uint id = found[i];
             if (!CharacterRoster.Contains(id) || into.Contains(id))
                 continue;
-            if (!HasOrderColor(GetCharacter(id)))
+            CharacterClass character = GetCharacter(id);
+            if (character == null || character.OwnedNumMax <= 0)
+                continue;
+            if (!HasOrderColor(character))
                 continue;
             into.Add(id);
         }
@@ -17540,6 +17546,15 @@ public class ControllerProduction : MonoBehaviour
         if (channel == 2)
             return CurB;
         return CurR;
+    }
+
+    public ulong BondRgbMax(int channel)
+    {
+        if (channel == 1)
+            return MaxG;
+        if (channel == 2)
+            return MaxB;
+        return MaxR;
     }
 
     public long BondOwned(uint characterId)

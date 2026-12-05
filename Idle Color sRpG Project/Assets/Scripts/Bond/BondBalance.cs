@@ -53,7 +53,7 @@ public static class BondBalance
     public static readonly int[] RequestMinutes = { 10, 15, 20, 30 };
     public static readonly int[] PixelCount = { 50, 100, 250, 500 };
     // メッセージクエストのRGB。難易度1から4。届く依頼と、自分から出す依頼の両方。
-    public static readonly int[] RgbCount = { 1000, 5000, 10000, 20000 };
+    public static readonly int[] RgbCount = { 10000, 50000, 100000, 200000 };
     public static readonly int[] CharacterCount = { 1, 2, 3, 5 };
     public static readonly int[] AffectionBase = { 1, 2, 5, 10 };
     // 昔の納品記録から難易度を戻すときだけ使う。

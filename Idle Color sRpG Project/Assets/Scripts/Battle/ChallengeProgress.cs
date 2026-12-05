@@ -18,9 +18,12 @@ public static class ChallengeRules
     // 通常速度の秒。倍速では実時間をこの秒数まで縮める。個別に変えてよい。
     public const float BossTimeLimitSeconds = 10f;
     public const float MidBossTimeLimitSeconds = 10f;
+    public const float RushTimeLimitSeconds = 30f * 60f;
 
     public static float TimeLimit(ChallengeKind kind)
     {
+        if (kind == ChallengeKind.Rush)
+            return RushTimeLimitSeconds;
         if (kind == ChallengeKind.MidBossTime)
             return MidBossTimeLimitSeconds;
         return BossTimeLimitSeconds;

@@ -34,6 +34,7 @@ public sealed class MessageBoard
     Text _bondStockLabel;
     string _bondStockHead = "";
     long _bondStockHave = long.MinValue;
+    readonly List<OrderRgbStock> _orderRgbStocks = new List<OrderRgbStock>();
     Image _thanksHad;
     Image _thanksGained;
     float _thanksYellow;
@@ -175,6 +176,7 @@ public sealed class MessageBoard
                 PaintDecline(_bondDeclineFill, left, total);
         }
         PaintBondStock();
+        PaintOrderRgbStocks();
         if (_listPage != null && _listPage.activeSelf)
             TickListClocks();
     }
@@ -772,6 +774,7 @@ public sealed class MessageBoard
         _bondStockLabel = null;
         _bondStockHead = "";
         _bondStockHave = long.MinValue;
+        _orderRgbStocks.Clear();
         _thanksHad = null;
         _thanksGained = null;
         _thanksPaintAt = 0f;
@@ -1120,13 +1123,16 @@ public sealed class MessageBoard
         float height = 96f + list;
         Transform content = BeginOrderCard(title, height, true);
         string talkId = _talkId;
+        bool rgb = kind == BondBalance.KindRgb;
         for (int i = 0; i < choices.Count; i++)
         {
             BondOrderChoice choice = choices[i];
             if (choice == null)
                 continue;
             int index = i;
-            Color color = choice.Locked ? new Color(0.55f, 0.56f, 0.58f, 1f) : OrderChoiceColor(choice);
+            Color color = choice.Locked
+                ? new Color(0.55f, 0.56f, 0.58f, 1f)
+                : rgb ? OrderRgbTrackColor(choice) : OrderChoiceColor(choice);
             Button button = CreateButton("OrderChoice" + i.ToString(), content, choice.Label ?? "", color);
             OrderRow(button);
             if (choice.Kind == BondBalance.KindCharacter)
@@ -1135,6 +1141,8 @@ public sealed class MessageBoard
                 if (choice.SizeSteps > 0)
                     PlaceOrderSizeWarn(button);
             }
+            if (rgb)
+                PlaceOrderRgbStock(button, choice);
             if (choice.Locked)
             {
                 button.interactable = false;
@@ -1311,6 +1319,88 @@ public sealed class MessageBoard
         LayoutElement layout = button.gameObject.AddComponent<LayoutElement>();
         layout.minHeight = 68f;
         layout.preferredHeight = 68f;
+    }
+
+    void PlaceOrderRgbStock(Button button, BondOrderChoice choice)
+    {
+        if (button == null || choice == null)
+            return;
+        Color fillColor = choice.Locked
+            ? new Color(0.62f, 0.63f, 0.65f, 1f)
+            : OrderRgbFillColor(choice);
+        Image fill = CreateImage("RgbFill", button.transform, fillColor);
+        fill.raycastTarget = false;
+        fill.transform.SetAsFirstSibling();
+        Stretch(fill.rectTransform);
+        Text name = button.GetComponentInChildren<Text>();
+        if (name != null)
+        {
+            name.alignment = TextAnchor.MiddleCenter;
+            name.horizontalOverflow = HorizontalWrapMode.Overflow;
+            RectTransform nameRect = name.rectTransform;
+            nameRect.offsetMin = Vector2.zero;
+            nameRect.offsetMax = Vector2.zero;
+        }
+        Text amount = CreateText("RgbAmount", button.transform, 22, TextAnchor.MiddleRight);
+        amount.color = new Color(0.93f, 0.94f, 0.96f, 1f);
+        amount.horizontalOverflow = HorizontalWrapMode.Overflow;
+        amount.verticalOverflow = VerticalWrapMode.Overflow;
+        amount.raycastTarget = false;
+        RectTransform amountRect = amount.rectTransform;
+        Stretch(amountRect);
+        amountRect.offsetMin = new Vector2(16f, 0f);
+        amountRect.offsetMax = new Vector2(-16f, 0f);
+        Outline outline = amount.gameObject.AddComponent<Outline>();
+        outline.effectColor = new Color(0.08f, 0.09f, 0.12f, 0.85f);
+        outline.effectDistance = new Vector2(1.2f, -1.2f);
+        OrderRgbStock stock = new OrderRgbStock();
+        stock.Channel = choice.Channel;
+        stock.Fill = fill;
+        stock.Label = amount;
+        stock.Have = ulong.MaxValue;
+        stock.Max = ulong.MaxValue;
+        _orderRgbStocks.Add(stock);
+        PaintOrderRgbStock(stock);
+    }
+
+    static Color OrderRgbFillColor(BondOrderChoice choice)
+    {
+        if (choice != null && choice.Channel == 1)
+            return new Color(0.28f, 0.92f, 0.42f, 1f);
+        if (choice != null && choice.Channel == 2)
+            return new Color(0.32f, 0.58f, 1f, 1f);
+        return new Color(1f, 0.38f, 0.34f, 1f);
+    }
+
+    static Color OrderRgbTrackColor(BondOrderChoice choice)
+    {
+        Color fill = OrderChoiceColor(choice);
+        return Color.Lerp(fill, new Color(0.42f, 0.44f, 0.48f, 1f), 0.62f);
+    }
+
+    void PaintOrderRgbStocks()
+    {
+        if (_orderRgbStocks.Count == 0 || _game == null || _talkPage == null || !_talkPage.activeSelf)
+            return;
+        for (int i = 0; i < _orderRgbStocks.Count; i++)
+            PaintOrderRgbStock(_orderRgbStocks[i]);
+    }
+
+    void PaintOrderRgbStock(OrderRgbStock stock)
+    {
+        if (stock == null || stock.Label == null || stock.Fill == null || _game == null)
+            return;
+        ulong have = _game.BondRgb(stock.Channel);
+        ulong max = _game.BondRgbMax(stock.Channel);
+        if (have == stock.Have && max == stock.Max)
+            return;
+        stock.Have = have;
+        stock.Max = max;
+        stock.Label.text = UiNumber.Format(have) + " / " + UiNumber.Format(max);
+        float ratio = 0f;
+        if (max > 0)
+            ratio = (float)((double)have / (double)max);
+        PaintRatio(stock.Fill, ratio);
     }
 
     // 色、2倍、1体あたり、所持。色の文字数が違っても、各列の左端は揃う。
@@ -2748,6 +2838,7 @@ public sealed class MessageBoard
     public void Tick()
     {
         PaintBondStock();
+        PaintOrderRgbStocks();
         TickThanksPaint();
         if (_ownPhase != 0)
         {
@@ -3134,5 +3225,14 @@ public sealed class MessageBoard
             Answer = answer;
             Grows = grows;
         }
+    }
+
+    sealed class OrderRgbStock
+    {
+        public int Channel;
+        public Image Fill;
+        public Text Label;
+        public ulong Have;
+        public ulong Max;
     }
 }
