@@ -23,9 +23,13 @@ public class BattleBalanceConfig
     // 指数 = 1.15 - (サイズ段階 - 1) × 0.01。段階は一辺8→1、16→2、32→3、64→4。
     // 属性値は倒したときの経験値と同じ。赤・緑・青は1〜3、光は3〜9、闇は1〜3。無属性は1。
     // レベル1は指数乗が1なので、必要量は非透過ピクセル数 × 属性値そのもの。
+    // 読み込みキャラと主人公が作者のキャラは、ベース半分・指数-0.05。指数の下限は1.01。
     // MaxLevel は今のレベル上限。最初は5。100階をクリアするたびに5上がる。
     public const double ExpLevelExponentBase = 1.15;
     public const double ExpLevelExponentPerSizeStep = 0.01;
+    public const double ExpLevelExponentMin = 1.01;
+    public const double EasyExpBaseDivisor = 2.0;
+    public const double EasyExpExponentOffset = -0.05;
     public const int InitialLevelCap = 5;
     public const int LevelCapPerHundredFloors = 5;
     public const int LevelCapCeiling = 9999;
@@ -85,16 +89,27 @@ public class BattleBalanceConfig
 
     public long ExpToNext(long level, long opaquePixels)
     {
-        return ExpToNext(level, opaquePixels, 8);
+        return ExpToNext(level, opaquePixels, 8, false);
     }
 
     public long ExpToNext(long level, long opaquePixels, int size)
+    {
+        return ExpToNext(level, opaquePixels, size, false);
+    }
+
+    public long ExpToNext(long level, long opaquePixels, int size, bool easyGrow)
     {
         if (level < 1)
             level = 1;
         if (opaquePixels < 1)
             opaquePixels = 1;
-        double powered = Math.Pow(level, ExpLevelExponent(size));
+        if (easyGrow)
+        {
+            opaquePixels = (long)(opaquePixels / EasyExpBaseDivisor);
+            if (opaquePixels < 1)
+                opaquePixels = 1;
+        }
+        double powered = Math.Pow(level, ExpLevelExponent(size, easyGrow));
         long factor = BattleMath.CeilToLong(powered);
         if (factor < 1)
             factor = 1;
@@ -103,13 +118,20 @@ public class BattleBalanceConfig
         return opaquePixels * factor;
     }
 
-    // 8→1、16→2、32→3。指数は 1.15 - (段階-1)×0.01。
+    // 8→1、16→2、32→3。指数は 1.15 - (段階-1)×0.01。育てやすいキャラはさらに -0.05。下限1.01。
     public static double ExpLevelExponent(int size)
+    {
+        return ExpLevelExponent(size, false);
+    }
+
+    public static double ExpLevelExponent(int size, bool easyGrow)
     {
         int step = ExpSizeStep(size);
         double exponent = ExpLevelExponentBase - (step - 1) * ExpLevelExponentPerSizeStep;
-        if (exponent < 0.05)
-            exponent = 0.05;
+        if (easyGrow)
+            exponent += EasyExpExponentOffset;
+        if (exponent < ExpLevelExponentMin)
+            exponent = ExpLevelExponentMin;
         return exponent;
     }
 

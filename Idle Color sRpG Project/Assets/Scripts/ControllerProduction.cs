@@ -3638,6 +3638,33 @@ public class ControllerProduction : MonoBehaviour
         return true;
     }
 
+    public bool ApplyImportedSettings(uint id, string name, bool noEnemyFlip, out string message)
+    {
+        string before = null;
+        CharacterClass current = ImportedCharacters.Find(id);
+        if (current != null)
+            before = current.Name;
+        if (!ImportedCharacters.TryApplySettings(id, name, noEnemyFlip, out message))
+            return false;
+        CharacterClass changed = ImportedCharacters.Find(id);
+        if (ControllerBattle != null && changed != null && before != null
+            && !string.Equals(before.Trim(), (changed.Name ?? "").Trim(), System.StringComparison.Ordinal))
+            ControllerBattle.RenameAlly(id, changed.Name);
+        ShowCharacterOwnedNum();
+        if (ControllerCatalog != null && PanelCatalog != null && PanelCatalog.GetComponent<CanvasGroup>().alpha > 0f)
+            ControllerCatalog.Refresh();
+        if (ControllerFusion != null && PanelFusion != null && PanelFusion.GetComponent<CanvasGroup>().alpha > 0f)
+            ControllerFusion.Refresh();
+        if (ControllerBattleParty != null && PanelBattleParty != null)
+        {
+            CanvasGroup party = PanelBattleParty.GetComponent<CanvasGroup>();
+            if (party != null && party.alpha > 0f)
+                ControllerBattleParty.Refresh();
+        }
+        SaveGame();
+        return true;
+    }
+
     bool IsInRunningBattle(uint characterId)
     {
         if (!IsBattleRunning() || ActiveBattlePartySet < 1)
@@ -7893,9 +7920,10 @@ public class ControllerProduction : MonoBehaviour
         long exp = character.Exp < 0 ? 0 : (long)character.Exp;
         long basis = character.LevelExpBase();
         int size = character.Size;
+        bool easy = character.EasyLevelExp();
         long expMax = character.ExpMax > (ulong)long.MaxValue ? long.MaxValue : (long)character.ExpMax;
         if (expMax < 1)
-            expMax = config.ExpToNext(level, basis, size);
+            expMax = config.ExpToNext(level, basis, size, easy);
         int used = 0;
         for (int i = 0; i < count; i++)
         {
@@ -7904,7 +7932,7 @@ public class ControllerProduction : MonoBehaviour
             long pending = each;
             for (int safety = 0; safety < 400; safety++)
             {
-                int got = BattleExperience.Add(ref level, ref exp, ref expMax, pending, config, basis, size);
+                int got = BattleExperience.Add(ref level, ref exp, ref expMax, pending, config, basis, size, easy);
                 pending = 0;
                 if (level >= config.MaxLevel || exp < expMax || got == 0)
                     break;
@@ -7928,8 +7956,9 @@ public class ControllerProduction : MonoBehaviour
             forecast.LevelBefore = 1;
         forecast.ExpBefore = (long)character.Exp;
         forecast.ExpMaxBefore = (long)character.ExpMax;
+        bool easy = character.EasyLevelExp();
         if (forecast.ExpMaxBefore < 1)
-            forecast.ExpMaxBefore = config.ExpToNext(forecast.LevelBefore, character.LevelExpBase(), character.Size);
+            forecast.ExpMaxBefore = config.ExpToNext(forecast.LevelBefore, character.LevelExpBase(), character.Size, easy);
         forecast.HpBefore = (long)character.Stats[0].HPMax;
         forecast.AtkBefore = (long)character.Stats[0].ATK;
         forecast.DefBefore = (long)character.Stats[0].DEF;
@@ -7948,7 +7977,7 @@ public class ControllerProduction : MonoBehaviour
         {
             for (int safety = 0; safety < 400; safety++)
             {
-                int got = BattleExperience.Add(ref level, ref exp, ref expMax, pending, config, opaque, size);
+                int got = BattleExperience.Add(ref level, ref exp, ref expMax, pending, config, opaque, size, easy);
                 pending = 0;
                 character.Level = (ulong)level;
                 character.Exp = (ulong)exp;
@@ -8005,7 +8034,7 @@ public class ControllerProduction : MonoBehaviour
             return true;
         long expMax = (long)character.ExpMax;
         if (expMax < 1)
-            expMax = config.ExpToNext(level, character.LevelExpBase(), character.Size);
+            expMax = config.ExpToNext(level, character.LevelExpBase(), character.Size, character.EasyLevelExp());
         if (expMax < 1)
             expMax = 1;
         long room = expMax - 1;
@@ -8029,7 +8058,7 @@ public class ControllerProduction : MonoBehaviour
         long exp = (long)character.Exp;
         long expMax = (long)character.ExpMax;
         long previousHpMax = unit.HpMax;
-        int levels = BattleExperience.Add(ref level, ref exp, ref expMax, gain, config, character.LevelExpBase(), character.Size);
+        int levels = BattleExperience.Add(ref level, ref exp, ref expMax, gain, config, character.LevelExpBase(), character.Size, character.EasyLevelExp());
 
         if (level < 1)
             level = 1;
@@ -15333,7 +15362,10 @@ public class ControllerProduction : MonoBehaviour
             int floor = ClearedBattleFloor[stage];
             if (floor >= Constants.BATTLE_STAGE_FLOOR_CAP && stage != Constants.BATTLE_STAGE_GALLERY)
                 floor = Constants.BATTLE_STAGE_FLOOR_CAP;
-            blocks += HundredFloorBlocks(floor);
+            if (stage == Constants.BATTLE_STAGE_GALLERY)
+                blocks += GalleryThousandFloorBlocks(floor);
+            else
+                blocks += HundredFloorBlocks(floor);
         }
         return blocks;
     }
@@ -15343,6 +15375,17 @@ public class ControllerProduction : MonoBehaviour
         if (floor < Constants.BATTLE_STAGE_FLOOR_MAX)
             return 0;
         return floor / Constants.BATTLE_STAGE_FLOOR_MAX;
+    }
+
+    // ギャラリーは100階で1回、そのあと1000階クリアごとに1回分。
+    static int GalleryThousandFloorBlocks(int floor)
+    {
+        if (floor < Constants.BATTLE_STAGE_FLOOR_MAX)
+            return 0;
+        int blocks = 1;
+        if (floor >= 1000)
+            blocks += floor / 1000;
+        return blocks;
     }
 
     static int LevelCapOffer(QuestDef def)
@@ -17589,6 +17632,27 @@ public class ControllerProduction : MonoBehaviour
     public bool BondRequestsOpen()
     {
         return GetHighestClearedBattleFloor(3) >= Constants.BATTLE_STAGE_FLOOR_MAX;
+    }
+
+    // クエスト発注と、チグサ・モア・ソウガからの依頼は、モアとバトル１の100階クリア後。
+    public bool BondOrdersOpen()
+    {
+        return GetHighestClearedBattleFloor(4) >= Constants.BATTLE_STAGE_FLOOR_MAX;
+    }
+
+    public bool BondCanOffer(string talkId)
+    {
+        if (BondBalance.IsEarlyTalk(talkId))
+            return true;
+        return BondOrdersOpen();
+    }
+
+    // ヒナタとアサギの両方からメッセージクエストが1回以上届いたとき。
+    public bool BondOrderTipReady()
+    {
+        return _bond != null
+            && _bond.HasIncomingQuest("hinata")
+            && _bond.HasIncomingQuest("asagi");
     }
 
     public void BondAddAffection(string talkId, int amount)

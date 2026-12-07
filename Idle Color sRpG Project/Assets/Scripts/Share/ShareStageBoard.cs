@@ -319,6 +319,7 @@ public class ShareStageBoard : MonoBehaviour
         };
 
         Sprite[] pics = new Sprite[card.Portraits.Length];
+        bool[] noFlip = new bool[card.Portraits.Length];
         int shown = 0;
         if (stageCard && row.Stage != null)
         {
@@ -328,6 +329,7 @@ public class ShareStageBoard : MonoBehaviour
                 if (sprite == null)
                     continue;
                 pics[shown] = sprite;
+                noFlip[shown] = row.Stage.Characters[i].NoEnemyFlip;
                 shown++;
             }
         }
@@ -362,6 +364,7 @@ public class ShareStageBoard : MonoBehaviour
             pic.color = Color.white;
             pic.rectTransform.sizeDelta = new Vector2(size, size);
             pic.rectTransform.anchoredPosition = new Vector2(x + size * 0.5f, pad + size * 0.5f);
+            pic.rectTransform.localScale = new Vector3(noFlip[i] ? 1f : -1f, 1f, 1f);
             x += size + gap;
         }
         MatchStageLabel(card.Label);
@@ -1723,6 +1726,7 @@ public class ShareStageBoard : MonoBehaviour
         Sprite sprite = SpriteFromPng(character.Png);
         face.sprite = sprite != null ? sprite : WhiteSprite();
         face.color = Color.white;
+        face.rectTransform.localScale = new Vector3(character.NoEnemyFlip ? 1f : -1f, 1f, 1f);
         face.enabled = false;
         GameObject plate = new GameObject("Info", typeof(RectTransform), typeof(Image));
         plate.transform.SetParent(cell.transform, false);

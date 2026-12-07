@@ -29,6 +29,8 @@ public enum MessageCondKind
     Gate,
     ItemHeld,
     GuideReady,
+    // ヒナタとアサギの両方からメッセージクエストが1回以上届いた。
+    BondOrderTipReady,
     // キャラ累計400体、または R・G・B のどれかが累計50万。
     ProductionPace,
     // ステージに出るキャラを、仲間にした種類数。

@@ -475,20 +475,30 @@ public static class BattleExperience
 {
     public static int Add(ref long level, ref long exp, ref long expMax, long gain, BattleBalanceConfig config, long opaquePixels)
     {
-        return Add(ref level, ref exp, ref expMax, gain, config, opaquePixels, 8, null);
+        return Add(ref level, ref exp, ref expMax, gain, config, opaquePixels, 8, false, null);
     }
 
     public static int Add(ref long level, ref long exp, ref long expMax, long gain, BattleBalanceConfig config, long opaquePixels, int size)
     {
-        return Add(ref level, ref exp, ref expMax, gain, config, opaquePixels, size, null);
+        return Add(ref level, ref exp, ref expMax, gain, config, opaquePixels, size, false, null);
+    }
+
+    public static int Add(ref long level, ref long exp, ref long expMax, long gain, BattleBalanceConfig config, long opaquePixels, int size, bool easyGrow)
+    {
+        return Add(ref level, ref exp, ref expMax, gain, config, opaquePixels, size, easyGrow, null);
     }
 
     public static int Add(ref long level, ref long exp, ref long expMax, long gain, BattleBalanceConfig config, long opaquePixels, System.Action onLevel)
     {
-        return Add(ref level, ref exp, ref expMax, gain, config, opaquePixels, 8, onLevel);
+        return Add(ref level, ref exp, ref expMax, gain, config, opaquePixels, 8, false, onLevel);
     }
 
     public static int Add(ref long level, ref long exp, ref long expMax, long gain, BattleBalanceConfig config, long opaquePixels, int size, System.Action onLevel)
+    {
+        return Add(ref level, ref exp, ref expMax, gain, config, opaquePixels, size, false, onLevel);
+    }
+
+    public static int Add(ref long level, ref long exp, ref long expMax, long gain, BattleBalanceConfig config, long opaquePixels, int size, bool easyGrow, System.Action onLevel)
     {
         if (gain < 0)
             gain = 0;
@@ -497,7 +507,7 @@ public static class BattleExperience
         if (exp < 0)
             exp = 0;
         if (expMax <= 0)
-            expMax = config.ExpToNext(level, opaquePixels, size);
+            expMax = config.ExpToNext(level, opaquePixels, size, easyGrow);
 
         exp += gain;
         int levelsGained = 0;
@@ -512,7 +522,7 @@ public static class BattleExperience
             levelsGained++;
             if (onLevel != null)
                 onLevel();
-            expMax = config.ExpToNext(level, opaquePixels, size);
+            expMax = config.ExpToNext(level, opaquePixels, size, easyGrow);
         }
 
         if (level >= config.MaxLevel)

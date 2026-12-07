@@ -18,6 +18,13 @@ public static class MessageScripts
     public const int ChigusaHelloLine = 3;
     public const int MoaHelloLine = 2;
     public const int SougaHelloLine = 2;
+    // クエスト発注の話。ヒナタとアサギの両方から依頼が届いたあと。43と46は自分から送る。
+    public const int OrderTipMine1 = 43;
+    public const int OrderTipAsagi1 = 44;
+    public const int OrderTipHinata1 = 45;
+    public const int OrderTipMine2 = 46;
+    public const int OrderTipAsagi2 = 47;
+    public const int OrderTipHinata2 = 48;
 
     public static readonly MessageTalk[] All =
     {
@@ -116,7 +123,16 @@ public static class MessageScripts
                 Line.Stamp(22, "asagi", "丸のスタンプ.png"),
                 Line.Say(23, "hinata", "もうちょい困ったら個別に頼むわ"),
                 Line.Mine(GuideMineLine, "俺も"),
-                Line.Stamp(GuideAckLine, "asagi", "了解のスタンプ.png"))),
+                Line.Stamp(GuideAckLine, "asagi", "了解のスタンプ.png")),
+            // ヒナタとアサギの両方からメッセージクエストが1回以上届いたとき。前のまとまりを待たない。
+            // 自分からの送信モーションがあるので、トークを開いていても届ける。
+            NoticeWhileOpen(new MessageCond[] { Cond.BondOrderTipReady() },
+                Line.Mine(OrderTipMine1, "メッセージクエスト送信どうやってるの？"),
+                Line.Say(OrderTipAsagi1, "asagi", "2人目のステージをクリアしたらできるようになる"),
+                Line.Say(OrderTipHinata1, "hinata", "俺等は、情報屋ちゃんとミカンのやつのステージをクリアしたからな"),
+                Line.Mine(OrderTipMine2, "早くない？"),
+                Line.Say(OrderTipAsagi2, "asagi", "妹との協力"),
+                Line.Say(OrderTipHinata2, "hinata", "情報屋ちゃん、マジ有能"))),
 
         Talk("chigusa", new MessageQuest[0],
             Chapter(new MessageCond[] { Cond.Stage(1, 110) },
@@ -289,6 +305,11 @@ public static class Cond
     public static MessageCond GuideReady()
     {
         return new MessageCond(MessageCondKind.GuideReady, 0, 0, 1, "", 0);
+    }
+
+    public static MessageCond BondOrderTipReady()
+    {
+        return new MessageCond(MessageCondKind.BondOrderTipReady, 0, 0, 1, "", 0);
     }
 
     public static MessageCond ProductionPace()

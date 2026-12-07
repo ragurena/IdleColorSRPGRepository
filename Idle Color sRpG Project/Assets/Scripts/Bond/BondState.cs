@@ -79,6 +79,30 @@ public sealed class BondState
         return _notes.TryGetValue(talkId, out notes) && notes != null && notes.Count > 0;
     }
 
+    // その人からメッセージクエストが1回以上届いたか。届いたあと断った・納品した・期限切れも含む。
+    public bool HasIncomingQuest(string talkId)
+    {
+        if (!BondBalance.IsTalk(talkId))
+            return false;
+        BondSlot slot = SlotOf(talkId);
+        if (slot != null && (slot.State == BondBalance.StateOffered || slot.State == BondBalance.StateIncoming))
+            return true;
+        List<BondNote> notes;
+        if (!_notes.TryGetValue(talkId, out notes) || notes == null)
+            return false;
+        for (int i = 0; i < notes.Count; i++)
+        {
+            BondNote note = notes[i];
+            if (note == null)
+                continue;
+            if (note.Phase == BondBalance.PhaseDeclined
+                || note.Phase == BondBalance.PhaseDelivered
+                || note.Phase == BondBalance.PhaseExpired)
+                return true;
+        }
+        return false;
+    }
+
     public bool ShowsThanks(string talkId)
     {
         BondSlot slot = SlotOf(talkId);
@@ -696,7 +720,7 @@ public sealed class BondState
 
     public bool TryOrder(ControllerProduction game, string talkId, uint characterId, int index, int difficulty)
     {
-        if (game == null || !BondBalance.IsTalk(talkId))
+        if (game == null || !BondBalance.IsTalk(talkId) || !game.BondOrdersOpen())
             return false;
         int kind;
         int received;
@@ -1024,6 +1048,8 @@ public sealed class BondState
         for (int i = 0; i < BondBalance.Talks.Length; i++)
         {
             string talkId = BondBalance.Talks[i];
+            if (!game.BondCanOffer(talkId))
+                continue;
             BondSlot slot = SlotOf(talkId);
             if (slot != null && slot.State != BondBalance.StateEmpty)
                 continue;

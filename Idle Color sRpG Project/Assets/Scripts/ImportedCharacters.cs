@@ -209,6 +209,8 @@ public class ImportedCharacterRecord
     public bool HasCharacterType;
     public bool AttributeChangeUsed;
     public bool HasAttributeChangeUsed;
+    public bool NoEnemyFlip;
+    public bool HasNoEnemyFlip;
     public bool FlagFNT;
     public bool HasFlagFNT;
     public Place Whereabouts;
@@ -997,6 +999,7 @@ public static class ImportedCharacters
             sw.WriteLine(prefix + "FusionCount," + character.FusionCount.ToString());
             sw.WriteLine(prefix + "CharacterType," + character.CharacterType.ToString());
             sw.WriteLine(prefix + "AttributeChangeUsed," + (character.AttributeChangeUsed ? "true" : "false"));
+            sw.WriteLine(prefix + "NoEnemyFlip," + (character.NoEnemyFlip ? "true" : "false"));
             sw.WriteLine(prefix + "FlagFNT," + (character.FlagFNT ? "true" : "false"));
             sw.WriteLine(prefix + "Whereabouts," + character.Whereabouts.ToString());
             sw.WriteLine(prefix + "CatalogOpened," + (character.CatalogOpened ? "true" : "false"));
@@ -1102,6 +1105,8 @@ public static class ImportedCharacters
                 character.RecalculateBaseStats(balance);
             if (record.HasAttributeChangeUsed)
                 character.AttributeChangeUsed = record.AttributeChangeUsed;
+            if (record.HasNoEnemyFlip)
+                character.NoEnemyFlip = record.NoEnemyFlip;
 
             string hash = HashPosterizedFile(path);
             if (string.IsNullOrEmpty(hash) && record.HasHash)
@@ -1221,6 +1226,12 @@ public static class ImportedCharacters
         {
             record.AttributeChangeUsed = value == "true";
             record.HasAttributeChangeUsed = true;
+            return;
+        }
+        if (field == "NoEnemyFlip")
+        {
+            record.NoEnemyFlip = value == "true";
+            record.HasNoEnemyFlip = true;
             return;
         }
         if (field == "FlagFNT")
@@ -1462,6 +1473,58 @@ public static class ImportedCharacters
         }
         character.Name = name;
         message = "名前を " + name + " に変えました。";
+        return true;
+    }
+
+    // 名前と、敵の左右反転禁止をまとめて反映する。名前が同じでもフラグだけ変えられる。
+    public static bool TryApplySettings(uint id, string name, bool noEnemyFlip, out string message)
+    {
+        message = null;
+        CharacterClass character = Find(id);
+        if (character == null || character.ID != id)
+        {
+            message = "そのキャラはいません。";
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            message = "名前を入れてください。";
+            return false;
+        }
+        name = NormalizeName(name);
+        if (name.Length == 0)
+        {
+            message = "名前を入れてください。";
+            return false;
+        }
+        if (!ImportNameRules.Fits(name))
+        {
+            message = "名前は10文字以内にしてください。";
+            return false;
+        }
+        bool renamed = !SameName(character.Name, name);
+        if (renamed && NameTaken(name))
+        {
+            message = "同じ名前は使えません。";
+            return false;
+        }
+        bool flipChanged = character.NoEnemyFlip != noEnemyFlip;
+        if (!renamed && !flipChanged)
+        {
+            message = "変更はありません。";
+            return false;
+        }
+        if (renamed)
+            character.Name = name;
+        character.NoEnemyFlip = noEnemyFlip;
+        if (renamed && flipChanged)
+            message = "名前を " + name + " に変え、左右反転の設定も保存しました。";
+        else if (renamed)
+            message = "名前を " + name + " に変えました。";
+        else if (noEnemyFlip)
+            message = "敵のとき左右反転しないようにしました。";
+        else
+            message = "敵のとき左右反転するようにしました。";
         return true;
     }
 

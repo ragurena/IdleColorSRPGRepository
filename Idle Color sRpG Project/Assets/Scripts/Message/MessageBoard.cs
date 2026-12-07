@@ -69,6 +69,9 @@ public sealed class MessageBoard
     int _typingPhase;
     int _guidePhase;
     float _guideUntil;
+    // クエスト発注の話。1=1通目送信中 2=アサギ1 3=ヒナタ1 4=2通目送信中 5=アサギ2 6=ヒナタ2
+    int _orderTipPhase;
+    float _orderTipUntil;
     int _ownPhase;
     int _ownLineId;
     int _ownCount;
@@ -422,6 +425,7 @@ public sealed class MessageBoard
         PaintAffection();
         _newAfterLineId = 0;
         _guidePhase = 0;
+        _orderTipPhase = 0;
         if (_game != null)
             _game.RefreshMessages();
         TakeUnreadCut();
@@ -701,6 +705,7 @@ public sealed class MessageBoard
         Clear(_talkContent);
         _plates.Clear();
         KeepGuideHeld();
+        KeepOrderTipHeld();
         PaintAffection();
         MessageFace talkFace = MessageRoster.Find(_talkId);
         bool group = talkFace == null || talkFace.Group;
@@ -913,7 +918,7 @@ public sealed class MessageBoard
         else if (gauge)
             CreateThanksGauge(bubble.transform, card, 84f);
         if (thanks)
-            CreateOrderButton(bubble.transform, talkId, card.AffectionLevel >= BondBalance.OrderLevel);
+            CreateOrderButton(bubble.transform, talkId, _game != null && _game.BondOrdersOpen());
         if (card.Accept && card.Decline)
         {
             Button accept = CreateButton("Accept", bubble.transform, "依頼を受ける", new Color(0.22f, 0.45f, 0.82f, 1f));
@@ -1766,14 +1771,14 @@ public sealed class MessageBoard
     {
         if (parent == null)
             return;
-        string caption = open ? "クエスト発注" : "クエスト発注\n好感度Lv" + BondBalance.OrderLevel.ToString() + "で開放";
+        string caption = open ? "クエスト発注" : "クエスト発注\nモアとバトル１\n100階で開放";
         Color color = open ? new Color(0.25f, 0.50f, 0.40f, 1f) : new Color(0.55f, 0.56f, 0.58f, 1f);
         Button order = CreateButton("Order", parent, caption, color);
         PlaceBondButton(order, 0f, 0.58f, 12f);
         Text text = order.GetComponentInChildren<Text>();
         if (text != null)
         {
-            text.fontSize = open ? 24 : 20;
+            text.fontSize = open ? 24 : 18;
             text.lineSpacing = 0.85f;
             text.horizontalOverflow = HorizontalWrapMode.Wrap;
             text.verticalOverflow = VerticalWrapMode.Overflow;
@@ -2056,13 +2061,16 @@ public sealed class MessageBoard
             return;
         int read = _game.Messages.Save.ReadOf(_talkId);
         bool guide = GuideLinesUnread(read);
-        bool hello = !guide && HelloReplyUnread(read);
+        bool orderTip = !guide && OrderTipUnread(read);
+        bool hello = !guide && !orderTip && HelloReplyUnread(read);
         if (_newAfterLineId == 0 && read != 0)
             _newAfterLineId = read;
         _game.Messages.MarkRead(_talkId);
         _game.NoteMessageRead();
         if (guide)
             ArmGuide();
+        else if (orderTip)
+            ArmOrderTip();
         else if (hello)
             ArmHello();
     }
@@ -2126,11 +2134,108 @@ public sealed class MessageBoard
 
     void ArmGuide()
     {
-        if (_guidePhase != 0)
+        if (_guidePhase != 0 || _orderTipPhase != 0)
             return;
         _guidePhase = 1;
         HoldLine(MessageScripts.GuideAckLine);
         PlayOwnSend(MessageScripts.GuideMineLine, TextOf(MessageScripts.GuideMineLine));
+    }
+
+    bool OrderTipUnread(int read)
+    {
+        if (_talkId != "itsumen")
+            return false;
+        List<int> order = _game.Messages.Save.OrderOf(_talkId);
+        int mine = order.IndexOf(MessageScripts.OrderTipMine1);
+        if (mine < 0)
+            return false;
+        if (read == 0)
+            return true;
+        int readIndex = order.IndexOf(read);
+        if (readIndex < 0)
+            return true;
+        return readIndex < mine;
+    }
+
+    void ArmOrderTip()
+    {
+        if (_orderTipPhase != 0 || _guidePhase != 0 || _ownPhase != 0)
+            return;
+        _orderTipPhase = 1;
+        HoldLine(MessageScripts.OrderTipMine1);
+        HoldLine(MessageScripts.OrderTipAsagi1);
+        HoldLine(MessageScripts.OrderTipHinata1);
+        HoldLine(MessageScripts.OrderTipMine2);
+        HoldLine(MessageScripts.OrderTipAsagi2);
+        HoldLine(MessageScripts.OrderTipHinata2);
+        PlayOwnSend(MessageScripts.OrderTipMine1, TextOf(MessageScripts.OrderTipMine1));
+    }
+
+    void KeepOrderTipHeld()
+    {
+        if (_orderTipPhase <= 0 || _orderTipPhase >= 7)
+            return;
+        if (_orderTipPhase <= 1)
+            HoldLine(MessageScripts.OrderTipMine1);
+        if (_orderTipPhase <= 2)
+            HoldLine(MessageScripts.OrderTipAsagi1);
+        if (_orderTipPhase <= 3)
+            HoldLine(MessageScripts.OrderTipHinata1);
+        if (_orderTipPhase <= 4)
+            HoldLine(MessageScripts.OrderTipMine2);
+        if (_orderTipPhase <= 5)
+            HoldLine(MessageScripts.OrderTipAsagi2);
+        if (_orderTipPhase <= 6)
+            HoldLine(MessageScripts.OrderTipHinata2);
+    }
+
+    void BeginOrderTipNpc(string name, int nextPhase)
+    {
+        _orderTipPhase = nextPhase;
+        ShowTyping(name, "送信中");
+        _orderTipUntil = Time.unscaledTime + 1f;
+        FillTalk();
+    }
+
+    void TickOrderTip()
+    {
+        float now = Time.unscaledTime;
+        if (now >= _typingStepAt + 0.08f)
+        {
+            _typingStepAt = now;
+            _typingPhase = (_typingPhase + 1) % 6;
+            PaintTyping();
+        }
+        if (now < _orderTipUntil)
+            return;
+        if (_typingRow != null)
+            _typingRow.SetActive(false);
+        if (_orderTipPhase == 2)
+        {
+            ReleaseLine(MessageScripts.OrderTipAsagi1);
+            BeginOrderTipNpc("ヒナタ", 3);
+            return;
+        }
+        if (_orderTipPhase == 3)
+        {
+            ReleaseLine(MessageScripts.OrderTipHinata1);
+            _orderTipPhase = 4;
+            PlayOwnSend(MessageScripts.OrderTipMine2, TextOf(MessageScripts.OrderTipMine2));
+            FillTalk();
+            return;
+        }
+        if (_orderTipPhase == 5)
+        {
+            ReleaseLine(MessageScripts.OrderTipAsagi2);
+            BeginOrderTipNpc("ヒナタ", 6);
+            return;
+        }
+        if (_orderTipPhase == 6)
+        {
+            ReleaseLine(MessageScripts.OrderTipHinata2);
+            _orderTipPhase = 7;
+            FillTalk();
+        }
     }
 
     string TextOf(int lineId)
@@ -2849,12 +2954,27 @@ public sealed class MessageBoard
                 BeginGuideReply();
                 return;
             }
+            if (_orderTipPhase == 1)
+            {
+                BeginOrderTipNpc("アサギ", 2);
+                return;
+            }
+            if (_orderTipPhase == 4)
+            {
+                BeginOrderTipNpc("アサギ", 5);
+                return;
+            }
             if (_talkPage != null && _talkPage.activeSelf)
                 FillTalk();
         }
         if (_guidePhase == 2)
         {
             TickGuide();
+            return;
+        }
+        if (_orderTipPhase == 2 || _orderTipPhase == 3 || _orderTipPhase == 5 || _orderTipPhase == 6)
+        {
+            TickOrderTip();
             return;
         }
         if (_heldLineIds.Count == 0)
@@ -2911,6 +3031,7 @@ public sealed class MessageBoard
     {
         _heldLineIds.Clear();
         _guidePhase = 0;
+        _orderTipPhase = 0;
         _ownPhase = 0;
         _ownCount = 0;
         if (_send != null)

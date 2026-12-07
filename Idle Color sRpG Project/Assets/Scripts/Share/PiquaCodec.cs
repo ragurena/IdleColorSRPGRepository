@@ -23,6 +23,7 @@ public sealed class PiquaCharacter
     public long Luc;
     public long Obs;
     public uint SourceId;
+    public bool NoEnemyFlip;
     public byte[] Png;
 }
 
@@ -365,6 +366,7 @@ public static class PiquaCodec
             character.Spd = item.ContainsKey("spd") ? item["spd"].Int() : -1;
             character.Luc = item.ContainsKey("luc") ? item["luc"].Long() : -1;
             character.Obs = item.ContainsKey("obs") ? item["obs"].Long() : -1;
+            character.NoEnemyFlip = item.ContainsKey("noEnemyFlip") && item["noEnemyFlip"].Bool();
             if (item.ContainsKey("sourceId"))
             {
                 int raw = item["sourceId"].Int();
@@ -579,6 +581,8 @@ public static class PiquaCodec
         json.Append(",\"level\":").Append(character.Level.ToString(CultureInfo.InvariantCulture));
         json.Append(",\"luc\":").Append(character.Luc.ToString(CultureInfo.InvariantCulture));
         json.Append(",\"name\":").Append(Quote(character.Name));
+        if (character.NoEnemyFlip)
+            json.Append(",\"noEnemyFlip\":true");
         json.Append(",\"obs\":").Append(character.Obs.ToString(CultureInfo.InvariantCulture));
         json.Append(",\"size\":").Append(character.Size.ToString(CultureInfo.InvariantCulture));
         json.Append(",\"slot\":").Append(character.Slot.ToString(CultureInfo.InvariantCulture));
@@ -676,6 +680,11 @@ sealed class JsonValue
     public long Long()
     {
         return _kind == Kind.Number ? _number : 0;
+    }
+
+    public bool Bool()
+    {
+        return _kind == Kind.Bool && _number != 0;
     }
 
     static bool TryRead(string text, ref int index, out JsonValue value)
@@ -854,13 +863,13 @@ sealed class JsonValue
         if (text.IndexOf("true", index, StringComparison.Ordinal) == index)
         {
             index += 4;
-            value = new JsonValue { _kind = Kind.Bool };
+            value = new JsonValue { _kind = Kind.Bool, _number = 1 };
             return true;
         }
         if (text.IndexOf("false", index, StringComparison.Ordinal) == index)
         {
             index += 5;
-            value = new JsonValue { _kind = Kind.Bool };
+            value = new JsonValue { _kind = Kind.Bool, _number = 0 };
             return true;
         }
         return false;

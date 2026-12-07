@@ -18,6 +18,7 @@ public sealed class SharedStageCharacterData
     public string PngHash = "";
     public uint CharacterId;
     public uint SourceId;
+    public bool NoEnemyFlip;
 }
 
 public sealed class SharedStageRecord
@@ -65,6 +66,8 @@ public sealed class SharedCompanionRecord
     public Place Whereabouts;
     public bool CatalogOpened = true;
     public bool CatalogNew = true;
+    public bool NoEnemyFlip;
+    public bool HasNoEnemyFlip;
     public long OwnedFull;
     public long OwnedEight;
     public long OwnedHalf;
@@ -547,6 +550,7 @@ public static class ShareStageLibrary
             entry.Luc = (long)character.Stats[1].LUC;
             entry.Obs = (long)character.Stats[1].OBS;
             entry.SourceId = character.ID;
+            entry.NoEnemyFlip = character.NoEnemyFlip;
             entry.Png = png;
             built.Characters.Add(entry);
         }
@@ -802,7 +806,8 @@ public static class ShareStageLibrary
                 Attribute = character.Attribute,
                 PngHash = hash,
                 CharacterId = localId,
-                SourceId = character.SourceId
+                SourceId = character.SourceId,
+                NoEnemyFlip = character.NoEnemyFlip
             });
         }
         bool stronger = false;
@@ -1054,7 +1059,10 @@ public static class ShareStageLibrary
         CharacterClass source = ShareBattleRoster.Find(tempId);
         CharacterType fileType = source != null ? source.CharacterType : CharacterType.None;
         if (source != null)
+        {
             character.RecalculateBaseStatsKeepingType(balance, fileType);
+            character.NoEnemyFlip = source.NoEnemyFlip;
+        }
         else if (balance != null)
             character.RecalculateBaseStats(balance);
         if (id > HighestCompanionId)
@@ -1272,7 +1280,8 @@ public static class ShareStageLibrary
                 Attribute = source.Attribute,
                 PngHash = source.PngHash,
                 CharacterId = source.CharacterId,
-                SourceId = source.SourceId
+                SourceId = source.SourceId,
+                NoEnemyFlip = source.NoEnemyFlip
             });
         }
     }
@@ -1432,6 +1441,8 @@ public static class ShareStageLibrary
         {
             if (existing.SourceId == 0 && data.SourceId != 0)
                 existing.SourceId = data.SourceId;
+            if (existing.Character != null)
+                existing.Character.NoEnemyFlip = data.NoEnemyFlip;
             ReplaceCompanionPicture(existing, stage, data, balance);
             return;
         }
@@ -1460,6 +1471,7 @@ public static class ShareStageLibrary
         character.AuthorSpecified = true;
         character.CatalogOpened = false;
         character.CatalogNew = false;
+        character.NoEnemyFlip = data.NoEnemyFlip;
         CharacterType fileType;
         if (TryReadAttribute(data.Attribute, out fileType))
             character.RecalculateBaseStatsKeepingType(balance, fileType);
@@ -1576,6 +1588,8 @@ public static class ShareStageLibrary
         character.Whereabouts = record.Whereabouts == Place.Battle ? Place.None : record.Whereabouts;
         character.CatalogOpened = record.CatalogOpened;
         character.CatalogNew = record.CatalogNew;
+        if (record.HasNoEnemyFlip)
+            character.NoEnemyFlip = record.NoEnemyFlip;
         character.AuthorPersonId = 0;
         character.AuthorSpecified = true;
         if (record.HasStock)
@@ -1650,6 +1664,7 @@ public static class ShareStageLibrary
             sw.WriteLine(mark + "PngHash," + character.PngHash);
             sw.WriteLine(mark + "CharacterId," + character.CharacterId.ToString(CultureInfo.InvariantCulture));
             sw.WriteLine(mark + "SourceId," + character.SourceId.ToString(CultureInfo.InvariantCulture));
+            sw.WriteLine(mark + "NoEnemyFlip," + (character.NoEnemyFlip ? "true" : "false"));
         }
     }
 
@@ -1691,6 +1706,7 @@ public static class ShareStageLibrary
         sw.WriteLine(prefix + "Whereabouts," + character.Whereabouts.ToString());
         sw.WriteLine(prefix + "CatalogOpened," + (character.CatalogOpened ? "true" : "false"));
         sw.WriteLine(prefix + "CatalogNew," + (character.CatalogNew ? "true" : "false"));
+        sw.WriteLine(prefix + "NoEnemyFlip," + (character.NoEnemyFlip ? "true" : "false"));
         sw.WriteLine(prefix + "OwnedFull," + character.Stock.Full.ToString(CultureInfo.InvariantCulture));
         sw.WriteLine(prefix + "OwnedEight," + character.Stock.Eight.ToString(CultureInfo.InvariantCulture));
         sw.WriteLine(prefix + "OwnedHalf," + character.Stock.Half.ToString(CultureInfo.InvariantCulture));
@@ -1817,6 +1833,8 @@ public static class ShareStageLibrary
             if (uint.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out id))
                 character.SourceId = id;
         }
+        else if (field == "NoEnemyFlip")
+            character.NoEnemyFlip = value == "true";
     }
 
     static bool ReadAuthorField(string key, string value)
@@ -1924,6 +1942,11 @@ public static class ShareStageLibrary
             record.CatalogOpened = value == "true";
         else if (field == "CatalogNew")
             record.CatalogNew = value == "true";
+        else if (field == "NoEnemyFlip")
+        {
+            record.NoEnemyFlip = value == "true";
+            record.HasNoEnemyFlip = true;
+        }
         else if (field == "OwnedFull")
         {
             record.OwnedFull = ReadLong(value);
@@ -2123,6 +2146,7 @@ public static class ShareBattleRoster
             CharacterType fileType;
             if (ShareStageLibrary.TryReadAttribute(data.Attribute, out fileType))
                 character.RecalculateBaseStatsKeepingType(null, fileType);
+            character.NoEnemyFlip = data.NoEnemyFlip;
             character.SetOwnedCur(0, BattleBalanceConfig.MaxOwnedCount);
             Temps[id] = character;
             Names[id] = data.Name;

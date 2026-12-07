@@ -60,6 +60,8 @@ public static class MessageRules
             return game.HasHeldItem(cond.Arg) ? 1 : 0;
         if (cond.Kind == MessageCondKind.GuideReady)
             return game.GuideChatReady() ? 1 : 0;
+        if (cond.Kind == MessageCondKind.BondOrderTipReady)
+            return game.BondOrderTipReady() ? 1 : 0;
         if (cond.Kind == MessageCondKind.ProductionPace)
             return game.ProductionPaceReady() ? 1 : 0;
         if (cond.Kind == MessageCondKind.StageCompanions)
@@ -101,6 +103,8 @@ public static class MessageRules
         if (cond.Kind == MessageCondKind.ItemHeld)
             return "";
         if (cond.Kind == MessageCondKind.GuideReady)
+            return "";
+        if (cond.Kind == MessageCondKind.BondOrderTipReady)
             return "";
         if (cond.Kind == MessageCondKind.ProductionPace)
             return "";
@@ -151,6 +155,8 @@ public static class MessageRules
             return "アイテム所持";
         if (cond.Kind == MessageCondKind.GuideReady)
             return "攻略の話";
+        if (cond.Kind == MessageCondKind.BondOrderTipReady)
+            return "クエスト発注の話";
         if (cond.Kind == MessageCondKind.ProductionPace)
             return "生産量";
         if (cond.Kind == MessageCondKind.StageCompanions)

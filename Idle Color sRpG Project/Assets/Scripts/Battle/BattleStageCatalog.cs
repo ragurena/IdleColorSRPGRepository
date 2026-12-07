@@ -437,10 +437,10 @@ public static class BattleStageCatalog
 
         //この並びは 階、キャラID、レベル、最少、最多 です。
         Boss(stage, 100, 23, 15, 1, 1);
-        Boss(stage, 150, 24, 30, 5, 1, 1);
-        Boss(stage, 200, 24, 40, 5, 1, 1);
-        Boss(stage, 250, 25, 50, 5, 1, 1);
-        Boss(stage, 300, 25, 70, 15, 1, 1);
+        Boss(stage, 150, 24, 25, 5, 1, 1);
+        Boss(stage, 200, 24, 35, 5, 1, 1);
+        Boss(stage, 250, 25, 55, 5, 1, 1);
+        Boss(stage, 300, 25, 80, 15, 1, 1);
         Shards(stage);
         return stage;
     }

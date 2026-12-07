@@ -91,7 +91,7 @@ public class CharacterChapterDrop
 
 public static class EnemySpawner
 {
-    // ギャラリーの敵レベル。10階が1帯で、帯ごとに開始レベルが1上がる。
+    // ギャラリーの敵レベル（サイズ32基準）。10階が1帯で、帯ごとに開始レベルが1上がる。
     // 帯の中は2階ずつ同じレベルで、5段階上がる。
     // 1〜10階は 1,1,2,2,3,3,4,4,5,5。11〜20階は 2,2,3,3,4,4,5,5,6,6。
     public static int GalleryLevel(int floor)
@@ -101,6 +101,19 @@ public static class EnemySpawner
         int band = (floor - 1) / 10;
         int pair = ((floor - 1) % 10) / 2;
         return band + 1 + pair;
+    }
+
+    // サイズ32を基準にする。8は4倍、16は2倍、64は1/2、128は1/4、256は1/8。切り上げ、最低1。
+    public static int ScaleGalleryLevel(int level, int size)
+    {
+        if (level < 1)
+            level = 1;
+        if (size < 1)
+            size = 32;
+        int scaled = (level * 32 + size - 1) / size;
+        if (scaled < 1)
+            scaled = 1;
+        return scaled;
     }
 
     // ギャラリーの出現数。100階ごとに同じ並びを繰り返す。

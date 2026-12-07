@@ -226,7 +226,10 @@ public sealed class QuestSave
 
 public static class QuestCatalog
 {
-    public static readonly QuestDef[] All =
+    // ギャラリーのサブクエストを何階まで用意するか。100階刻み。
+    public const int GalleryQuestFloorMax = 10000;
+
+    public static readonly QuestDef[] All = WithGalleryQuests(new QuestDef[]
     {
         // メインクエスト。IDは5刻み。間の番号は、あとから挟むために空けてある。
         // 広告報酬はなし。
@@ -287,13 +290,7 @@ public static class QuestCatalog
         Stage(5280, 4, 300), // モア300
         Stage(5290, 5, 300), // ソウガ300
 
-        // ギャラリークリア。100階は枠+1。200階以降は、その階の数だけ全ピクセル。
-        // 広告でピクセル生成+0.5、キャラ生成+0.3。
-        Gallery( 5219, 100),
-        Gallery( 5429, 200),
-        Gallery( 5639, 300),
-        Gallery( 5849, 400),
-        Gallery(6059, 500),
+        // ギャラリーは WithGalleryQuests で足す。
 
         // RGB生産。広告でピクセル生成+0.5。
         // Rはキャラ読込上限+0.5。
@@ -474,7 +471,35 @@ public static class QuestCatalog
         Import(10316, 128, 1),
         Import(10326, 128, 3),
         Import(10336, 128, 9),
-    };
+    });
+
+    // ギャラリークリア。100階と1000の倍数階は枠+1。ほかの100階区切りは全ピクセルを階数分。
+    // レベル上限と合成上限は100階と1000の倍数階で+5。広告でピクセル生成+0.5、キャラ生成+0.3。
+    // 100〜500階のIDは既存のまま。600階以降は 13000+階/100。
+    static QuestDef[] WithGalleryQuests(QuestDef[] core)
+    {
+        List<QuestDef> list = new List<QuestDef>(core.Length + GalleryQuestFloorMax / 100);
+        for (int i = 0; i < core.Length; i++)
+            list.Add(core[i]);
+        for (int floor = 100; floor <= GalleryQuestFloorMax; floor += 100)
+            list.Add(Gallery(GalleryQuestId(floor), floor));
+        return list.ToArray();
+    }
+
+    static int GalleryQuestId(int floor)
+    {
+        if (floor == 100)
+            return 5219;
+        if (floor == 200)
+            return 5429;
+        if (floor == 300)
+            return 5639;
+        if (floor == 400)
+            return 5849;
+        if (floor == 500)
+            return 6059;
+        return 13000 + floor / 100;
+    }
 
     public static QuestDef Find(int id)
     {
@@ -716,11 +741,14 @@ public static class QuestCatalog
         return label;
     }
 
-    // 100階、200階、300階…のクリア。レベル上限が5上がる。
+    // 通常ステージは100階ごと。ギャラリーは100階と1000の倍数階。レベル上限と合成上限が5上がる。
     public static bool GrantsLevelCapStep(QuestDef def)
     {
         if (def == null || def.Metric != QuestMetric.StageFloor)
             return false;
+        if (def.Arg == Constants.BATTLE_STAGE_GALLERY)
+            return def.Target == Constants.BATTLE_STAGE_FLOOR_MAX
+                || (def.Target >= 1000 && def.Target % 1000 == 0);
         if (def.Target < Constants.BATTLE_STAGE_FLOOR_MAX)
             return false;
         return def.Target % Constants.BATTLE_STAGE_FLOOR_MAX == 0;
@@ -791,8 +819,21 @@ public static class QuestCatalog
     {
         QuestRewardKind reward;
         long amount;
-        StageFloorReward(floor, out reward, out amount);
+        GalleryFloorReward(floor, out reward, out amount);
         return new QuestDef(id, "ギャラリーを" + UiNumber.Format(floor) + "階クリア", QuestMetric.StageFloor, Constants.BATTLE_STAGE_GALLERY, floor, reward, amount, true);
+    }
+
+    // 100階と1000の倍数階は生産枠。ほかの100階区切りは、その階の数だけ生産できるピクセルをすべて配る。
+    static void GalleryFloorReward(long floor, out QuestRewardKind reward, out long amount)
+    {
+        if (floor == Constants.BATTLE_STAGE_FLOOR_MAX || (floor >= 1000 && floor % 1000 == 0))
+        {
+            reward = QuestRewardKind.BothSlots;
+            amount = 1;
+            return;
+        }
+        reward = QuestRewardKind.GrantPalette;
+        amount = floor > 0 ? floor : 0;
     }
 
     static QuestDef Rgb(int id, int channel, string name, long target)

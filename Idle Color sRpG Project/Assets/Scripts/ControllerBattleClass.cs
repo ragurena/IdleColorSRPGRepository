@@ -973,7 +973,7 @@ public class ControllerBattleClass : MonoBehaviour
         if (ids.Count == 0 || rng == null)
             return picks;
 
-        int level = EnemySpawner.GalleryLevel(floor);
+        int baseLevel = EnemySpawner.GalleryLevel(floor);
         int count = EnemySpawner.GalleryCount(floor);
         if (_config != null && count > _config.MaxUnits)
             count = _config.MaxUnits;
@@ -982,6 +982,9 @@ public class ControllerBattleClass : MonoBehaviour
         for (int i = 0; i < count; i++)
         {
             uint id = ids[rng.NextInt(0, ids.Count)];
+            CharacterClass character = _production.GetCharacter(id);
+            int size = character != null ? character.Size : 32;
+            int level = EnemySpawner.ScaleGalleryLevel(baseLevel, size);
             picks.Add(new EnemySpawnEntry(id, 1, 1, 1, level));
         }
         return picks;
@@ -1180,7 +1183,11 @@ public class ControllerBattleClass : MonoBehaviour
             walker.preserveAspect = true;
             walker.raycastTarget = false;
             PlaceRect(walker.rectTransform, origin.x, origin.y, 70f, 70f);
-            walker.rectTransform.localScale = new Vector3(-1f, 1f, 1f);
+            float sx = -1f;
+            CharacterClass walked = _production != null ? _production.GetCharacter(enemy.CharacterId) : null;
+            if (walked != null && walked.NoEnemyFlip)
+                sx = 1f;
+            walker.rectTransform.localScale = new Vector3(sx, 1f, 1f);
             walker.transform.SetAsLastSibling();
             RememberDrop(walker.gameObject, walkTime);
             SetPortrait(cell, null);
@@ -1808,6 +1815,17 @@ public class ControllerBattleClass : MonoBehaviour
         view.Portrait.gameObject.SetActive(show);
     }
 
+    void ApplyEnemyPortraitFlip(CellView view, BattleUnit unit)
+    {
+        if (view == null || view.Portrait == null || unit == null || unit.IsAlly)
+            return;
+        float sx = -1f;
+        CharacterClass character = _production != null ? _production.GetCharacter(unit.CharacterId) : null;
+        if (character != null && character.NoEnemyFlip)
+            sx = 1f;
+        view.Portrait.rectTransform.localScale = new Vector3(sx, 1f, 1f);
+    }
+
     void PushFast()
     {
         if (_screenIdleSpeed)
@@ -2042,6 +2060,7 @@ public class ControllerBattleClass : MonoBehaviour
                 }
 
                 SetPortrait(view, SpriteOf(unit.CharacterId));
+                ApplyEnemyPortraitFlip(view, unit);
                 bool showExp = unit.IsAlly;
                 SetMetersVisible(view, true, showExp);
                 LayoutMeters(view, showExp);
@@ -3313,7 +3332,7 @@ public class ControllerBattleClass : MonoBehaviour
             exp = (long)character.Exp;
             need = (long)character.ExpMax;
             if (need < 1 && _config != null)
-                need = _config.ExpToNext((long)character.Level, character.LevelExpBase(), character.Size);
+                need = _config.ExpToNext((long)character.Level, character.LevelExpBase(), character.Size, character.EasyLevelExp());
         }
         else if (_config != null)
             need = _config.ExpToNext(unit.Level, unit.OpaquePixels, unit.Size);

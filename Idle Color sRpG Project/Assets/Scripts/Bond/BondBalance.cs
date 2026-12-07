@@ -64,9 +64,11 @@ public static class BondBalance
     public static readonly int[] FavorRgb = { 200, 1000, 5000 };
     public static readonly int[] FavorPixel = { 10, 40, 120 };
     public static readonly int[] FavorCharacter = { 1, 2 };
-    public const int OrderLevel = 5;
+    // クエスト発注と、チグサ・モア・ソウガからの依頼は、モアとバトル１の100階クリア後。
+    // それまではヒナタとアサギからだけ届く。判定は ControllerProduction.BondOrdersOpen。
 
     public static readonly string[] Talks = { "hinata", "asagi", "chigusa", "moa", "souga" };
+    public static readonly string[] EarlyTalks = { "hinata", "asagi" };
 
     // ControllerProduction の生産できる階調と同じ。
     public static readonly int[] Channels = { 0, 32, 64, 96, 128, 160, 192, 224, 255 };
@@ -86,6 +88,18 @@ public static class BondBalance
         for (int i = 0; i < Talks.Length; i++)
         {
             if (Talks[i] == talkId)
+                return true;
+        }
+        return false;
+    }
+
+    public static bool IsEarlyTalk(string talkId)
+    {
+        if (string.IsNullOrEmpty(talkId) || EarlyTalks == null)
+            return false;
+        for (int i = 0; i < EarlyTalks.Length; i++)
+        {
+            if (EarlyTalks[i] == talkId)
                 return true;
         }
         return false;

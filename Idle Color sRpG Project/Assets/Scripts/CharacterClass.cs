@@ -57,6 +57,8 @@ public class CharacterClass //: MonoBehaviour
     public CharacterType CharacterType;
     // 読み込みキャラの属性チェンジを1回使ったか。消す・セーブ消去で消える。
     public bool AttributeChangeUsed;
+    // 読み込みキャラ。敵として出るとき左右反転しない。
+    public bool NoEnemyFlip;
     //代表カラーと弱点カラー。0〜255。起動時に画像から計算し、セーブしない
     public int RepresentativeR;
     public int RepresentativeG;
@@ -245,6 +247,12 @@ public class CharacterClass //: MonoBehaviour
         return opaque * attribute;
     }
 
+    // 読み込みキャラと、主人公が作者のキャラはレベル上げに必要な経験値が軽い。
+    public bool EasyLevelExp()
+    {
+        return AuthorPersonId == PersonIds.Protagonist;
+    }
+
 
     public CharacterClass()
     {
@@ -283,6 +291,7 @@ public class CharacterClass //: MonoBehaviour
         CatalogNew = false;
         CharacterType = CharacterType.None;
         AttributeChangeUsed = false;
+        NoEnemyFlip = false;
         RepresentativeR = 0;
         RepresentativeG = 0;
         RepresentativeB = 0;
@@ -1127,7 +1136,7 @@ public class CharacterClass //: MonoBehaviour
         Stats[2].GCreates = (ulong)gBonus;
         Stats[2].BCreates = (ulong)bBonus;
 
-        long need = config.ExpToNext((long)Level, LevelExpBase(), Size);
+        long need = config.ExpToNext((long)Level, LevelExpBase(), Size, EasyLevelExp());
         if (need < 1)
             need = 1;
         ExpMax = (ulong)need;
