@@ -36,7 +36,7 @@ public class SaveClass// : MonoBehaviour
         uint[] CharactersIDProducedCharacter,
         List<bool[,]> ProgressTextureProductionCharacter,
         List<ConsumePixelClass>[] ConsumePixelsProductionCharacter,
-        ulong[,,] CurPixels,
+        PixelStock pixels,
         uint[,,] BattlePartyCharacterIds,
         int ActiveBattlePartySet,
         int ActiveBattleStage,
@@ -65,9 +65,17 @@ public class SaveClass// : MonoBehaviour
         StoryState story,
         ChallengeProgress challenges,
         EnhanceProgress enhance,
-        BondState bond
+        BondState bond,
+        string measureReason = null
         )
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        long saveStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+        string saveReason = string.IsNullOrEmpty(measureReason) ? "Other" : measureReason;
+        LogPixelSaveStart(saveReason);
+        try
+        {
+#endif
         Debug.Log("セーブ : " + Application.persistentDataPath + "/ICS.csv");
 
         try
@@ -85,7 +93,7 @@ public class SaveClass// : MonoBehaviour
                     sw.WriteLine("DataVersion," + GameConfig.DataVersion);
                     sw.WriteLine("SaveFormat," + GameConfig.SaveFormat.ToString());
                     sw.WriteLine("SaveGeneration," + generation.ToString());
-                    // 強化は先頭付近へ。CurPixels の長い走査より前に確定させる。
+                    // 強化は先頭付近へ。ピクセルの書き出しより前に確定させる。
                     if (enhance != null)
                     {
                         enhance.FreezeForWrite();
@@ -209,38 +217,74 @@ public class SaveClass// : MonoBehaviour
                 SpentProductionPixel[i, 3].ToString());
         }
 
-        // CurPixels（非ゼロのみ）
-        int curPixelsCount = 0;
-        for (int r = 0; r < 256; r++)
+        // CurPixels（非ゼロのみ）。色バイト 0〜255 と所持数。並びが変わっても読み込み結果は同じ。
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        long scanStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+        System.DateTime scanStartUtc = System.DateTime.UtcNow;
+        int outsideHeld = 0;
+        List<PixelMeasureOutside> outsideColors = null;
+#endif
+        List<SavedCurPixel> savedPixels = new List<SavedCurPixel>();
+        if (pixels != null)
         {
-            for (int g = 0; g < 256; g++)
+            pixels.VisitNonZero((r, g, b, count) =>
             {
-                for (int b = 0; b < 256; b++)
+                SavedCurPixel saved = new SavedCurPixel();
+                saved.R = r;
+                saved.G = g;
+                saved.B = b;
+                saved.Count = count;
+                savedPixels.Add(saved);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                if (!PixelStock.IsPaletteColor(r, g, b))
                 {
-                    if (CurPixels[r, g, b] > 0)
-                        curPixelsCount++;
+                    outsideHeld++;
+                    if (outsideColors == null)
+                        outsideColors = new List<PixelMeasureOutside>();
+                    PixelMeasureOutside outside = new PixelMeasureOutside();
+                    outside.R = r;
+                    outside.G = g;
+                    outside.B = b;
+                    outside.Count = count;
+                    outsideColors.Add(outside);
                 }
+#endif
+            });
+        }
+        sw.WriteLine("CurPixels.Count," + savedPixels.Count.ToString());
+        for (int i = 0; i < savedPixels.Count; i++)
+        {
+            SavedCurPixel saved = savedPixels[i];
+            sw.WriteLine("CurPixels[" + i.ToString() + "].r," + saved.R.ToString());
+            sw.WriteLine("CurPixels[" + i.ToString() + "].g," + saved.G.ToString());
+            sw.WriteLine("CurPixels[" + i.ToString() + "].b," + saved.B.ToString());
+            sw.WriteLine("CurPixels[" + i.ToString() + "].num," + saved.Count.ToString());
+        }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        int paletteHeld = savedPixels.Count - outsideHeld;
+        int paletteCombinations = PixelStock.ChannelCount * PixelStock.ChannelCount * PixelStock.ChannelCount;
+        int paletteZero = paletteCombinations - paletteHeld;
+        Debug.Log("[PixelMeasure] Scan: elapsedMs=" + PixelMeasureElapsedMs(scanStarted).ToString(CultureInfo.InvariantCulture)
+            + ", nonZeroColors=" + savedPixels.Count.ToString(CultureInfo.InvariantCulture)
+            + ", outsidePalette=" + outsideHeld.ToString(CultureInfo.InvariantCulture)
+            + ", startUtc=" + scanStartUtc.ToString("o", CultureInfo.InvariantCulture)
+            + ", endUtc=" + System.DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
+        Debug.Log("[PixelMeasure] Palette: held=" + savedPixels.Count.ToString(CultureInfo.InvariantCulture)
+            + ", inPalette=" + paletteHeld.ToString(CultureInfo.InvariantCulture)
+            + ", outsidePalette=" + outsideHeld.ToString(CultureInfo.InvariantCulture)
+            + ", paletteZero=" + paletteZero.ToString(CultureInfo.InvariantCulture));
+        if (outsideColors != null)
+        {
+            for (int i = 0; i < outsideColors.Count; i++)
+            {
+                PixelMeasureOutside outside = outsideColors[i];
+                Debug.Log("[PixelMeasure] Outside: r=" + outside.R.ToString(CultureInfo.InvariantCulture)
+                    + ", g=" + outside.G.ToString(CultureInfo.InvariantCulture)
+                    + ", b=" + outside.B.ToString(CultureInfo.InvariantCulture)
+                    + ", count=" + outside.Count.ToString(CultureInfo.InvariantCulture));
             }
         }
-        sw.WriteLine("CurPixels.Count," + curPixelsCount.ToString());
-        int curPixelsIndex = 0;
-        for (int r = 0; r < 256; r++)
-        {
-            for (int g = 0; g < 256; g++)
-            {
-                for (int b = 0; b < 256; b++)
-                {
-                    if (CurPixels[r, g, b] > 0)
-                    {
-                        sw.WriteLine("CurPixels[" + curPixelsIndex.ToString() + "].r," + r.ToString());
-                        sw.WriteLine("CurPixels[" + curPixelsIndex.ToString() + "].g," + g.ToString());
-                        sw.WriteLine("CurPixels[" + curPixelsIndex.ToString() + "].b," + b.ToString());
-                        sw.WriteLine("CurPixels[" + curPixelsIndex.ToString() + "].num," + CurPixels[r, g, b].ToString());
-                        curPixelsIndex++;
-                    }
-                }
-            }
-        }
+#endif
 
         // キャラクター生産枠の保存
         for (int i = 1; i <= characterSlotCount; i++)
@@ -363,7 +407,52 @@ public class SaveClass// : MonoBehaviour
             Debug.LogError("セーブに失敗しました。 " + exception.Message);
             return false;
         }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        }
+        finally
+        {
+            LogPixelSaveComplete(saveStarted, saveReason);
+        }
+#endif
     }
+
+    struct SavedCurPixel
+    {
+        public int R;
+        public int G;
+        public int B;
+        public ulong Count;
+    }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    struct PixelMeasureOutside
+    {
+        public int R;
+        public int G;
+        public int B;
+        public ulong Count;
+    }
+
+    static long PixelMeasureElapsedMs(long started)
+    {
+        long delta = System.Diagnostics.Stopwatch.GetTimestamp() - started;
+        if (delta < 0)
+            delta = 0;
+        return delta * 1000L / System.Diagnostics.Stopwatch.Frequency;
+    }
+
+    static void LogPixelSaveStart(string reason)
+    {
+        Debug.Log("[PixelMeasure] SaveStart: reason=" + reason
+            + ", utc=" + System.DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
+    }
+
+    static void LogPixelSaveComplete(long started, string reason)
+    {
+        Debug.Log("[PixelMeasure] SaveComplete: elapsedMs=" + PixelMeasureElapsedMs(started).ToString(CultureInfo.InvariantCulture)
+            + ", reason=" + reason);
+    }
+#endif
 
     // セーブが無い、または版の行が無いときは空文字。空は 0.0.4 より古い、とは扱わない
     public static string ReadDataVersion()
@@ -459,7 +548,7 @@ public class SaveClass// : MonoBehaviour
         ref uint[] CharactersIDProducedCharacter,
         List<bool[,]> ProgressTextureProductionCharacter,
         List<ConsumePixelClass>[] ConsumePixelsProductionCharacter,
-        ref ulong[,,] CurPixels,
+        PixelStock pixels,
         ref uint[,,] BattlePartyCharacterIds,
         ref int ActiveBattlePartySet,
         ref int ActiveBattleStage,
@@ -516,16 +605,8 @@ public class SaveClass// : MonoBehaviour
         using (StreamReader sr = new StreamReader(sourcePath))
         {
 
-        for (int r = 0; r < 256; r++)
-        {
-            for (int g = 0; g < 256; g++)
-            {
-                for (int b = 0; b < 256; b++)
-                {
-                    CurPixels[r, g, b] = 0;
-                }
-            }
-        }
+        if (pixels != null)
+            pixels.Clear();
 
         int[] progressTextureWidth = new int[Constants.CHARACTERS_PRODUCTION_CHARACTER_NUM + 1];
         int[] progressTextureHeight = new int[Constants.CHARACTERS_PRODUCTION_CHARACTER_NUM + 1];
@@ -783,9 +864,9 @@ public class SaveClass// : MonoBehaviour
                     curPixelsLoadB = int.Parse(values[1]);
                 }
                 else
-                if (field.Equals("num") && curPixelsLoadIndex == entryIndex)
+                if (field.Equals("num") && curPixelsLoadIndex == entryIndex && pixels != null)
                 {
-                    CurPixels[curPixelsLoadR, curPixelsLoadG, curPixelsLoadB] = ReadUlong(values);
+                    pixels.Set(curPixelsLoadR, curPixelsLoadG, curPixelsLoadB, ReadUlong(values));
                 }
             }
 

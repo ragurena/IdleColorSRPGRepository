@@ -108,7 +108,7 @@ public sealed class EnhanceProgress
         }
     }
 
-    // Save の書き出し直前に呼ぶ。長い CurPixels 走査のあいだの変更を混ぜない。
+    // Save の書き出し直前に呼ぶ。ピクセルの書き出しのあいだの変更を混ぜない。
     public void FreezeForWrite()
     {
         for (int i = 0; i < EnhanceSkillCatalog.Count; i++)

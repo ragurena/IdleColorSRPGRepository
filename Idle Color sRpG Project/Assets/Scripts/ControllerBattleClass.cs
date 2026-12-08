@@ -4264,25 +4264,32 @@ public class ControllerBattleClass : MonoBehaviour
         _settings.SetSaveStatus(saved ? "保存しました" : "保存できませんでした");
     }
 
-    // RELEASE_REMOVE_TEST_GRANTS: 設定画面のテストボタン。リリース用ビルドの前に消す。
+    // RELEASE_REMOVE_TEST_GRANTS: 設定画面のテストボタン。エディタと Development Build だけ実行する。
     void PushSettingsTestRgb()
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         GrantFromSettings(() => _production.DebugGrantRgb(10000), "RGBを+10000しました");
+#endif
     }
 
     void PushSettingsTestPixels()
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         GrantFromSettings(() => _production.DebugGrantAllPixels(100), "全ピクセルを+100しました");
+#endif
     }
 
     void PushSettingsTestOwned()
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         GrantFromSettings(() => _production.DebugGrantOwned(10), "所持数を+10しました");
+#endif
     }
 
-    // RELEASE_REMOVE_TEST_GRANTS: 設定画面のテスト用セーブファイル。リリース用ビルドの前に消す。
+    // RELEASE_REMOVE_TEST_GRANTS: 設定画面のテスト用セーブファイル。エディタと Development Build だけ実行する。
     void PushSettingsTestExportSave()
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         if (_production == null || _settings == null)
             return;
         _production.ExportTestSave(message =>
@@ -4290,11 +4297,13 @@ public class ControllerBattleClass : MonoBehaviour
             if (_settings != null)
                 _settings.SetSaveStatus(message);
         });
+#endif
     }
 
-    // RELEASE_REMOVE_TEST_GRANTS: 設定画面のテスト用セーブファイル。リリース用ビルドの前に消す。
+    // RELEASE_REMOVE_TEST_GRANTS: 設定画面のテスト用セーブファイル。エディタと Development Build だけ実行する。
     void PushSettingsTestImportSave()
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         if (_production == null || _settings == null)
             return;
         _production.ConfirmImportTestSave(message =>
@@ -4302,6 +4311,7 @@ public class ControllerBattleClass : MonoBehaviour
             if (_settings != null)
                 _settings.SetSaveStatus(message);
         });
+#endif
     }
 
     void GrantFromSettings(Action grant, string message)

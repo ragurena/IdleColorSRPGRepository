@@ -78,6 +78,9 @@ public class ControllerProduction : MonoBehaviour
     bool _messageRefreshing;
     bool _saving;
     bool _saveAgain;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    string _saveMeasureReason;
+#endif
     ControllerCatalogClass ControllerCatalog;
     ControllerFusionClass ControllerFusion;
     ControllerImportCharacterClass ControllerImport;
@@ -186,8 +189,8 @@ public class ControllerProduction : MonoBehaviour
     List<ConsumePixelClass>[] ConsumePixelsProductionCharacter = new List<ConsumePixelClass>[Constants.CHARACTERS_PRODUCTION_CHARACTER_NUM + 1];
     Texture[] ProductionCharacterViewTexture = new Texture[Constants.CHARACTERS_PRODUCTION_CHARACTER_NUM + 1];
 
-    //現在の全ピクセルの個数(CurColors[0,0,0]が黒、CurColors[255,0,0]が赤)
-    ulong[,,] CurPixels = new ulong[256, 256, 256];
+    //現在の全ピクセルの個数。基本9値は 9×9×9、それ以外は例外色。
+    readonly global::PixelStock _pixels = new global::PixelStock();
 
     //現在のRGB値
     ulong CurR = 0;
@@ -332,10 +335,40 @@ public class ControllerProduction : MonoBehaviour
 
     void Awake()
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        LogCurPixelsAllocation();
+#endif
         if (StartBackground == null)
             StartBackground = Resources.Load<Sprite>("StartBackground");
         _startScreen = StartScreen.Open(StartBackground);
     }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    // PixelStock が確保した 9×9×9 を、Awake の時点で実測する。
+    void LogCurPixelsAllocation()
+    {
+        if (_pixels == null)
+            return;
+        int axis = _pixels.PaletteAxisLength;
+        int elements = _pixels.PaletteElements;
+        long paletteBytes = _pixels.PaletteBytes;
+        int exceptions = _pixels.ExceptionCount;
+        int entryBytes = _pixels.ExceptionEntryBytes;
+        long estimatedBytes = _pixels.EstimatedBytes;
+        long realtimeMs = (long)Math.Round(Time.realtimeSinceStartupAsDouble * 1000.0);
+        Debug.Log("[PixelMeasure] Allocation: dimensions=" + axis.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + "x" + axis.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + "x" + axis.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + ", elements=" + elements.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + ", elementType=UInt64"
+            + ", bytes=" + paletteBytes.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + ", exceptionCount=" + exceptions.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + ", exceptionEntryBytes=" + entryBytes.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + ", estimatedBytes=" + estimatedBytes.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + ", observedAt=Awake"
+            + ", realtimeMs=" + realtimeMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+#endif
 
     // 読み込みの途中で画面を描き直して、Loading の点を進める。
     IEnumerator PaceStartScreen()
@@ -683,6 +716,9 @@ public class ControllerProduction : MonoBehaviour
             if (_autosaveElapsed >= AutosaveInterval)
             {
                 _autosaveElapsed = 0f;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                _saveMeasureReason = "AutoSave";
+#endif
                 SaveGame();
             }
         }
@@ -910,7 +946,16 @@ public class ControllerProduction : MonoBehaviour
             return true;
         }
         if (SaveBlocked)
+        {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            _saveMeasureReason = null;
+#endif
             return false;
+        }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        string saveMeasureReason = string.IsNullOrEmpty(_saveMeasureReason) ? "Other" : _saveMeasureReason;
+        _saveMeasureReason = null;
+#endif
         _saving = true;
         bool saved = false;
         try
@@ -935,7 +980,7 @@ public class ControllerProduction : MonoBehaviour
             CharactersIDProducedCharacter,
             ProgressTextureProductionCharacter,
             ConsumePixelsProductionCharacter,
-            CurPixels,
+            _pixels,
             BattlePartyCharacterIds,
             ActiveBattlePartySet,
             ActiveBattleStage,
@@ -965,6 +1010,9 @@ public class ControllerProduction : MonoBehaviour
             Challenges,
             Enhance,
             _bond
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            , saveMeasureReason
+#endif
             );
         if (saved)
         {
@@ -991,6 +1039,10 @@ public class ControllerProduction : MonoBehaviour
             if (_saveAgain && !SaveBlocked)
             {
                 _saveAgain = false;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                if (string.IsNullOrEmpty(_saveMeasureReason))
+                    _saveMeasureReason = saveMeasureReason;
+#endif
                 if (SaveGame())
                     saved = true;
             }
@@ -1182,7 +1234,7 @@ public class ControllerProduction : MonoBehaviour
                     ref CharactersIDProducedCharacter,
                     ProgressTextureProductionCharacter,
                     ConsumePixelsProductionCharacter,
-                    ref CurPixels,
+                    _pixels,
                     ref BattlePartyCharacterIds,
                     ref ActiveBattlePartySet,
                     ref ActiveBattleStage,
@@ -1288,8 +1340,8 @@ public class ControllerProduction : MonoBehaviour
             Array.Clear(SpentProductionPixel, 0, SpentProductionPixel.Length);
         if (ClearedBattleFloor != null)
             Array.Clear(ClearedBattleFloor, 0, ClearedBattleFloor.Length);
-        if (CurPixels != null)
-            Array.Clear(CurPixels, 0, CurPixels.Length);
+        if (_pixels != null)
+            _pixels.Clear();
         if (ColorProductionPixel != null)
         {
             for (int i = 0; i < ColorProductionPixel.Length; i++)
@@ -5577,19 +5629,14 @@ public class ControllerProduction : MonoBehaviour
 
     void ReturnConsumedPixel(ConsumePixelClass consumePixel)
     {
-        if (consumePixel == null || consumePixel.CurConsumePixelsNum == 0 || CurPixels == null)
+        if (consumePixel == null || consumePixel.CurConsumePixelsNum == 0 || _pixels == null)
             return;
         int r = ColorByte(consumePixel.PixelColor.r);
         int g = ColorByte(consumePixel.PixelColor.g);
         int b = ColorByte(consumePixel.PixelColor.b);
         if (r < 0 || r > 255 || g < 0 || g > 255 || b < 0 || b > 255)
             return;
-        ulong current = CurPixels[r, g, b];
-        ulong add = consumePixel.CurConsumePixelsNum;
-        if (ulong.MaxValue - current < add)
-            CurPixels[r, g, b] = ulong.MaxValue;
-        else
-            CurPixels[r, g, b] = current + add;
+        _pixels.Add(r, g, b, consumePixel.CurConsumePixelsNum);
     }
     //キャラクター生産
     public bool ProductionCharacter(Trigger argTrigger, int argIndex, uint argRepeatNum, out bool ProductionCharacterFlag, out bool RepeatComplete, out bool paintedPixel)
@@ -5624,10 +5671,11 @@ public class ControllerProduction : MonoBehaviour
                 if(ProgressTextureProductionCharacter[argIndex][x,y] == false)
                 {
                     Color color = ProductionCharacterTexture2D.GetPixel(x, y);
-                    if (CurPixels[ColorByte(color.r), ColorByte(color.g), ColorByte(color.b)] > 0)
+                    int red = ColorByte(color.r);
+                    int green = ColorByte(color.g);
+                    int blue = ColorByte(color.b);
+                    if (_pixels.TrySpend(red, green, blue, 1))
                     {
-
-                        CurPixels[ColorByte(color.r), ColorByte(color.g), ColorByte(color.b)]--;
                         ProgressTextureProductionCharacter[argIndex][x, y] = true;
                         foreach(ConsumePixelClass ConsumePixel in ConsumePixelsProductionCharacter[argIndex])
                         {
@@ -5742,7 +5790,7 @@ public class ControllerProduction : MonoBehaviour
 
     void CollectStopPixels(int index, int[] keys, ref int count)
     {
-        if (count >= 3 || CurPixels == null || !CharacterProductionRunning(index))
+        if (count >= 3 || _pixels == null || !CharacterProductionRunning(index))
             return;
         if (ConsumePixelsProductionCharacter == null || index < 0 || index >= ConsumePixelsProductionCharacter.Length)
             return;
@@ -5775,7 +5823,7 @@ public class ControllerProduction : MonoBehaviour
     // キャラ生成の消費リストで、その色の残りが所持より多く、数字が赤くなるとき。
     bool CharacterPixelShort(ConsumePixelClass consumePixel)
     {
-        if (consumePixel == null || CurPixels == null)
+        if (consumePixel == null || _pixels == null)
             return false;
         if (consumePixel.CurConsumePixelsNum >= consumePixel.ToBeCurConsumePixelsNum)
             return false;
@@ -5785,7 +5833,7 @@ public class ControllerProduction : MonoBehaviour
         if (r < 0 || r > 255 || g < 0 || g > 255 || b < 0 || b > 255)
             return false;
         uint remaining = consumePixel.ToBeCurConsumePixelsNum - consumePixel.CurConsumePixelsNum;
-        return CurPixels[r, g, b] < remaining;
+        return _pixels.Get(r, g, b) < remaining;
     }
 
     bool CharacterProductionRunning(int index)
@@ -6725,17 +6773,12 @@ public class ControllerProduction : MonoBehaviour
 
     void GrantWhitePixels(long count)
     {
-        if (count < 1 || CurPixels == null)
+        if (count < 1 || _pixels == null)
             return;
         int r = EnhanceSkillCatalog.WhiteR;
         int g = EnhanceSkillCatalog.WhiteG;
         int b = EnhanceSkillCatalog.WhiteB;
-        ulong add = (ulong)count;
-        ulong have = CurPixels[r, g, b];
-        if (ulong.MaxValue - have < add)
-            CurPixels[r, g, b] = ulong.MaxValue;
-        else
-            CurPixels[r, g, b] = have + add;
+        _pixels.Add(r, g, b, (ulong)count);
     }
 
     void NotifyEnhanceChanged(EnhanceSkillId id)
@@ -6882,11 +6925,11 @@ public class ControllerProduction : MonoBehaviour
 
     void AddPixelsCapped(int r, int g, int b, ulong amount)
     {
-        if (amount == 0 || CurPixels == null)
+        if (amount == 0 || _pixels == null)
             return;
         if (r < 0 || g < 0 || b < 0 || r > 255 || g > 255 || b > 255)
             return;
-        CurPixels[r, g, b] = AddUlong(CurPixels[r, g, b], amount);
+        _pixels.Add(r, g, b, amount);
     }
 
     void ApplyAcademyToAllCharacters()
@@ -7494,36 +7537,36 @@ public class ControllerProduction : MonoBehaviour
 
     public void AddBattlePixels(int r, int g, int b, long count)
     {
-        if (CurPixels == null || count <= 0)
+        if (_pixels == null || count <= 0)
             return;
         if (r < 0 || r > 255 || g < 0 || g > 255 || b < 0 || b > 255)
             return;
-        ulong add = (ulong)count;
-        ulong current = CurPixels[r, g, b];
-        if (ulong.MaxValue - current < add)
-            CurPixels[r, g, b] = ulong.MaxValue;
-        else
-            CurPixels[r, g, b] = current + add;
+        _pixels.Add(r, g, b, (ulong)count);
     }
 
-    // RELEASE_REMOVE_TEST_GRANTS: 設定画面のテストボタン。リリース用ビルドの前に消す。
+    // RELEASE_REMOVE_TEST_GRANTS: 設定画面のテストボタン。エディタと Development Build だけ実行する。
     public void DebugGrantRgb(ulong amount)
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         GrantDebugRgb(ref CurR, ref MaxR, amount);
         GrantDebugRgb(ref CurG, ref MaxG, amount);
         GrantDebugRgb(ref CurB, ref MaxB, amount);
         UpdateRGBProductionScene();
+#endif
     }
 
     // RELEASE_REMOVE_TEST_GRANTS: 階調の全色に足す。バイト全通りに足すとセーブが膨らむ。
     public void DebugGrantAllPixels(ulong amount)
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         GrantGradationPixels(amount);
+#endif
     }
 
     // RELEASE_REMOVE_TEST_GRANTS: 登録済みのモンスター全員に足す。上限は所持数の最大。
     public void DebugGrantOwned(int amount)
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         if (CharactersAll == null || amount <= 0)
             return;
         int cap = BattleBalance != null ? BattleBalance.MaxLives : BattleBalanceConfig.MaxOwnedCount;
@@ -7543,11 +7586,13 @@ public class ControllerProduction : MonoBehaviour
             NoteOwnedMultiplier(character, rateBefore);
         }
         ShowCharacterOwnedNum();
+#endif
     }
 
-    // RELEASE_REMOVE_TEST_GRANTS: 今のセーブを .icsave ファイルにして保存ダイアログを開く。リリース用ビルドの前に消す。
+    // RELEASE_REMOVE_TEST_GRANTS: 今のセーブを .icsave ファイルにして保存ダイアログを開く。エディタと Development Build だけ実行する。
     public void ExportTestSave(Action<string> onDone)
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         if (SaveBlocked)
         {
             if (onDone != null)
@@ -7574,11 +7619,16 @@ public class ControllerProduction : MonoBehaviour
             if (onDone != null)
                 onDone(saved ? "ファイルに書き出しました。" : "ファイルの保存を中止しました。");
         });
+#else
+        if (onDone != null)
+            onDone("このビルドでは実行できません。");
+#endif
     }
 
-    // RELEASE_REMOVE_TEST_GRANTS: 選んだ .icsave を読み込んでセーブに戻す。リリース用ビルドの前に消す。
+    // RELEASE_REMOVE_TEST_GRANTS: 選んだ .icsave を読み込んでセーブに戻す。エディタと Development Build だけ実行する。
     public void ConfirmImportTestSave(Action<string> onDone)
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         if (SaveBlocked)
         {
             if (onDone != null)
@@ -7640,6 +7690,10 @@ public class ControllerProduction : MonoBehaviour
                     onDone(restoredMessage);
             });
         });
+#else
+        if (onDone != null)
+            onDone("このビルドでは実行できません。");
+#endif
     }
 
     static void GrantDebugRgb(ref ulong current, ref ulong max, ulong amount)
@@ -8509,7 +8563,7 @@ public class ControllerProduction : MonoBehaviour
         if (paused)
         {
             Idle.MarkBackground(HospitalState.NowUnixMs());
-            FlushSaveOnLeave();
+            FlushSaveOnLeave("Background");
         }
         else
         {
@@ -8525,7 +8579,7 @@ public class ControllerProduction : MonoBehaviour
         if (!focused)
         {
             Idle.MarkBackground(HospitalState.NowUnixMs());
-            FlushSaveOnLeave();
+            FlushSaveOnLeave("FocusLoss");
         }
         else
         {
@@ -8539,11 +8593,11 @@ public class ControllerProduction : MonoBehaviour
     void OnApplicationQuit()
     {
         Idle.MarkBackground(HospitalState.NowUnixMs());
-        FlushSaveOnLeave();
+        FlushSaveOnLeave("Quit");
     }
 
     // 再生停止・フォーカス喪失でも強化が残るように、病院更新の成否に頼らず必ず保存する。
-    void FlushSaveOnLeave()
+    void FlushSaveOnLeave(string measureReason = null)
     {
         if (!_autosaveReady || SaveBlocked)
             return;
@@ -8561,6 +8615,9 @@ public class ControllerProduction : MonoBehaviour
         }
         _saving = false;
         _saveAgain = false;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        _saveMeasureReason = measureReason;
+#endif
         SaveGame();
     }
 
@@ -8658,7 +8715,7 @@ public class ControllerProduction : MonoBehaviour
 
     public void GrantGradationPixels(ulong amount)
     {
-        if (CurPixels == null || amount == 0 || GameConfig.GRADATION_LEVELS <= 0)
+        if (_pixels == null || amount == 0 || GameConfig.GRADATION_LEVELS <= 0)
             return;
         if (amount > (ulong)long.MaxValue)
             amount = (ulong)long.MaxValue;
@@ -11209,7 +11266,7 @@ public class ControllerProduction : MonoBehaviour
     void RefreshPixelListCounts()
     {
         GameObject content = GameObject.Find("ContentPixelList");
-        if (content == null || CurPixels == null)
+        if (content == null || _pixels == null)
             return;
         for (int i = 0; i < content.transform.childCount; i++)
         {
@@ -11223,7 +11280,7 @@ public class ControllerProduction : MonoBehaviour
                 continue;
             if (r < 0 || r > 255 || g < 0 || g > 255 || b < 0 || b > 255)
                 continue;
-            string count = CurPixels[r, g, b].ToString();
+            string count = _pixels.Get(r, g, b).ToString();
             if (texts[5].text != count)
                 texts[5].text = count;
         }
@@ -11293,7 +11350,7 @@ public class ControllerProduction : MonoBehaviour
                 ArrayShowPixelColorAndNum[R % colNum, G % rowNum].GetComponentsInChildren<Text>()[0].text = RColor.ToString();
                 ArrayShowPixelColorAndNum[R % colNum, G % rowNum].GetComponentsInChildren<Text>()[2].text = GColor.ToString();
                 ArrayShowPixelColorAndNum[R % colNum, G % rowNum].GetComponentsInChildren<Text>()[4].text = BColor.ToString();
-                ArrayShowPixelColorAndNum[R % colNum, G % rowNum].GetComponentsInChildren<Text>()[5].text = CurPixels[RColor, GColor, BColor].ToString();
+                ArrayShowPixelColorAndNum[R % colNum, G % rowNum].GetComponentsInChildren<Text>()[5].text = _pixels.Get(RColor, GColor, BColor).ToString();
                 StylePixelListCard(ArrayShowPixelColorAndNum[R % colNum, G % rowNum]);
             }
 
@@ -11676,7 +11733,7 @@ public class ControllerProduction : MonoBehaviour
         if (g > 255) g = 255;
         if (b > 255) b = 255;
 
-        ulong stock = CurPixels[r, g, b];
+        ulong stock = _pixels.Get(r, g, b);
         uint add = PixelYield(argIndex);
         ulong after = stock > ulong.MaxValue - add ? ulong.MaxValue : stock + add;
         label.text = "在庫 " + stock.ToString() + " → " + after.ToString();
@@ -13181,7 +13238,7 @@ public class ControllerProduction : MonoBehaviour
         int r = ColorByte(consumePixel.PixelColor.r);
         int g = ColorByte(consumePixel.PixelColor.g);
         int b = ColorByte(consumePixel.PixelColor.b);
-        string progress = consumePixel.CurConsumePixelsNum.ToString() + " / " + consumePixel.ToBeCurConsumePixelsNum.ToString() + " / " + CurPixels[r, g, b].ToString();
+        string progress = consumePixel.CurConsumePixelsNum.ToString() + " / " + consumePixel.ToBeCurConsumePixelsNum.ToString() + " / " + _pixels.Get(r, g, b).ToString();
         if (texts[5].text != progress)
             texts[5].text = progress;
         bool shortPixels = CharacterPixelShort(consumePixel);
@@ -16011,20 +16068,14 @@ public class ControllerProduction : MonoBehaviour
 
     void GrantProduciblePixels(ulong amount)
     {
-        if (amount == 0 || CurPixels == null)
+        if (amount == 0 || _pixels == null)
             return;
         for (int r = 0; r < ProducibleChannels.Length; r++)
         {
             for (int g = 0; g < ProducibleChannels.Length; g++)
             {
                 for (int b = 0; b < ProducibleChannels.Length; b++)
-                {
-                    int red = ProducibleChannels[r];
-                    int green = ProducibleChannels[g];
-                    int blue = ProducibleChannels[b];
-                    ulong stock = CurPixels[red, green, blue];
-                    CurPixels[red, green, blue] = stock > ulong.MaxValue - amount ? ulong.MaxValue : stock + amount;
-                }
+                    _pixels.Add(ProducibleChannels[r], ProducibleChannels[g], ProducibleChannels[b], amount);
             }
         }
     }
@@ -16041,9 +16092,9 @@ public class ControllerProduction : MonoBehaviour
 
     ulong PixelStock(int r, int g, int b)
     {
-        if (CurPixels == null || r < 0 || g < 0 || b < 0 || r > 255 || g > 255 || b > 255)
+        if (_pixels == null || r < 0 || g < 0 || b < 0 || r > 255 || g > 255 || b > 255)
             return 0;
-        return CurPixels[r, g, b];
+        return _pixels.Get(r, g, b);
     }
 
     ulong LowestPrimaryPixel()
@@ -17076,7 +17127,7 @@ public class ControllerProduction : MonoBehaviour
 
     public bool ClaimStoryRewards()
     {
-        if (Story == null || CurPixels == null)
+        if (Story == null || _pixels == null)
             return false;
         if (Story.UnclaimedCount() <= 0)
             return false;
@@ -17119,7 +17170,7 @@ public class ControllerProduction : MonoBehaviour
 
     ulong[] CaptureGradationPixels(int[] colors)
     {
-        if (colors == null || colors.Length == 0 || CurPixels == null)
+        if (colors == null || colors.Length == 0 || _pixels == null)
             return new ulong[0];
         ulong[] counts = new ulong[colors.Length * colors.Length * colors.Length];
         int index = 0;
@@ -17128,7 +17179,7 @@ public class ControllerProduction : MonoBehaviour
             for (int g = 0; g < colors.Length; g++)
             {
                 for (int b = 0; b < colors.Length; b++)
-                    counts[index++] = CurPixels[colors[r], colors[g], colors[b]];
+                    counts[index++] = _pixels.Get(colors[r], colors[g], colors[b]);
             }
         }
         return counts;
@@ -17136,7 +17187,7 @@ public class ControllerProduction : MonoBehaviour
 
     void RestoreGradationPixels(int[] colors, ulong[] counts)
     {
-        if (colors == null || counts == null || CurPixels == null)
+        if (colors == null || counts == null || _pixels == null)
             return;
         int index = 0;
         for (int r = 0; r < colors.Length; r++)
@@ -17147,7 +17198,7 @@ public class ControllerProduction : MonoBehaviour
                 {
                     if (index >= counts.Length)
                         return;
-                    CurPixels[colors[r], colors[g], colors[b]] = counts[index++];
+                    _pixels.Set(colors[r], colors[g], colors[b], counts[index++]);
                 }
             }
         }
@@ -18205,14 +18256,14 @@ public class ControllerProduction : MonoBehaviour
                     character.RestoreStock(moment.Stocks[i].Stock, moment.Stocks[i].OwnedMax);
             }
         }
-        if (moment.Pixels != null && CurPixels != null)
+        if (moment.Pixels != null && _pixels != null)
         {
             for (int i = 0; i < moment.Pixels.Length; i++)
             {
                 MessagePixelSnap pixel = moment.Pixels[i];
                 if (pixel.R < 0 || pixel.G < 0 || pixel.B < 0 || pixel.R > 255 || pixel.G > 255 || pixel.B > 255)
                     continue;
-                CurPixels[pixel.R, pixel.G, pixel.B] = pixel.Count;
+                _pixels.Set(pixel.R, pixel.G, pixel.B, pixel.Count);
             }
         }
         if (_messages != null && moment.Messages != null)
@@ -18359,7 +18410,7 @@ public class ControllerProduction : MonoBehaviour
 
     void RememberPixel(List<MessagePixelSnap> pixels, int r, int g, int b)
     {
-        if (CurPixels == null || r < 0 || g < 0 || b < 0 || r > 255 || g > 255 || b > 255)
+        if (_pixels == null || r < 0 || g < 0 || b < 0 || r > 255 || g > 255 || b > 255)
             return;
         for (int i = 0; i < pixels.Count; i++)
         {
@@ -18370,7 +18421,7 @@ public class ControllerProduction : MonoBehaviour
         snap.R = r;
         snap.G = g;
         snap.B = b;
-        snap.Count = CurPixels[r, g, b];
+        snap.Count = _pixels.Get(r, g, b);
         pixels.Add(snap);
     }
 
@@ -18386,14 +18437,12 @@ public class ControllerProduction : MonoBehaviour
 
     void SpendPixel(int r, int g, int b, long count)
     {
-        if (count <= 0 || CurPixels == null)
+        if (count <= 0 || _pixels == null)
             return;
         if (r < 0 || g < 0 || b < 0 || r > 255 || g > 255 || b > 255)
             throw new System.InvalidOperationException("ピクセルの色がありません");
-        ulong need = (ulong)count;
-        if (CurPixels[r, g, b] < need)
+        if (!_pixels.TrySpend(r, g, b, (ulong)count))
             throw new System.InvalidOperationException("ピクセルが足りません");
-        CurPixels[r, g, b] -= need;
     }
 
     bool OwnedClips(uint characterId, long count)

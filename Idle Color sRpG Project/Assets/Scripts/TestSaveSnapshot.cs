@@ -13,6 +13,7 @@ public static class TestSaveSnapshot
 
     public static bool TryBuild(out byte[] body, out string message)
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         body = null;
         message = "";
         string live = Path.Combine(Application.persistentDataPath, "ICS.csv");
@@ -56,10 +57,16 @@ public static class TestSaveSnapshot
             return false;
         }
         return true;
+#else
+        body = null;
+        message = "";
+        return false;
+#endif
     }
 
     public static bool CanApply(byte[] zip, out string message)
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         message = "";
         string temp;
         if (!TryWriteCsv(zip, out temp, out message))
@@ -70,10 +77,15 @@ public static class TestSaveSnapshot
         if (!ok)
             message = "このファイルはセーブとして読めません。";
         return ok;
+#else
+        message = "";
+        return false;
+#endif
     }
 
     public static bool Apply(byte[] zip, out string message)
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         if (!CanApply(zip, out message))
             return false;
 
@@ -104,6 +116,10 @@ public static class TestSaveSnapshot
         bool applied = ReplaceLive(csv, Path.Combine(extracted, "Character", "Custom"), Path.Combine(extracted, "Character", "Shared"), Path.Combine(extracted, "ShareStages"), out message);
         TryDeleteDirectory(extracted);
         return applied;
+#else
+        message = "";
+        return false;
+#endif
     }
 
     static bool ReplaceLive(string csvSource, string customSource, string sharedSource, string stageSource, out string message)

@@ -23,6 +23,7 @@ public class TestSaveFiles : MonoBehaviour
 
     public static void Save(byte[] body, string baseName, Action<bool> onDone)
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         if (body == null || body.Length == 0)
         {
             if (onDone != null)
@@ -77,11 +78,16 @@ public class TestSaveFiles : MonoBehaviour
         if (onDone != null)
             onDone(false);
 #endif
+#else
+        if (onDone != null)
+            onDone(false);
+#endif
     }
 
     // 選んだらパス。キャンセルは空文字。この環境で開けないときは null。
     public static void Pick(Action<string> onPicked)
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         Ensure();
         _instance._onPicked = onPicked;
         _instance._waiting = true;
@@ -101,6 +107,10 @@ public class TestSaveFiles : MonoBehaviour
         }
 #else
         _instance.Finish(null);
+#endif
+#else
+        if (onPicked != null)
+            onPicked(null);
 #endif
     }
 

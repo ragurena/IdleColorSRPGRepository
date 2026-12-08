@@ -210,7 +210,8 @@ public sealed class SettingsBoard
         _saveStatus.color = new Color(0.78f, 0.80f, 0.84f, 1f);
         StretchTop(_saveStatus.rectTransform, 24f, 24f, 1512f, 48f);
 
-        // RELEASE_REMOVE_TEST_GRANTS: 設定画面下部のテストボタン。リリース用ビルドの前に消す。
+        // RELEASE_REMOVE_TEST_GRANTS: 設定画面下部のテストボタン。エディタと Development Build だけ作る。
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         Text testLabel = CreateText("TextSettingsTest", _root.transform, 22, TextAnchor.MiddleCenter);
         testLabel.text = "テスト用";
         testLabel.color = new Color(0.95f, 0.72f, 0.45f, 1f);
@@ -220,6 +221,7 @@ public sealed class SettingsBoard
         PlaceTestButton("ButtonSettingsTestOwned", "所持数+10", 2, 3, 140f, onAddOwned);
         PlaceTestButton("ButtonSettingsTestExportSave", "ファイル出力", 0, 2, 28f, onExportSave);
         PlaceTestButton("ButtonSettingsTestImportSave", "ファイル読込", 1, 2, 28f, onImportSave);
+#endif
 
         Paint();
         PaintAdConfirm();
