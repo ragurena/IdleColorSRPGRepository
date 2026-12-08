@@ -111,6 +111,15 @@ public class ControllerBattleClass : MonoBehaviour
     static readonly Color HeaderBackColor = new Color(0f, 0f, 0f, 1f);
     static readonly Color HeaderRecordColor = new Color(0.40f, 0.41f, 0.44f, 1f);
     static readonly Color HeaderFillColor = new Color(0.22f, 0.50f, 0.26f, 1f);
+    static readonly Color ExpGaugeFillColor = new Color(0.25f, 0.82f, 0.28f, 1f);
+    static readonly Color ExpGaugeFlashColor = new Color(0.85f, 1f, 0.55f, 1f);
+    static readonly Color HpGaugeTrackColor = new Color(0.28f, 0.05f, 0.05f, 1f);
+    static readonly Color HpGaugeFillColor = new Color(0.92f, 0.16f, 0.14f, 1f);
+    static readonly Color HpGaugeWarnBright = new Color(1f, 0.42f, 0.38f, 1f);
+    static readonly Color HpGaugeWarnTrack = new Color(0.72f, 0.12f, 0.10f, 1f);
+    const float HpWarnRatio = 0.2f;
+    const float HpCriticalRatio = 0.1f;
+    const float HpWarnBlinkSeconds = 1.25f / 1.1f;
     int _battleSpeed = 1;
     // 画面をつけたままの放置ポップアップ中。選んでいた倍率は _battleSpeed に残し、進行だけ通常にする
     bool _screenIdleSpeed;
@@ -135,11 +144,28 @@ public class ControllerBattleClass : MonoBehaviour
     readonly List<BattleUnit> _units = new List<BattleUnit>();
     readonly List<BattleUnit> _expPopUnits = new List<BattleUnit>();
     readonly List<long> _expPopAmounts = new List<long>();
+    readonly List<BattleUnit> _rgbPopUnits = new List<BattleUnit>();
+    readonly List<int> _rgbPopChannels = new List<int>();
+    readonly List<long> _rgbPopAmounts = new List<long>();
+    readonly List<ExpLevelMotion> _expLevelMotions = new List<ExpLevelMotion>();
     readonly Dictionary<uint, Sprite> _sprites = new Dictionary<uint, Sprite>();
     readonly Dictionary<uint, int> _spriteTex = new Dictionary<uint, int>();
     CellView[,] _allies;
     CellView[,] _enemies;
     Image[] _battlePeople;
+
+    class ExpLevelMotion
+    {
+        public uint CharacterId;
+        public float Elapsed;
+        public float FromRatio;
+        public float AfterRatio;
+        public int LevelFrom;
+        public int LevelTo;
+        public long FromNeed;
+        public long AfterExp;
+        public long AfterNeed;
+    }
 
     class FrontSlot
     {
@@ -151,6 +177,7 @@ public class ControllerBattleClass : MonoBehaviour
         public Text HpText;
         public Slider Exp;
         public Text ExpText;
+        public Image ExpFlash;
     }
 
     class CellView
@@ -161,6 +188,7 @@ public class ControllerBattleClass : MonoBehaviour
         public Text Lives;
         public Slider Hp;
         public Slider Exp;
+        public Image ExpFlash;
         public Vector2 Home;
     }
 
@@ -291,6 +319,10 @@ public class ControllerBattleClass : MonoBehaviour
         _logs.Clear();
         _expPopUnits.Clear();
         _expPopAmounts.Clear();
+        _rgbPopUnits.Clear();
+        _rgbPopChannels.Clear();
+        _rgbPopAmounts.Clear();
+        ClearExpLevelMotions();
         _stop = false;
         _alliesVisible = true;
         _alliesEntered = false;
@@ -861,6 +893,7 @@ public class ControllerBattleClass : MonoBehaviour
         Hide();
         _production.ReturnFromBattle();
         ClearBattleFloats();
+        ClearExpLevelMotions();
     }
 
     public AllyAuthorship[] AllyAuthorships()
@@ -1108,7 +1141,35 @@ public class ControllerBattleClass : MonoBehaviour
         _expPopAmounts.Add(exp);
     }
 
-    // ダメージは受けたキャラの右、真ん中の高さから浮かぶ。経験値は味方の右下に出て、その場で消える。
+    void QueueRgbFloat(BattleUnit source, CharacterAttribute attribute, long amount)
+    {
+        if (source == null || amount <= 0)
+            return;
+        long r;
+        long g;
+        long b;
+        BattleRewardCalculator.SplitRgb(attribute, amount, out r, out g, out b);
+        if (r > 0)
+        {
+            _rgbPopUnits.Add(source);
+            _rgbPopChannels.Add(0);
+            _rgbPopAmounts.Add(r);
+        }
+        if (g > 0)
+        {
+            _rgbPopUnits.Add(source);
+            _rgbPopChannels.Add(1);
+            _rgbPopAmounts.Add(g);
+        }
+        if (b > 0)
+        {
+            _rgbPopUnits.Add(source);
+            _rgbPopChannels.Add(2);
+            _rgbPopAmounts.Add(b);
+        }
+    }
+
+    // ダメージは受けたキャラの右、真ん中の高さから浮かぶ。経験値とRGBは右下に出て、その場で消える。
     void ShowBattleFloats(BattleAttackResult step)
     {
         if (step.Acted && step.Target != null && step.Damage > 0)
@@ -1125,14 +1186,436 @@ public class ControllerBattleClass : MonoBehaviour
         }
         _expPopUnits.Clear();
         _expPopAmounts.Clear();
+        for (int i = 0; i < _rgbPopUnits.Count; i++)
+        {
+            CellView cell = CellOf(_rgbPopUnits[i]);
+            if (cell != null && cell.Image != null)
+                BattleFloatText.ShowRgb(cell.Image.rectTransform, _rgbPopChannels[i], _rgbPopAmounts[i]);
+        }
+        _rgbPopUnits.Clear();
+        _rgbPopChannels.Clear();
+        _rgbPopAmounts.Clear();
     }
 
     void ClearBattleFloats()
     {
         _expPopUnits.Clear();
         _expPopAmounts.Clear();
+        _rgbPopUnits.Clear();
+        _rgbPopChannels.Clear();
+        _rgbPopAmounts.Clear();
         if (_root != null)
             BattleFloatText.Clear(_root.transform);
+    }
+
+    void ClearExpLevelMotions()
+    {
+        for (int i = 0; i < _expLevelMotions.Count; i++)
+        {
+            ExpLevelMotion motion = _expLevelMotions[i];
+            if (motion == null)
+                continue;
+            ResetExpGaugeFx(FindAllyCellExp(motion.CharacterId), FindAllyCellExpFlash(motion.CharacterId));
+            FrontSlot slot = FindFrontExpSlot(motion.CharacterId);
+            if (slot != null)
+                ResetExpGaugeFx(slot.Exp, slot.ExpFlash);
+        }
+        _expLevelMotions.Clear();
+    }
+
+    void BeginExpLevelMotion(uint characterId, float fromRatio, float afterRatio, int levelFrom, int levelTo, long fromNeed, long afterExp, long afterNeed)
+    {
+        if (characterId == 0 || levelTo <= levelFrom)
+            return;
+        if (fromRatio < 0f)
+            fromRatio = 0f;
+        if (fromRatio > 1f)
+            fromRatio = 1f;
+        if (afterRatio < 0f)
+            afterRatio = 0f;
+        if (afterRatio > 1f)
+            afterRatio = 1f;
+        if (fromNeed < 1)
+            fromNeed = 1;
+        if (afterNeed < 1)
+            afterNeed = 1;
+        if (afterExp < 0)
+            afterExp = 0;
+        for (int i = _expLevelMotions.Count - 1; i >= 0; i--)
+        {
+            if (_expLevelMotions[i] != null && _expLevelMotions[i].CharacterId == characterId)
+                _expLevelMotions.RemoveAt(i);
+        }
+        ExpLevelMotion motion = new ExpLevelMotion();
+        motion.CharacterId = characterId;
+        motion.Elapsed = 0f;
+        motion.FromRatio = fromRatio;
+        motion.AfterRatio = afterRatio;
+        motion.LevelFrom = levelFrom < 1 ? 1 : levelFrom;
+        motion.LevelTo = levelTo < motion.LevelFrom ? motion.LevelFrom : levelTo;
+        motion.FromNeed = fromNeed;
+        motion.AfterExp = afterExp;
+        motion.AfterNeed = afterNeed;
+        _expLevelMotions.Add(motion);
+        ApplyExpLevelMotion(motion);
+    }
+
+    void TickHpWarnBlink()
+    {
+        TickHpWarnSide(_allies, true);
+        TickHpWarnSide(_enemies, false);
+        if (!_showFrontStatus || _frontBody == null || !_frontBody.activeSelf)
+            return;
+        for (int i = 0; i < _frontSlots.Length && i < _frontUnits.Count; i++)
+        {
+            FrontSlot slot = _frontSlots[i];
+            BattleUnit unit = _frontUnits[i];
+            if (slot == null || slot.Root == null || !slot.Root.activeSelf || unit == null)
+                continue;
+            PaintHpWarn(slot.Hp, unit.Hp, unit.HpMax);
+        }
+    }
+
+    void TickHpWarnSide(CellView[,] cells, bool ally)
+    {
+        if (cells == null)
+            return;
+        int size = _config != null ? _config.FormationSize : 0;
+        for (int x = 1; x <= size; x++)
+        {
+            for (int y = 1; y <= size; y++)
+            {
+                CellView view = cells[x, y];
+                if (view == null || view.Hp == null || !view.Hp.gameObject.activeSelf)
+                    continue;
+                if (ally && !_alliesVisible)
+                {
+                    ResetHpWarn(view.Hp);
+                    continue;
+                }
+                BattleUnit unit = FindLiving(ally, x, y);
+                if (unit == null)
+                {
+                    ResetHpWarn(view.Hp);
+                    continue;
+                }
+                PaintHpWarn(view.Hp, unit.Hp, unit.HpMax);
+            }
+        }
+    }
+
+    void PaintHpWarn(Slider gauge, long hp, long hpMax)
+    {
+        if (gauge == null)
+            return;
+        if (hpMax < 1 || hp < 0)
+        {
+            ResetHpWarn(gauge);
+            return;
+        }
+        float ratio = (float)((double)hp / hpMax);
+        if (ratio > HpWarnRatio)
+        {
+            ResetHpWarn(gauge);
+            return;
+        }
+        float period = HpWarnBlinkSeconds;
+        if (ratio < HpCriticalRatio)
+            period *= 0.5f;
+        if (period < 0.05f)
+            period = 0.05f;
+        float wave = Mathf.Sin(Time.unscaledTime * (Mathf.PI * 2f / period)) * 0.5f + 0.5f;
+        Image fill = FindGaugeFill(gauge);
+        Image track = gauge.targetGraphic as Image;
+        if (track == null)
+            track = gauge.GetComponent<Image>();
+        if (fill != null)
+            fill.color = Color.Lerp(HpGaugeFillColor, HpGaugeWarnBright, wave);
+        if (track != null)
+            track.color = Color.Lerp(HpGaugeTrackColor, HpGaugeWarnTrack, wave);
+    }
+
+    static void ResetHpWarn(Slider gauge)
+    {
+        if (gauge == null)
+            return;
+        Image fill = FindGaugeFill(gauge);
+        Image track = gauge.targetGraphic as Image;
+        if (track == null)
+            track = gauge.GetComponent<Image>();
+        if (fill != null)
+            fill.color = HpGaugeFillColor;
+        if (track != null)
+            track.color = HpGaugeTrackColor;
+    }
+
+    void TickExpLevelMotions()
+    {
+        if (_expLevelMotions.Count == 0)
+            return;
+        float step = Time.deltaTime * BattleSpeed();
+        if (step < 0f)
+            step = 0f;
+        for (int i = _expLevelMotions.Count - 1; i >= 0; i--)
+        {
+            ExpLevelMotion motion = _expLevelMotions[i];
+            if (motion == null)
+            {
+                _expLevelMotions.RemoveAt(i);
+                continue;
+            }
+            motion.Elapsed += step;
+            LevelGaugeMotion.Sample sample = SampleExpLevelMotion(motion);
+            ApplyExpLevelMotion(motion, sample);
+            if (sample.Done)
+                _expLevelMotions.RemoveAt(i);
+        }
+    }
+
+    static LevelGaugeMotion.Sample SampleExpLevelMotion(ExpLevelMotion motion)
+    {
+        return LevelGaugeMotion.Evaluate(
+            motion.Elapsed,
+            true,
+            motion.FromRatio,
+            motion.AfterRatio,
+            motion.LevelFrom,
+            motion.LevelTo);
+    }
+
+    void ApplyExpLevelMotion(ExpLevelMotion motion)
+    {
+        ApplyExpLevelMotion(motion, SampleExpLevelMotion(motion));
+    }
+
+    void ApplyExpLevelMotion(ExpLevelMotion motion, LevelGaugeMotion.Sample sample)
+    {
+        if (motion == null)
+            return;
+        BattleUnit unit = FindLivingAllyByCharacter(motion.CharacterId);
+        CellView cell = unit != null ? CellOf(unit) : null;
+        if (cell != null)
+        {
+            PaintExpGaugeVisual(cell.Exp, cell.ExpFlash, sample);
+            if (cell.Lives != null && unit != null)
+                cell.Lives.text = BattleCellLabel(unit, sample.Level);
+        }
+        FrontSlot slot = FindFrontExpSlot(motion.CharacterId);
+        if (slot == null || slot.Root == null || !slot.Root.activeSelf)
+            return;
+        PaintExpGaugeVisual(slot.Exp, slot.ExpFlash, sample);
+        PaintFrontExpMotionTexts(slot, sample, motion);
+    }
+
+    void PaintAllyExpCell(CellView view, BattleUnit unit)
+    {
+        if (view == null || unit == null)
+            return;
+        ExpLevelMotion motion = FindExpLevelMotion(unit.CharacterId);
+        if (motion != null)
+        {
+            LevelGaugeMotion.Sample sample = SampleExpLevelMotion(motion);
+            PaintExpGaugeVisual(view.Exp, view.ExpFlash, sample);
+            if (view.Lives != null)
+                view.Lives.text = BattleCellLabel(unit, sample.Level);
+            return;
+        }
+        long exp = 0;
+        long expMax = 0;
+        CharacterClass character = _production != null ? _production.GetCharacter(unit.CharacterId) : null;
+        if (character != null)
+        {
+            exp = (long)character.Exp;
+            expMax = (long)character.ExpMax;
+        }
+        SetGauge(view.Exp, exp, expMax);
+        ResetExpGaugeFx(view.Exp, view.ExpFlash);
+        if (view.Lives != null)
+            view.Lives.text = BattleCellLabel(unit);
+    }
+
+    void PaintAllyExpFront(FrontSlot slot, BattleUnit unit, CharacterClass character, long level)
+    {
+        if (slot == null || unit == null)
+            return;
+        ExpLevelMotion motion = FindExpLevelMotion(unit.CharacterId);
+        if (motion != null)
+        {
+            LevelGaugeMotion.Sample sample = SampleExpLevelMotion(motion);
+            PaintExpGaugeVisual(slot.Exp, slot.ExpFlash, sample);
+            PaintFrontExpMotionTexts(slot, sample, motion);
+            return;
+        }
+
+        if (slot.Info != null)
+        {
+            slot.Info.text = "Lv" + FrontEmphasis(UiNumber.Format(level));
+            LayoutFrontInfo(slot);
+        }
+
+        long exp = 0;
+        long need = 1;
+        if (character != null)
+        {
+            exp = (long)character.Exp;
+            need = (long)character.ExpMax;
+            if (need < 1 && _config != null)
+                need = _config.ExpToNext((long)character.Level, character.LevelExpBase(), character.Size, character.EasyLevelExp());
+        }
+        else if (_config != null)
+            need = _config.ExpToNext(unit.Level, unit.OpaquePixels, unit.Size);
+        if (need < 1)
+            need = 1;
+        SetGauge(slot.Exp, exp, need);
+        ResetExpGaugeFx(slot.Exp, slot.ExpFlash);
+        if (slot.ExpText != null)
+            slot.ExpText.text = UiNumber.Format(exp) + " / " + UiNumber.Format(need);
+    }
+
+    void PaintFrontExpMotionTexts(FrontSlot slot, LevelGaugeMotion.Sample sample, ExpLevelMotion motion)
+    {
+        if (slot == null || motion == null)
+            return;
+        if (slot.Info != null)
+        {
+            slot.Info.text = "Lv" + FrontEmphasis(UiNumber.Format(sample.Level));
+            LayoutFrontInfo(slot);
+        }
+        if (slot.ExpText == null)
+            return;
+        bool finalLevel = sample.Level >= motion.LevelTo;
+        long need = finalLevel ? motion.AfterNeed : motion.FromNeed;
+        if (need < 1)
+            need = 1;
+        long exp = (long)System.Math.Round(sample.Edge * need);
+        if (exp < 0)
+            exp = 0;
+        if (exp > need)
+            exp = need;
+        if (finalLevel && sample.Done)
+            exp = motion.AfterExp;
+        slot.ExpText.text = UiNumber.Format(exp) + " / " + UiNumber.Format(need);
+    }
+
+    static void LayoutFrontInfo(FrontSlot slot)
+    {
+        if (slot == null || slot.Info == null)
+            return;
+        RectTransform infoRect = slot.Info.rectTransform;
+        float infoW = slot.Info.preferredWidth;
+        if (infoW < 36f)
+            infoW = 36f;
+        infoRect.sizeDelta = new Vector2(infoW, 30f);
+        if (slot.Stock == null)
+            return;
+        const float gap = 8f;
+        RectTransform stockRect = slot.Stock.rectTransform;
+        float stockLeft = infoRect.anchoredPosition.x + infoW + gap;
+        stockRect.offsetMin = new Vector2(stockLeft, -30f);
+        stockRect.offsetMax = new Vector2(-2f, 0f);
+    }
+
+    void PaintExpGaugeVisual(Slider gauge, Image flash, LevelGaugeMotion.Sample sample)
+    {
+        if (gauge == null)
+            return;
+        if (flash == null)
+            flash = FindGaugeFlash(gauge);
+        float amount = sample.Edge;
+        if (amount < 0f)
+            amount = 0f;
+        if (amount > 1f)
+            amount = 1f;
+        gauge.SetValueWithoutNotify(amount);
+        Image fill = FindGaugeFill(gauge);
+        float bulge = LevelGaugeMotion.Bulge(sample.Flash);
+        RectTransform track = gauge.GetComponent<RectTransform>();
+        if (track != null)
+        {
+            if (bulge > 0.001f)
+            {
+                float scale = 1f + LevelGaugeMotion.FlashBulge * bulge;
+                track.localScale = new Vector3(scale, 1f + LevelGaugeMotion.FlashBulge * 0.7f * bulge, 1f);
+            }
+            else
+                track.localScale = Vector3.one;
+        }
+        if (fill != null)
+            fill.color = Color.Lerp(ExpGaugeFillColor, ExpGaugeFlashColor, bulge);
+        if (flash != null)
+        {
+            flash.enabled = bulge > 0.02f;
+            flash.color = new Color(ExpGaugeFlashColor.r, ExpGaugeFlashColor.g, ExpGaugeFlashColor.b, 0.55f * bulge);
+        }
+    }
+
+    void ResetExpGaugeFx(Slider gauge, Image flash)
+    {
+        if (gauge != null)
+        {
+            RectTransform track = gauge.GetComponent<RectTransform>();
+            if (track != null)
+                track.localScale = Vector3.one;
+            Image fill = FindGaugeFill(gauge);
+            if (fill != null)
+                fill.color = ExpGaugeFillColor;
+        }
+        if (flash != null)
+        {
+            flash.enabled = false;
+            flash.color = new Color(ExpGaugeFlashColor.r, ExpGaugeFlashColor.g, ExpGaugeFlashColor.b, 0f);
+        }
+    }
+
+    ExpLevelMotion FindExpLevelMotion(uint characterId)
+    {
+        for (int i = 0; i < _expLevelMotions.Count; i++)
+        {
+            ExpLevelMotion motion = _expLevelMotions[i];
+            if (motion != null && motion.CharacterId == characterId)
+                return motion;
+        }
+        return null;
+    }
+
+    BattleUnit FindLivingAllyByCharacter(uint characterId)
+    {
+        if (characterId == 0)
+            return null;
+        for (int i = 0; i < _units.Count; i++)
+        {
+            BattleUnit unit = _units[i];
+            if (unit != null && unit.IsAlly && unit.IsLiving() && unit.CharacterId == characterId)
+                return unit;
+        }
+        return null;
+    }
+
+    Slider FindAllyCellExp(uint characterId)
+    {
+        BattleUnit unit = FindLivingAllyByCharacter(characterId);
+        CellView cell = unit != null ? CellOf(unit) : null;
+        return cell != null ? cell.Exp : null;
+    }
+
+    Image FindAllyCellExpFlash(uint characterId)
+    {
+        BattleUnit unit = FindLivingAllyByCharacter(characterId);
+        CellView cell = unit != null ? CellOf(unit) : null;
+        return cell != null ? cell.ExpFlash : null;
+    }
+
+    FrontSlot FindFrontExpSlot(uint characterId)
+    {
+        if (characterId == 0 || _frontSlots == null)
+            return null;
+        for (int i = 0; i < _frontUnits.Count && i < _frontSlots.Length; i++)
+        {
+            BattleUnit unit = _frontUnits[i];
+            if (unit != null && unit.CharacterId == characterId)
+                return _frontSlots[i];
+        }
+        return null;
     }
 
     void ClearDropCue()
@@ -2064,32 +2547,33 @@ public class ControllerBattleClass : MonoBehaviour
                 bool showExp = unit.IsAlly;
                 SetMetersVisible(view, true, showExp);
                 LayoutMeters(view, showExp);
-                view.Lives.text = BattleCellLabel(unit);
                 SetGauge(view.Hp, unit.Hp, unit.HpMax);
+                PaintHpWarn(view.Hp, unit.Hp, unit.HpMax);
                 if (showExp)
-                {
-                    long exp = 0;
-                    long expMax = 0;
-                    CharacterClass character = _production.GetCharacter(unit.CharacterId);
-                    if (character != null)
-                    {
-                        exp = (long)character.Exp;
-                        expMax = (long)character.ExpMax;
-                    }
-                    SetGauge(view.Exp, exp, expMax);
-                }
+                    PaintAllyExpCell(view, unit);
+                else
+                    view.Lives.text = BattleCellLabel(unit);
             }
         }
     }
 
     string BattleCellLabel(BattleUnit unit)
     {
-        int level = unit.Level;
-        if (unit.IsAlly && _production != null)
+        return BattleCellLabel(unit, -1);
+    }
+
+    string BattleCellLabel(BattleUnit unit, int levelOverride)
+    {
+        int level = levelOverride;
+        if (level < 1)
         {
-            CharacterClass character = _production.GetCharacter(unit.CharacterId);
-            if (character != null && character.ID == unit.CharacterId)
-                level = character.Level > int.MaxValue ? int.MaxValue : (int)character.Level;
+            level = unit.Level;
+            if (unit.IsAlly && _production != null)
+            {
+                CharacterClass character = _production.GetCharacter(unit.CharacterId);
+                if (character != null && character.ID == unit.CharacterId)
+                    level = character.Level > int.MaxValue ? int.MaxValue : (int)character.Level;
+            }
         }
         if (level < 1)
             level = 1;
@@ -2211,6 +2695,8 @@ public class ControllerBattleClass : MonoBehaviour
         TickRushTimer();
         TickDrops();
         TickQuestBannerMarquee();
+        TickExpLevelMotions();
+        TickHpWarnBlink();
         if (_questBoard != null)
             _questBoard.Tick();
         if (_messages != null)
@@ -3011,12 +3497,13 @@ public class ControllerBattleClass : MonoBehaviour
         stockRect.offsetMax = new Vector2(-2f, 0f);
         slot.Stock = stock;
 
-        slot.Hp = CreateGauge("Hp", root.transform, new Color(0.28f, 0.05f, 0.05f, 1f), new Color(0.92f, 0.16f, 0.14f, 1f));
+        slot.Hp = CreateGauge("Hp", root.transform, HpGaugeTrackColor, HpGaugeFillColor);
         PlaceFrontBarFromBottom(slot.Hp.GetComponent<RectTransform>(), 18f, 24f);
         slot.HpText = CreateFrontValue(slot.Hp.transform, 17);
 
-        slot.Exp = CreateGauge("Exp", root.transform, new Color(0.05f, 0.22f, 0.08f, 1f), new Color(0.25f, 0.82f, 0.28f, 1f));
+        slot.Exp = CreateGauge("Exp", root.transform, new Color(0.05f, 0.22f, 0.08f, 1f), ExpGaugeFillColor);
         PlaceFrontBarFromBottom(slot.Exp.GetComponent<RectTransform>(), 0f, 18f);
+        slot.ExpFlash = FindGaugeFlash(slot.Exp);
         slot.ExpText = CreateFrontValue(slot.Exp.transform, 14);
 
         root.SetActive(false);
@@ -3296,24 +3783,6 @@ public class ControllerBattleClass : MonoBehaviour
             eight = character.Stock.Eight;
             half = character.Stock.Half;
         }
-        if (slot.Info != null)
-        {
-            slot.Info.text = "Lv" + FrontEmphasis(UiNumber.Format(level));
-            RectTransform infoRect = slot.Info.rectTransform;
-            float infoW = slot.Info.preferredWidth;
-            if (infoW < 36f)
-                infoW = 36f;
-            infoRect.sizeDelta = new Vector2(infoW, 30f);
-            if (slot.Stock != null)
-            {
-                // Lv との間は半角スペース程度。
-                const float gap = 8f;
-                RectTransform stockRect = slot.Stock.rectTransform;
-                float stockLeft = infoRect.anchoredPosition.x + infoW + gap;
-                stockRect.offsetMin = new Vector2(stockLeft, -30f);
-                stockRect.offsetMax = new Vector2(-2f, 0f);
-            }
-        }
         if (slot.Stock != null)
         {
             slot.Stock.text = "×1: " + FrontStockNumber(UiNumber.Format(full))
@@ -3322,25 +3791,11 @@ public class ControllerBattleClass : MonoBehaviour
         }
 
         SetGauge(slot.Hp, unit.Hp, unit.HpMax);
+        PaintHpWarn(slot.Hp, unit.Hp, unit.HpMax);
         if (slot.HpText != null)
             slot.HpText.text = UiNumber.Format(unit.Hp) + " / " + UiNumber.Format(unit.HpMax);
 
-        long exp = 0;
-        long need = 1;
-        if (character != null)
-        {
-            exp = (long)character.Exp;
-            need = (long)character.ExpMax;
-            if (need < 1 && _config != null)
-                need = _config.ExpToNext((long)character.Level, character.LevelExpBase(), character.Size, character.EasyLevelExp());
-        }
-        else if (_config != null)
-            need = _config.ExpToNext(unit.Level, unit.OpaquePixels, unit.Size);
-        if (need < 1)
-            need = 1;
-        SetGauge(slot.Exp, exp, need);
-        if (slot.ExpText != null)
-            slot.ExpText.text = UiNumber.Format(exp) + " / " + UiNumber.Format(need);
+        PaintAllyExpFront(slot, unit, character, level);
     }
 
     // 背景画像と文字の間。板は文字と同じ大きさにして、隣のボタンやマスには被せない
@@ -4423,8 +4878,8 @@ public class ControllerBattleClass : MonoBehaviour
                 Image infoBack = CreateImage("ImageBattleInfo" + suffix, image.transform, new Color(0f, 0f, 0f, 0.62f));
                 infoBack.raycastTarget = false;
 
-                Slider hp = CreateGauge("SliderBattleHp" + suffix, image.transform, new Color(0.28f, 0.05f, 0.05f, 1f), new Color(0.92f, 0.16f, 0.14f, 1f));
-                Slider exp = CreateGauge("SliderBattleExp" + suffix, image.transform, new Color(0.05f, 0.22f, 0.08f, 1f), new Color(0.25f, 0.82f, 0.28f, 1f));
+                Slider hp = CreateGauge("SliderBattleHp" + suffix, image.transform, HpGaugeTrackColor, HpGaugeFillColor);
+                Slider exp = CreateGauge("SliderBattleExp" + suffix, image.transform, new Color(0.05f, 0.22f, 0.08f, 1f), ExpGaugeFillColor);
 
                 Text lives = CreateText("TextBattleLives" + suffix, image.transform, 16, TextAnchor.MiddleCenter);
                 lives.color = Color.white;
@@ -4447,6 +4902,7 @@ public class ControllerBattleClass : MonoBehaviour
                     Lives = lives,
                     Hp = hp,
                     Exp = exp,
+                    ExpFlash = FindGaugeFlash(exp),
                     Home = image.rectTransform.anchoredPosition
                 };
                 SetMetersVisible(cells[x, y], false, false);
@@ -4533,6 +4989,36 @@ public class ControllerBattleClass : MonoBehaviour
         gauge.SetValueWithoutNotify(amount);
     }
 
+    static Image FindGaugeFlash(Slider gauge)
+    {
+        if (gauge == null)
+            return null;
+        Transform flash = gauge.transform.Find("Flash");
+        if (flash != null)
+            return flash.GetComponent<Image>();
+        Image created = CreateImageStatic("Flash", gauge.transform, new Color(ExpGaugeFlashColor.r, ExpGaugeFlashColor.g, ExpGaugeFlashColor.b, 0f));
+        created.raycastTarget = false;
+        Stretch(created.rectTransform);
+        created.enabled = false;
+        return created;
+    }
+
+    static Image FindGaugeFill(Slider gauge)
+    {
+        if (gauge == null || gauge.fillRect == null)
+            return null;
+        return gauge.fillRect.GetComponent<Image>();
+    }
+
+    static Image CreateImageStatic(string name, Transform parent, Color color)
+    {
+        GameObject obj = new GameObject(name);
+        obj.transform.SetParent(parent, false);
+        Image image = obj.AddComponent<Image>();
+        image.color = color;
+        return image;
+    }
+
     Slider CreateGauge(string name, Transform parent, Color trackColor, Color fillColor)
     {
         Image track = CreateImage(name, parent, trackColor);
@@ -4567,6 +5053,11 @@ public class ControllerBattleClass : MonoBehaviour
         slider.colors = colors;
         slider.value = 1f;
         slider.SetValueWithoutNotify(0f);
+
+        Image flash = CreateImage("Flash", track.transform, new Color(ExpGaugeFlashColor.r, ExpGaugeFlashColor.g, ExpGaugeFlashColor.b, 0f));
+        flash.raycastTarget = false;
+        Stretch(flash.rectTransform);
+        flash.enabled = false;
         return slider;
     }
 
@@ -4652,13 +5143,16 @@ public class ControllerBattleClass : MonoBehaviour
             _view = view;
         }
 
-        public void GrantRgb(CharacterAttribute attribute, long amount)
+        public void GrantRgb(BattleUnit source, CharacterAttribute attribute, long amount)
         {
             if (_view._battleStageIndex == Constants.BATTLE_STAGE_GALLERY && amount > 0)
                 amount = (amount + 1) / 2;
             if (_view._production != null)
                 amount = _view._production.ScaleIdle(amount, IdleRewardState.BankBattleRgb);
-            _view._production.AddBattleRgb(attribute, amount);
+            if (_view._production != null)
+                _view._production.AddBattleRgb(attribute, amount);
+            if (amount > 0)
+                _view.QueueRgbFloat(source, attribute, amount);
         }
 
         public void GrantPixels(int r, int g, int b, long count)
@@ -4688,6 +5182,24 @@ public class ControllerBattleClass : MonoBehaviour
                 exp = (exp + 1) / 2;
             if (_view._production != null)
                 exp = _view._production.ScaleIdle(exp, IdleRewardState.BankBattleExp);
+            long beforeLevel = 1;
+            long beforeExp = 0;
+            long beforeNeed = 1;
+            CharacterClass beforeCharacter = _view._production != null ? _view._production.GetCharacter(ally.CharacterId) : null;
+            if (beforeCharacter != null && beforeCharacter.ID == ally.CharacterId)
+            {
+                beforeLevel = (long)beforeCharacter.Level;
+                beforeExp = (long)beforeCharacter.Exp;
+                beforeNeed = (long)beforeCharacter.ExpMax;
+                if (beforeNeed < 1 && _view._config != null)
+                    beforeNeed = _view._config.ExpToNext(beforeLevel, beforeCharacter.LevelExpBase(), beforeCharacter.Size, beforeCharacter.EasyLevelExp());
+            }
+            if (beforeLevel < 1)
+                beforeLevel = 1;
+            if (beforeExp < 0)
+                beforeExp = 0;
+            if (beforeNeed < 1)
+                beforeNeed = 1;
             int levels = _view._production.GrantBattleExp(ally, exp, _view._config);
             if (exp > 0)
             {
@@ -4695,7 +5207,30 @@ public class ControllerBattleClass : MonoBehaviour
                 _view.QueueExpFloat(ally, exp);
             }
             if (levels > 0)
+            {
                 _view.AddLog(BattleLogFormat.Name(ally) + " レベル " + levels.ToString() + " 上昇");
+                CharacterClass afterCharacter = _view._production != null ? _view._production.GetCharacter(ally.CharacterId) : null;
+                long afterLevel = beforeLevel + levels;
+                long afterExp = 0;
+                long afterNeed = beforeNeed;
+                if (afterCharacter != null && afterCharacter.ID == ally.CharacterId)
+                {
+                    afterLevel = (long)afterCharacter.Level;
+                    afterExp = (long)afterCharacter.Exp;
+                    afterNeed = (long)afterCharacter.ExpMax;
+                    if (afterNeed < 1 && _view._config != null)
+                        afterNeed = _view._config.ExpToNext(afterLevel, afterCharacter.LevelExpBase(), afterCharacter.Size, afterCharacter.EasyLevelExp());
+                }
+                if (afterLevel < 1)
+                    afterLevel = 1;
+                if (afterExp < 0)
+                    afterExp = 0;
+                if (afterNeed < 1)
+                    afterNeed = 1;
+                float fromRatio = beforeNeed > 0 ? (float)((double)beforeExp / beforeNeed) : 0f;
+                float afterRatio = afterNeed > 0 ? (float)((double)afterExp / afterNeed) : 0f;
+                _view.BeginExpLevelMotion(ally.CharacterId, fromRatio, afterRatio, (int)beforeLevel, (int)afterLevel, beforeNeed, afterExp, afterNeed);
+            }
         }
 
         public void GrantItem(int itemId, int count)

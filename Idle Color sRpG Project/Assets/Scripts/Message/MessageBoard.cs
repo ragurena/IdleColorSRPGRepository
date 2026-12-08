@@ -10,7 +10,9 @@ public sealed class MessageBoard
     const float HeaderButtonH = (Header - HeaderPad * 2f) * 0.72f;
     const float HeaderButtonW = 120f * HeaderButtonH / 64f;
     const float InputBar = 120f;
-    const float ThanksPaintSeconds = 1.4f;
+    static readonly Color ThanksHadColor = new Color(1f, 0.86f, 0.2f, 1f);
+    static readonly Color ThanksGainedColor = new Color(1f, 0.55f, 0.12f, 1f);
+    static readonly Color ThanksFlashColor = new Color(1f, 0.98f, 0.72f, 1f);
 
     ControllerProduction _game;
     Font _font;
@@ -37,9 +39,16 @@ public sealed class MessageBoard
     readonly List<OrderRgbStock> _orderRgbStocks = new List<OrderRgbStock>();
     Image _thanksHad;
     Image _thanksGained;
+    Image _thanksFlash;
+    RectTransform _thanksTrackRect;
+    Text _thanksLevelLabel;
     float _thanksYellow;
     float _thanksOrange;
+    float _thanksAfterFill;
     float _thanksPaintAt;
+    bool _thanksLevelUp;
+    int _thanksLevelFrom;
+    int _thanksLevelTo;
     bool _thanksMotion;
     string _thanksMotionTalk = "";
     long _thanksMotionSerial;
@@ -409,6 +418,10 @@ public sealed class MessageBoard
         _thanksMotionSerial = 0;
         _thanksMotionAt = 0f;
         _thanksPaintAt = 0f;
+        _thanksLevelUp = false;
+        _thanksLevelFrom = 1;
+        _thanksLevelTo = 1;
+        _thanksAfterFill = 0f;
         _orderTalk = "";
         _orderChoice = -1;
         _orderCharacterId = 0;
@@ -782,6 +795,9 @@ public sealed class MessageBoard
         _orderRgbStocks.Clear();
         _thanksHad = null;
         _thanksGained = null;
+        _thanksFlash = null;
+        _thanksTrackRect = null;
+        _thanksLevelLabel = null;
         _thanksPaintAt = 0f;
         Clear(_bondDock);
         float height = 0f;
@@ -1708,8 +1724,16 @@ public sealed class MessageBoard
     {
         if (parent == null || card == null)
             return;
+        BuildThanksMotion(card);
+        bool play = _thanksMotion && _thanksMotionTalk == _talkId && (_thanksMotionSerial == 0 || _thanksMotionSerial == card.Serial);
+        if (play && _thanksMotionSerial == 0)
+        {
+            _thanksMotionSerial = card.Serial;
+            _thanksMotionAt = Time.unscaledTime;
+        }
+        int shownLevel = play && _thanksLevelUp ? _thanksLevelFrom : _thanksLevelTo;
         Text level = CreateText("AffectionLevel", parent, 22, TextAnchor.MiddleLeft);
-        level.text = "レベル" + card.AffectionLevel.ToString();
+        level.text = "レベル" + shownLevel.ToString();
         level.color = new Color(0.55f, 0.38f, 0.08f, 1f);
         level.horizontalOverflow = HorizontalWrapMode.Overflow;
         RectTransform levelRect = level.rectTransform;
@@ -1718,41 +1742,44 @@ public sealed class MessageBoard
         levelRect.pivot = new Vector2(0f, 0f);
         levelRect.anchoredPosition = new Vector2(16f, bottom + 40f);
         levelRect.sizeDelta = new Vector2(220f, 28f);
+        _thanksLevelLabel = level;
 
         Image track = CreateImage("AffectionTrack", parent, new Color(0.75f, 0.72f, 0.64f, 1f));
         track.raycastTarget = false;
         RectTransform trackRect = track.rectTransform;
         trackRect.anchorMin = new Vector2(0f, 0f);
         trackRect.anchorMax = new Vector2(1f, 0f);
-        trackRect.pivot = new Vector2(0.5f, 0f);
-        trackRect.offsetMin = new Vector2(16f, bottom + 4f);
-        trackRect.offsetMax = new Vector2(-16f, bottom + 36f);
+        trackRect.pivot = new Vector2(0.5f, 0.5f);
+        float trackBottom = bottom + 4f;
+        float trackTop = bottom + 36f;
+        float trackMid = (trackBottom + trackTop) * 0.5f;
+        trackRect.offsetMin = new Vector2(16f, trackMid - 16f);
+        trackRect.offsetMax = new Vector2(-16f, trackMid + 16f);
+        _thanksTrackRect = trackRect;
 
-        ThanksGaugeSpan(card, out _thanksYellow, out _thanksOrange);
-        _thanksHad = CreateImage("AffectionHad", track.transform, new Color(1f, 0.86f, 0.2f, 1f));
+        _thanksHad = CreateImage("AffectionHad", track.transform, ThanksHadColor);
         _thanksHad.raycastTarget = false;
-        _thanksGained = CreateImage("AffectionGained", track.transform, new Color(1f, 0.55f, 0.12f, 1f));
+        _thanksGained = CreateImage("AffectionGained", track.transform, ThanksGainedColor);
         _thanksGained.raycastTarget = false;
-        bool play = _thanksMotion && _thanksMotionTalk == _talkId && (_thanksMotionSerial == 0 || _thanksMotionSerial == card.Serial);
-        if (play && _thanksMotionSerial == 0)
-        {
-            _thanksMotionSerial = card.Serial;
-            _thanksMotionAt = Time.unscaledTime;
-        }
-        float shown = 1f;
+        _thanksFlash = CreateImage("AffectionFlash", track.transform, new Color(ThanksFlashColor.r, ThanksFlashColor.g, ThanksFlashColor.b, 0f));
+        _thanksFlash.raycastTarget = false;
+        Stretch(_thanksFlash.rectTransform);
+        _thanksFlash.enabled = false;
+
         _thanksPaintAt = 0f;
-        if (play && _thanksOrange - _thanksYellow > 0.001f && _thanksMotionAt > 0f)
+        bool moving = play && card.AffectionGain > 0 && _thanksMotionAt > 0f
+            && (_thanksLevelUp || _thanksOrange - _thanksYellow > 0.001f);
+        if (moving)
         {
-            float t = (Time.unscaledTime - _thanksMotionAt) / ThanksPaintSeconds;
-            if (t < 0f)
-                t = 0f;
-            if (t > 1f)
-                t = 1f;
-            shown = Mathf.SmoothStep(0f, 1f, t);
-            if (t < 1f)
+            float elapsed = Time.unscaledTime - _thanksMotionAt;
+            if (elapsed < 0f)
+                elapsed = 0f;
+            ApplyThanksMotion(elapsed);
+            if (elapsed < ThanksMotionDuration())
                 _thanksPaintAt = _thanksMotionAt;
         }
-        PaintThanksGauge(shown);
+        else
+            ApplyThanksMotion(ThanksMotionDuration() + 0.001f);
         if (card.AffectionGain <= 0)
             return;
         Text gain = CreateText("AffectionGain", parent, 24, TextAnchor.MiddleRight);
@@ -1796,31 +1823,24 @@ public sealed class MessageBoard
     {
         if (_thanksHad == null || _thanksPaintAt <= 0f)
             return;
-        float t = (Time.unscaledTime - _thanksPaintAt) / ThanksPaintSeconds;
-        if (t < 0f)
-            t = 0f;
-        if (t > 1f)
-            t = 1f;
-        PaintThanksGauge(Mathf.SmoothStep(0f, 1f, t));
-        if (t >= 1f)
+        float elapsed = Time.unscaledTime - _thanksMotionAt;
+        if (elapsed < 0f)
+            elapsed = 0f;
+        ApplyThanksMotion(elapsed);
+        if (elapsed >= ThanksMotionDuration())
             _thanksPaintAt = 0f;
     }
 
-    void PaintThanksGauge(float t)
+    void BuildThanksMotion(BondCard card)
     {
-        if (t < 0f)
-            t = 0f;
-        if (t > 1f)
-            t = 1f;
-        float edge = _thanksYellow + (_thanksOrange - _thanksYellow) * t;
-        PaintSpan(_thanksHad, 0f, edge);
-        PaintSpan(_thanksGained, edge, _thanksOrange);
-    }
-
-    static void ThanksGaugeSpan(BondCard card, out float yellow, out float orange)
-    {
-        yellow = 0f;
-        orange = 0f;
+        _thanksYellow = 0f;
+        _thanksOrange = 0f;
+        _thanksAfterFill = 0f;
+        _thanksLevelUp = false;
+        _thanksLevelFrom = 1;
+        _thanksLevelTo = 1;
+        if (card == null)
+            return;
         int points = card.AffectionPoints;
         if (points < 0)
             points = 0;
@@ -1830,25 +1850,121 @@ public sealed class MessageBoard
         if (gain > points)
             gain = points;
         int before = points - gain;
+        if (before < 0)
+            before = 0;
+        _thanksLevelFrom = BondBalance.Level(before);
+        _thanksLevelTo = BondBalance.Level(points);
+        _thanksYellow = LevelFillRatio(before);
+        _thanksAfterFill = LevelFillRatio(points);
+        _thanksLevelUp = _thanksLevelTo > _thanksLevelFrom;
+        if (_thanksLevelUp)
+            _thanksOrange = 1f;
+        else
+            _thanksOrange = _thanksAfterFill;
+    }
+
+    float ThanksMotionDuration()
+    {
+        return LevelGaugeMotion.Duration(_thanksLevelUp, _thanksYellow, _thanksLevelUp ? _thanksAfterFill : _thanksOrange, _thanksLevelFrom, _thanksLevelTo);
+    }
+
+    void ApplyThanksMotion(float elapsed)
+    {
+        float after = _thanksLevelUp ? _thanksAfterFill : _thanksOrange;
+        LevelGaugeMotion.Sample sample = LevelGaugeMotion.Evaluate(elapsed, _thanksLevelUp, _thanksYellow, after, _thanksLevelFrom, _thanksLevelTo);
+        SetThanksLevel(sample.Level);
+        if (sample.Flash > 0f)
+        {
+            PaintThanksBars(1f, 1f);
+            PaintThanksFlash(sample.Flash);
+            return;
+        }
+        PaintThanksBars(sample.Edge, sample.GainedTo);
+        ClearThanksFlash();
+    }
+
+    void PaintThanksBars(float edge, float gainedTo)
+    {
+        if (edge < 0f)
+            edge = 0f;
+        if (edge > 1f)
+            edge = 1f;
+        if (gainedTo < edge)
+            gainedTo = edge;
+        if (gainedTo > 1f)
+            gainedTo = 1f;
+        PaintSpan(_thanksHad, 0f, edge);
+        PaintSpan(_thanksGained, edge, gainedTo);
+        if (_thanksHad != null)
+            _thanksHad.color = ThanksHadColor;
+        if (_thanksGained != null)
+            _thanksGained.color = ThanksGainedColor;
+    }
+
+    void PaintThanksFlash(float u)
+    {
+        float bulge = LevelGaugeMotion.Bulge(u);
+        if (_thanksTrackRect != null)
+        {
+            float scale = 1f + LevelGaugeMotion.FlashBulge * bulge;
+            _thanksTrackRect.localScale = new Vector3(scale, 1f + LevelGaugeMotion.FlashBulge * 0.7f * bulge, 1f);
+        }
+        Color lit = Color.Lerp(ThanksHadColor, ThanksFlashColor, bulge);
+        if (_thanksHad != null)
+        {
+            _thanksHad.color = lit;
+            PaintSpan(_thanksHad, 0f, 1f);
+        }
+        if (_thanksGained != null)
+        {
+            _thanksGained.color = lit;
+            PaintSpan(_thanksGained, 0f, 0f);
+        }
+        if (_thanksFlash != null)
+        {
+            _thanksFlash.enabled = bulge > 0.02f;
+            _thanksFlash.color = new Color(ThanksFlashColor.r, ThanksFlashColor.g, ThanksFlashColor.b, 0.62f * bulge);
+        }
+    }
+
+    void ClearThanksFlash()
+    {
+        if (_thanksTrackRect != null)
+            _thanksTrackRect.localScale = Vector3.one;
+        if (_thanksHad != null)
+            _thanksHad.color = ThanksHadColor;
+        if (_thanksGained != null)
+            _thanksGained.color = ThanksGainedColor;
+        if (_thanksFlash != null)
+        {
+            _thanksFlash.enabled = false;
+            _thanksFlash.color = new Color(ThanksFlashColor.r, ThanksFlashColor.g, ThanksFlashColor.b, 0f);
+        }
+    }
+
+    void SetThanksLevel(int level)
+    {
+        if (_thanksLevelLabel == null)
+            return;
+        if (level < 1)
+            level = 1;
+        _thanksLevelLabel.text = "レベル" + level.ToString();
+    }
+
+    static float LevelFillRatio(int points)
+    {
+        if (points < 0)
+            points = 0;
         int start = BondBalance.LevelStart(points);
         int next = BondBalance.NextNeed(points);
         if (next <= points || next <= start)
-        {
-            yellow = before >= start ? 1f : 0f;
-            orange = 1f;
-            return;
-        }
-        float span = next - start;
-        float had = before;
-        if (had < start)
-            had = start;
-        if (had > next)
-            had = next;
-        float after = points;
-        if (after > next)
-            after = next;
-        yellow = (had - start) / span;
-        orange = (after - start) / span;
+            return 1f;
+        float ratio = (points - start) / (float)(next - start);
+        if (ratio < 0f)
+            return 0f;
+        if (ratio > 1f)
+            return 1f;
+        return ratio;
     }
 
     static void PaintSpan(Image fill, float from, float to)

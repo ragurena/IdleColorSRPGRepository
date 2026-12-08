@@ -227,10 +227,12 @@ public class ControllerProduction : MonoBehaviour
     [SerializeField] Button ButtonMaxBUp;
 
 
-    //増加値
+    // 増加値の基礎（＋UPで上がる）。クエストのタップブーストは RgbTapBoostPermille 側。
     ulong IncreaseValueR = 1;
     ulong IncreaseValueG = 1;
     ulong IncreaseValueB = 1;
+    // 1000 = x1.0。クエスト報酬のたびに約1.1倍。実タップ = 基礎 × これ / 1000。
+    ulong RgbTapBoostPermille = 1000;
     [SerializeField] Text TextIncreaseValueRLeft;
     [SerializeField] Text TextIncreaseValueRRight;
     [SerializeField] Text TextIncreaseValueGLeft;
@@ -970,6 +972,7 @@ public class ControllerProduction : MonoBehaviour
             CostMaxRUp, CostMaxGUp, CostMaxBUp,
             IncreaseValueR, IncreaseValueG, IncreaseValueB,
             CostIncreaseValueRUp, CostIncreaseValueGUp, CostIncreaseValueBUp,
+            RgbTapBoostPermille,
             CharactersIDHelpProductionR, CharactersIDHelpProductionG, CharactersIDHelpProductionB,
 
             CharactersIDProductionPixel,
@@ -1225,6 +1228,7 @@ public class ControllerProduction : MonoBehaviour
                     ref CostMaxRUp, ref CostMaxGUp, ref CostMaxBUp,
                     ref IncreaseValueR, ref IncreaseValueG, ref IncreaseValueB,
                     ref CostIncreaseValueRUp, ref CostIncreaseValueGUp, ref CostIncreaseValueBUp,
+                    ref RgbTapBoostPermille,
                     ref CharactersIDHelpProductionR, ref CharactersIDHelpProductionG, ref CharactersIDHelpProductionB,
                     ref CharactersIDProductionPixel,
                     ref ColorProductionPixel,
@@ -1381,6 +1385,7 @@ public class ControllerProduction : MonoBehaviour
         CostIncreaseValueRUp = 16;
         CostIncreaseValueGUp = 16;
         CostIncreaseValueBUp = 16;
+        RgbTapBoostPermille = 1000;
         RgbRowOrder = 0;
         ActiveBattlePartySet = 0;
         ActiveBattleStage = 0;
@@ -1732,7 +1737,7 @@ public class ControllerProduction : MonoBehaviour
     {
         Debug.Log("ButtonRが押された");
         ulong before = CurR;
-        GainRgb(ref CurR, MaxR, AddUlong(IncreaseValueR, EnhanceRgbTapBonus()), 0);
+        GainRgb(ref CurR, MaxR, AddUlong(EffectiveRgbTap(IncreaseValueR), EnhanceRgbTapBonus()), 0);
         if (CurR > before)
             GameAudio.PlaySpeedUp();
         UpdateRGBProductionOneColor(CurR, MaxR, TextR, SliderR, IncreaseValueR, CostIncreaseValueRUp, TextIncreaseValueRLeft, TextIncreaseValueRRight, TextCostIncreaseValueRUp, SliderCostIncreaseValueRUp, ButtonIncreaseValueRUp, CostMaxRUp, TextCostMaxRUp, SliderCostMaxRUp, ButtonMaxRUp);
@@ -1742,7 +1747,7 @@ public class ControllerProduction : MonoBehaviour
     {
         Debug.Log("ButtonGが押された");
         ulong before = CurG;
-        GainRgb(ref CurG, MaxG, AddUlong(IncreaseValueG, EnhanceRgbTapBonus()), 1);
+        GainRgb(ref CurG, MaxG, AddUlong(EffectiveRgbTap(IncreaseValueG), EnhanceRgbTapBonus()), 1);
         if (CurG > before)
             GameAudio.PlaySpeedUp();
         UpdateRGBProductionOneColor(CurG, MaxG, TextG, SliderG, IncreaseValueG, CostIncreaseValueGUp, TextIncreaseValueGLeft, TextIncreaseValueGRight, TextCostIncreaseValueGUp, SliderCostIncreaseValueGUp, ButtonIncreaseValueGUp, CostMaxGUp, TextCostMaxGUp, SliderCostMaxGUp, ButtonMaxGUp);
@@ -1752,7 +1757,7 @@ public class ControllerProduction : MonoBehaviour
     {
         Debug.Log("ButtonBが押された");
         ulong before = CurB;
-        GainRgb(ref CurB, MaxB, AddUlong(IncreaseValueB, EnhanceRgbTapBonus()), 2);
+        GainRgb(ref CurB, MaxB, AddUlong(EffectiveRgbTap(IncreaseValueB), EnhanceRgbTapBonus()), 2);
         if (CurB > before)
             GameAudio.PlaySpeedUp();
         UpdateRGBProductionOneColor(CurB, MaxB, TextB, SliderB, IncreaseValueB, CostIncreaseValueBUp, TextIncreaseValueBLeft, TextIncreaseValueBRight, TextCostIncreaseValueBUp, SliderCostIncreaseValueBUp, ButtonIncreaseValueBUp, CostMaxBUp, TextCostMaxBUp, SliderCostMaxBUp, ButtonMaxBUp);
@@ -8658,9 +8663,9 @@ public class ControllerProduction : MonoBehaviour
     // 広告を最後まで見たとき。全ピクセル100個と、RGBを今の1タップの100回分。上限で止まるのはタップと同じ。
     public void GrantAdWatchBonus()
     {
-        GainRgb(ref CurR, MaxR, TapBundle(IncreaseValueR, 100), 0);
-        GainRgb(ref CurG, MaxG, TapBundle(IncreaseValueG, 100), 1);
-        GainRgb(ref CurB, MaxB, TapBundle(IncreaseValueB, 100), 2);
+        GainRgb(ref CurR, MaxR, TapBundle(EffectiveRgbTap(IncreaseValueR), 100), 0);
+        GainRgb(ref CurG, MaxG, TapBundle(EffectiveRgbTap(IncreaseValueG), 100), 1);
+        GainRgb(ref CurB, MaxB, TapBundle(EffectiveRgbTap(IncreaseValueB), 100), 2);
         GrantGradationPixels(100);
         UpdateRGBProductionScene();
     }
@@ -8683,9 +8688,9 @@ public class ControllerProduction : MonoBehaviour
     public IdlePayout BuildOfflinePayout(int cycles, int multiplier)
     {
         return IdleRewardState.BuildPayout(cycles, multiplier, Idle.SeenOrbs,
-            ToPayoutAmount(IncreaseValueR),
-            ToPayoutAmount(IncreaseValueG),
-            ToPayoutAmount(IncreaseValueB));
+            ToPayoutAmount(EffectiveRgbTap(IncreaseValueR)),
+            ToPayoutAmount(EffectiveRgbTap(IncreaseValueG)),
+            ToPayoutAmount(EffectiveRgbTap(IncreaseValueB)));
     }
 
     static long ToPayoutAmount(ulong value)
@@ -10815,6 +10820,7 @@ public class ControllerProduction : MonoBehaviour
     //RGB生産
     public void UpdateRGBProductionScene()
     {
+        SyncRgbBaseUpgradeCosts();
         UpdateRGBProductionOneColor(CurR, MaxR, TextR, SliderR, IncreaseValueR, CostIncreaseValueRUp, TextIncreaseValueRLeft, TextIncreaseValueRRight, TextCostIncreaseValueRUp, SliderCostIncreaseValueRUp, ButtonIncreaseValueRUp, CostMaxRUp, TextCostMaxRUp, SliderCostMaxRUp, ButtonMaxRUp);
         UpdateRGBProductionOneColor(CurG, MaxG, TextG, SliderG, IncreaseValueG, CostIncreaseValueGUp, TextIncreaseValueGLeft, TextIncreaseValueGRight, TextCostIncreaseValueGUp, SliderCostIncreaseValueGUp, ButtonIncreaseValueGUp, CostMaxGUp, TextCostMaxGUp, SliderCostMaxGUp, ButtonMaxGUp);
         UpdateRGBProductionOneColor(CurB, MaxB, TextB, SliderB, IncreaseValueB, CostIncreaseValueBUp, TextIncreaseValueBLeft, TextIncreaseValueBRight, TextCostIncreaseValueBUp, SliderCostIncreaseValueBUp, ButtonIncreaseValueBUp, CostMaxBUp, TextCostMaxBUp, SliderCostMaxBUp, ButtonMaxBUp);
@@ -10824,8 +10830,8 @@ public class ControllerProduction : MonoBehaviour
     {
         UpdateRGBProductionSliderOneColor(TextColorValue, ColorValue, MaxValue, SliderColorValue, SliderCostIncrease, SliderCostMaxValueUp);
 
-        // 表示も実際のタップ量と同じく、アカデミースキル分を足す。
-        ulong shownTap = AddUlong(IncreaseValue, EnhanceRgbTapBonus());
+        // 表示は基礎×ブースト＋アカデミースキル。コストは基礎だけ。
+        ulong shownTap = AddUlong(EffectiveRgbTap(IncreaseValue), EnhanceRgbTapBonus());
         TextIncreaseValueLeft.text = "+" + UiNumber.Format(shownTap);
         TextIncreaseValueRight.text = "+" + UiNumber.Format(shownTap);
         TextCostIncreaseValueUp.text = UiNumber.Format(CostIncreaseUp);
@@ -16183,9 +16189,39 @@ public class ControllerProduction : MonoBehaviour
 
     void BoostButtonTapAmounts()
     {
-        IncreaseValueR = BoostTapAmount(IncreaseValueR);
-        IncreaseValueG = BoostTapAmount(IncreaseValueG);
-        IncreaseValueB = BoostTapAmount(IncreaseValueB);
+        // 基礎は触らず、ブースト倍率だけ上げる。＋UPコストは基礎だけなので変わらない。
+        if (RgbTapBoostPermille < 1000)
+            RgbTapBoostPermille = 1000;
+        RgbTapBoostPermille = BoostTapAmount(RgbTapBoostPermille);
+    }
+
+    // 実タップ量 = 基礎 × ブースト千分率。
+    ulong EffectiveRgbTap(ulong baseTap)
+    {
+        if (baseTap == 0)
+            return 0;
+        ulong boost = RgbTapBoostPermille;
+        if (boost < 1000)
+            boost = 1000;
+        if (boost == 1000)
+            return baseTap;
+        if (baseTap > ulong.MaxValue / boost)
+            return ulong.MaxValue;
+        ulong scaled = (baseTap * boost + 999) / 1000;
+        if (scaled < baseTap)
+            return baseTap;
+        return scaled;
+    }
+
+    // ＋UP / MAX UP の表示コストを、基礎量・上限だけから合わせる。
+    void SyncRgbBaseUpgradeCosts()
+    {
+        CostIncreaseValueRUp = ModelProduction.NextIncreaseCost(IncreaseValueR);
+        CostIncreaseValueGUp = ModelProduction.NextIncreaseCost(IncreaseValueG);
+        CostIncreaseValueBUp = ModelProduction.NextIncreaseCost(IncreaseValueB);
+        CostMaxRUp = ModelProduction.NextMaxCost(MaxR);
+        CostMaxGUp = ModelProduction.NextMaxCost(MaxG);
+        CostMaxBUp = ModelProduction.NextMaxCost(MaxB);
     }
 
     static ulong BoostTapAmount(ulong value)
@@ -18194,6 +18230,7 @@ public class ControllerProduction : MonoBehaviour
         moment.TapR = IncreaseValueR;
         moment.TapG = IncreaseValueG;
         moment.TapB = IncreaseValueB;
+        moment.TapBoostPermille = RgbTapBoostPermille < 1000 ? 1000 : RgbTapBoostPermille;
         moment.PixelSlots = Slots.PixelSlots;
         moment.CharacterSlots = Slots.CharacterSlots;
         moment.ImportCap = Quests.ImportCap;
@@ -18232,6 +18269,8 @@ public class ControllerProduction : MonoBehaviour
         IncreaseValueR = moment.TapR;
         IncreaseValueG = moment.TapG;
         IncreaseValueB = moment.TapB;
+        RgbTapBoostPermille = moment.TapBoostPermille < 1000 ? 1000 : moment.TapBoostPermille;
+        SyncRgbBaseUpgradeCosts();
         Slots.PixelSlots = moment.PixelSlots;
         Slots.CharacterSlots = moment.CharacterSlots;
         Quests.ImportCap = moment.ImportCap;

@@ -675,6 +675,7 @@ public sealed class MessageMoment
     public ulong TapR;
     public ulong TapG;
     public ulong TapB;
+    public ulong TapBoostPermille = 1000;
     public int PixelSlots;
     public int CharacterSlots;
     public int ImportCap;

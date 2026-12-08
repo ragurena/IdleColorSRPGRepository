@@ -729,6 +729,7 @@ public static class SaveFiles
             case "CostIncreaseValueRUp":
             case "CostIncreaseValueGUp":
             case "CostIncreaseValueBUp":
+            case "RgbTapBoostPermille":
             case "TotalProducedR":
             case "TotalProducedG":
             case "TotalProducedB":

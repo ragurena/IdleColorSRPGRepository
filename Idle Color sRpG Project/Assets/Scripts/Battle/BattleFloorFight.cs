@@ -9,7 +9,7 @@ public enum BattleOutcome
 
 public interface IBattleRewardSink
 {
-    void GrantRgb(CharacterAttribute attribute, long amount);
+    void GrantRgb(BattleUnit source, CharacterAttribute attribute, long amount);
     void GrantPixels(int r, int g, int b, long count);
     void GrantExp(BattleUnit ally, long exp);
     // レベル上限で経験値が満タンの味方は false。割り振り人数から外す。
@@ -250,7 +250,7 @@ public static class BattleDefeatProcessor
         long attributeValue = AttributeColorValue.GetAttributeColorValue(
             enemy.Attribute, enemy.RepresentativeR, enemy.RepresentativeG, enemy.RepresentativeB);
         long rgb = BattleRewardCalculator.RgbGain(killer.Obs, enemy.OpaquePixels, attributeValue, config);
-        sink.GrantRgb(enemy.Attribute, rgb);
+        sink.GrantRgb(enemy, enemy.Attribute, rgb);
 
         long pixels = killer.Luc;
         if (pixels < 0)

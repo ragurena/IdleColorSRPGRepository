@@ -26,6 +26,7 @@ public class SaveClass// : MonoBehaviour
         ulong CostMaxRUp, ulong CostMaxGUp, ulong CostMaxBUp,
         ulong IncreaseValueR, ulong IncreaseValueG, ulong IncreaseValueB,
         ulong CostIncreaseValueRUp, ulong CostIncreaseValueGUp, ulong CostIncreaseValueBUp,
+        ulong rgbTapBoostPermille,
         uint[] CharactersIDHelpProductionR, uint[] CharactersIDHelpProductionG, uint[] CharactersIDHelpProductionB,
 
         uint[] CharactersIDProductionPixel,
@@ -150,6 +151,7 @@ public class SaveClass// : MonoBehaviour
         sw.WriteLine("CostIncreaseValueRUp," + CostIncreaseValueRUp);
         sw.WriteLine("CostIncreaseValueGUp," + CostIncreaseValueGUp);
         sw.WriteLine("CostIncreaseValueBUp," + CostIncreaseValueBUp);
+        sw.WriteLine("RgbTapBoostPermille," + rgbTapBoostPermille.ToString(CultureInfo.InvariantCulture));
         sw.WriteLine("RgbRowOrder," + rgbRowOrder.ToString());
         
 
@@ -537,6 +539,7 @@ public class SaveClass// : MonoBehaviour
         ref ulong CostMaxRUp, ref ulong CostMaxGUp, ref ulong CostMaxBUp,
         ref ulong IncreaseValueR, ref ulong IncreaseValueG, ref ulong IncreaseValueB,
         ref ulong CostIncreaseValueRUp, ref ulong CostIncreaseValueGUp, ref ulong CostIncreaseValueBUp,
+        ref ulong rgbTapBoostPermille,
         ref uint[] CharactersIDHelpProductionR, ref uint[] CharactersIDHelpProductionG, ref uint[] CharactersIDHelpProductionB,
 
         // ★追加
@@ -740,6 +743,14 @@ public class SaveClass// : MonoBehaviour
             if (values[0].Equals("CostIncreaseValueBUp"))
             {
                 CostIncreaseValueBUp = ReadUlong(values);
+            }
+            else
+            if (values[0].Equals("RgbTapBoostPermille"))
+            {
+                ulong boost = ReadUlong(values);
+                if (boost < 1000)
+                    boost = 1000;
+                rgbTapBoostPermille = boost;
             }
             else
             if (values[0].Equals("RgbRowOrder"))

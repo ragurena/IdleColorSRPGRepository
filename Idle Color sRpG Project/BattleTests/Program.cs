@@ -25,7 +25,7 @@ sealed class RecordingSink : IBattleRewardSink
 {
     public readonly List<string> Calls = new List<string>();
 
-    public void GrantRgb(CharacterAttribute attribute, long amount)
+    public void GrantRgb(BattleUnit source, CharacterAttribute attribute, long amount)
     {
         Calls.Add("rgb");
     }

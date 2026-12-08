@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-// バトルの数値。ダメージはキャラの真ん中の高さから浮かんで消え、経験値は右下に出てその場で消える。
+// バトルの数値。ダメージはキャラの真ん中の高さから浮かんで消え、経験値とRGBは右下に出てその場で消える。
 // 数値はバトル画面の中に置く。別の Canvas にすると、クエストなどの画面より手前に出てしまう。
 public class BattleFloatText : MonoBehaviour
 {
@@ -13,6 +13,13 @@ public class BattleFloatText : MonoBehaviour
     const float NudgeRight = 12f;
     const string LayerName = "BattleFloatLayer";
 
+    enum Kind
+    {
+        Damage,
+        Exp,
+        Rgb
+    }
+
     static Font _font;
 
     RectTransform _rect;
@@ -22,12 +29,30 @@ public class BattleFloatText : MonoBehaviour
     Color _color;
     float _elapsed;
     int _cellId;
-    bool _damage;
+    Kind _kind;
 
     public static void Show(RectTransform cell, bool damage, long amount)
     {
         if (cell == null || amount <= 0)
             return;
+        ShowCore(cell, damage ? Kind.Damage : Kind.Exp, amount, damage ? 0 : 1, null);
+    }
+
+    // channel: 0=R 1=G 2=B。敵撃破のRGB獲得。
+    public static void ShowRgb(RectTransform cell, int channel, long amount)
+    {
+        if (cell == null || amount <= 0)
+            return;
+        if (channel < 0)
+            channel = 0;
+        if (channel > 2)
+            channel = 2;
+        string mark = channel == 1 ? "G" : channel == 2 ? "B" : "R";
+        ShowCore(cell, Kind.Rgb, amount, channel, mark);
+    }
+
+    static void ShowCore(RectTransform cell, Kind kind, long amount, int channel, string rgbMark)
+    {
         Font font = LabelFont();
         if (font == null)
             return;
@@ -40,16 +65,17 @@ public class BattleFloatText : MonoBehaviour
         BattleFloatText[] live = layer.GetComponentsInChildren<BattleFloatText>(true);
         for (int i = 0; i < live.Length; i++)
         {
-            if (live[i] != null && live[i]._cellId == cellId && live[i]._damage == damage)
+            if (live[i] != null && live[i]._cellId == cellId && live[i]._kind == kind)
                 stack++;
         }
         if (stack > 3)
             stack = stack % 4;
 
-        GameObject obj = new GameObject(damage ? "DamageFloat" : "ExpFloat", typeof(RectTransform));
+        string name = kind == Kind.Damage ? "DamageFloat" : kind == Kind.Rgb ? "RgbFloat" : "ExpFloat";
+        GameObject obj = new GameObject(name, typeof(RectTransform));
         obj.transform.SetParent(layer, false);
         BattleFloatText fx = obj.AddComponent<BattleFloatText>();
-        fx.Begin(cell, layer, damage, amount, stack, font, cellId);
+        fx.Begin(cell, layer, kind, amount, channel, rgbMark, stack, font, cellId);
     }
 
     // キャラとレベル表示より手前。クエストを開いているあいだは、その画面をいちばん手前に戻す。
@@ -96,10 +122,11 @@ public class BattleFloatText : MonoBehaviour
         }
     }
 
-    void Begin(RectTransform cell, RectTransform layer, bool damage, long amount, int stack, Font font, int cellId)
+    void Begin(RectTransform cell, RectTransform layer, Kind kind, long amount, int channel, string rgbMark, int stack, Font font, int cellId)
     {
-        _damage = damage;
+        _kind = kind;
         _cellId = cellId;
+        bool damage = kind == Kind.Damage;
         _rect = GetComponent<RectTransform>();
         _rect.anchorMin = new Vector2(0.5f, 0.5f);
         _rect.anchorMax = new Vector2(0.5f, 0.5f);
@@ -114,7 +141,7 @@ public class BattleFloatText : MonoBehaviour
         _origin = layer.InverseTransformPoint(world);
         _rect.anchoredPosition = _origin;
 
-        _color = RgbProduceFx.ChannelColor(damage ? 0 : 1);
+        _color = RgbProduceFx.ChannelColor(channel);
         _color = Color.Lerp(_color, Color.white, 0.22f);
         _color.a = 1f;
 
@@ -127,7 +154,10 @@ public class BattleFloatText : MonoBehaviour
         _label.horizontalOverflow = HorizontalWrapMode.Overflow;
         _label.verticalOverflow = VerticalWrapMode.Overflow;
         _label.supportRichText = false;
-        _label.text = (damage ? "-" : "+") + UiNumber.Format(amount);
+        if (kind == Kind.Rgb)
+            _label.text = (rgbMark ?? "R") + UiNumber.Format(amount);
+        else
+            _label.text = (damage ? "-" : "+") + UiNumber.Format(amount);
         _outline = gameObject.AddComponent<Outline>();
         _outline.effectColor = new Color(0f, 0f, 0f, 0.9f);
         _outline.effectDistance = new Vector2(1f, -1f);
@@ -142,7 +172,7 @@ public class BattleFloatText : MonoBehaviour
         if (_rect != null)
         {
             float y = _origin.y;
-            if (_damage)
+            if (_kind == Kind.Damage)
                 y += Rise * eased;
             _rect.anchoredPosition = new Vector2(_origin.x, y);
         }
