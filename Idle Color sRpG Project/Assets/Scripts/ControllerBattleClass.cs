@@ -112,7 +112,10 @@ public class ControllerBattleClass : MonoBehaviour
     static readonly Color HeaderRecordColor = new Color(0.40f, 0.41f, 0.44f, 1f);
     static readonly Color HeaderFillColor = new Color(0.22f, 0.50f, 0.26f, 1f);
     static readonly Color ExpGaugeFillColor = new Color(0.25f, 0.82f, 0.28f, 1f);
-    static readonly Color ExpGaugeFlashColor = new Color(0.85f, 1f, 0.55f, 1f);
+    // レベルアップ閃光。白っぽくせず、明るい緑で抑える。
+    static readonly Color ExpGaugeFlashColor = new Color(0.28f, 0.92f, 0.38f, 1f);
+    const int ExpBurstCount = 4;
+    const float ExpBurstSeconds = 0.42f;
     static readonly Color HpGaugeTrackColor = new Color(0.28f, 0.05f, 0.05f, 1f);
     static readonly Color HpGaugeFillColor = new Color(0.92f, 0.16f, 0.14f, 1f);
     static readonly Color HpGaugeWarnBright = new Color(1f, 0.42f, 0.38f, 1f);
@@ -148,6 +151,7 @@ public class ControllerBattleClass : MonoBehaviour
     readonly List<int> _rgbPopChannels = new List<int>();
     readonly List<long> _rgbPopAmounts = new List<long>();
     readonly List<ExpLevelMotion> _expLevelMotions = new List<ExpLevelMotion>();
+    readonly List<ExpBurstFx> _expBursts = new List<ExpBurstFx>();
     readonly Dictionary<uint, Sprite> _sprites = new Dictionary<uint, Sprite>();
     readonly Dictionary<uint, int> _spriteTex = new Dictionary<uint, int>();
     CellView[,] _allies;
@@ -165,6 +169,18 @@ public class ControllerBattleClass : MonoBehaviour
         public long FromNeed;
         public long AfterExp;
         public long AfterNeed;
+        // このレベル帯の閃光で、すでにパーティクルを出したか。
+        public int BurstAtLevel = int.MinValue;
+    }
+
+    class ExpBurstFx
+    {
+        public Image[] Bits;
+        public RectTransform[] Rts;
+        public Vector2[] Dirs;
+        public float Elapsed;
+        public float Distance;
+        public float BitSize;
     }
 
     class FrontSlot
@@ -1221,6 +1237,7 @@ public class ControllerBattleClass : MonoBehaviour
                 ResetExpGaugeFx(slot.Exp, slot.ExpFlash);
         }
         _expLevelMotions.Clear();
+        ClearExpBursts();
     }
 
     void BeginExpLevelMotion(uint characterId, float fromRatio, float afterRatio, int levelFrom, int levelTo, long fromNeed, long afterExp, long afterNeed)
@@ -1351,25 +1368,27 @@ public class ControllerBattleClass : MonoBehaviour
 
     void TickExpLevelMotions()
     {
-        if (_expLevelMotions.Count == 0)
-            return;
         float step = Time.deltaTime * BattleSpeed();
         if (step < 0f)
             step = 0f;
-        for (int i = _expLevelMotions.Count - 1; i >= 0; i--)
+        if (_expLevelMotions.Count > 0)
         {
-            ExpLevelMotion motion = _expLevelMotions[i];
-            if (motion == null)
+            for (int i = _expLevelMotions.Count - 1; i >= 0; i--)
             {
-                _expLevelMotions.RemoveAt(i);
-                continue;
+                ExpLevelMotion motion = _expLevelMotions[i];
+                if (motion == null)
+                {
+                    _expLevelMotions.RemoveAt(i);
+                    continue;
+                }
+                motion.Elapsed += step;
+                LevelGaugeMotion.Sample sample = SampleExpLevelMotion(motion);
+                ApplyExpLevelMotion(motion, sample);
+                if (sample.Done)
+                    _expLevelMotions.RemoveAt(i);
             }
-            motion.Elapsed += step;
-            LevelGaugeMotion.Sample sample = SampleExpLevelMotion(motion);
-            ApplyExpLevelMotion(motion, sample);
-            if (sample.Done)
-                _expLevelMotions.RemoveAt(i);
         }
+        TickExpBursts(step);
     }
 
     static LevelGaugeMotion.Sample SampleExpLevelMotion(ExpLevelMotion motion)
@@ -1401,10 +1420,20 @@ public class ControllerBattleClass : MonoBehaviour
                 cell.Lives.text = BattleCellLabel(unit, sample.Level);
         }
         FrontSlot slot = FindFrontExpSlot(motion.CharacterId);
-        if (slot == null || slot.Root == null || !slot.Root.activeSelf)
-            return;
-        PaintExpGaugeVisual(slot.Exp, slot.ExpFlash, sample);
-        PaintFrontExpMotionTexts(slot, sample, motion);
+        if (slot != null && slot.Root != null && slot.Root.activeSelf)
+        {
+            PaintExpGaugeVisual(slot.Exp, slot.ExpFlash, sample);
+            PaintFrontExpMotionTexts(slot, sample, motion);
+        }
+        // 閃光の始まりで、白い粒を四方へ飛ばす。バトルはキャラ、前列はカード。
+        if (sample.Flash > 0.02f && motion.BurstAtLevel != sample.Level)
+        {
+            motion.BurstAtLevel = sample.Level;
+            if (cell != null && cell.Image != null)
+                SpawnExpBurst(cell.Image.transform, 10f, 34f);
+            if (slot != null && slot.Root != null && slot.Root.activeSelf)
+                SpawnExpBurst(slot.Root.transform, 8f, 26f);
+        }
     }
 
     void PaintAllyExpCell(CellView view, BattleUnit unit)
@@ -1449,7 +1478,7 @@ public class ControllerBattleClass : MonoBehaviour
 
         if (slot.Info != null)
         {
-            slot.Info.text = "Lv" + FrontEmphasis(UiNumber.Format(level));
+            slot.Info.text = FrontLevelLabel(level);
             LayoutFrontInfo(slot);
         }
 
@@ -1478,7 +1507,7 @@ public class ControllerBattleClass : MonoBehaviour
             return;
         if (slot.Info != null)
         {
-            slot.Info.text = "Lv" + FrontEmphasis(UiNumber.Format(sample.Level));
+            slot.Info.text = FrontLevelLabel(sample.Level);
             LayoutFrontInfo(slot);
         }
         if (slot.ExpText == null)
@@ -1545,7 +1574,7 @@ public class ControllerBattleClass : MonoBehaviour
         if (flash != null)
         {
             flash.enabled = bulge > 0.02f;
-            flash.color = new Color(ExpGaugeFlashColor.r, ExpGaugeFlashColor.g, ExpGaugeFlashColor.b, 0.55f * bulge);
+            flash.color = new Color(ExpGaugeFlashColor.r, ExpGaugeFlashColor.g, ExpGaugeFlashColor.b, 0.38f * bulge);
         }
     }
 
@@ -1564,6 +1593,96 @@ public class ControllerBattleClass : MonoBehaviour
         {
             flash.enabled = false;
             flash.color = new Color(ExpGaugeFlashColor.r, ExpGaugeFlashColor.g, ExpGaugeFlashColor.b, 0f);
+        }
+    }
+
+    void SpawnExpBurst(Transform parent, float bitSize, float distance)
+    {
+        if (parent == null)
+            return;
+        ExpBurstFx burst = new ExpBurstFx();
+        burst.Bits = new Image[ExpBurstCount];
+        burst.Rts = new RectTransform[ExpBurstCount];
+        burst.Dirs = new Vector2[ExpBurstCount];
+        burst.Elapsed = 0f;
+        burst.Distance = distance;
+        burst.BitSize = bitSize;
+        Sprite disc = MessageImages.Circle();
+        for (int i = 0; i < ExpBurstCount; i++)
+        {
+            float angle = i * (Mathf.PI * 0.5f);
+            burst.Dirs[i] = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+            Image bit = CreateImage("ExpBurst" + i.ToString(), parent, Color.white);
+            bit.sprite = disc;
+            bit.raycastTarget = false;
+            bit.preserveAspect = true;
+            RectTransform rt = bit.rectTransform;
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = Vector2.zero;
+            rt.sizeDelta = new Vector2(bitSize, bitSize);
+            rt.SetAsLastSibling();
+            burst.Bits[i] = bit;
+            burst.Rts[i] = rt;
+        }
+        _expBursts.Add(burst);
+    }
+
+    void TickExpBursts(float step)
+    {
+        if (_expBursts.Count == 0)
+            return;
+        for (int i = _expBursts.Count - 1; i >= 0; i--)
+        {
+            ExpBurstFx burst = _expBursts[i];
+            if (burst == null || burst.Bits == null)
+            {
+                _expBursts.RemoveAt(i);
+                continue;
+            }
+            burst.Elapsed += step;
+            float u = ExpBurstSeconds <= 0f ? 1f : burst.Elapsed / ExpBurstSeconds;
+            if (u < 0f)
+                u = 0f;
+            if (u > 1f)
+                u = 1f;
+            float travel = 1f - (1f - u) * (1f - u);
+            float alpha = 1f - u;
+            float scale = Mathf.Lerp(1f, 0.35f, u);
+            for (int j = 0; j < burst.Bits.Length; j++)
+            {
+                Image bit = burst.Bits[j];
+                RectTransform rt = burst.Rts != null && j < burst.Rts.Length ? burst.Rts[j] : null;
+                if (bit == null || rt == null)
+                    continue;
+                rt.anchoredPosition = burst.Dirs[j] * (burst.Distance * travel);
+                rt.localScale = new Vector3(scale, scale, 1f);
+                bit.color = new Color(1f, 1f, 1f, alpha);
+            }
+            if (u >= 1f)
+            {
+                DestroyExpBurst(burst);
+                _expBursts.RemoveAt(i);
+            }
+        }
+    }
+
+    void ClearExpBursts()
+    {
+        for (int i = 0; i < _expBursts.Count; i++)
+            DestroyExpBurst(_expBursts[i]);
+        _expBursts.Clear();
+    }
+
+    static void DestroyExpBurst(ExpBurstFx burst)
+    {
+        if (burst == null || burst.Bits == null)
+            return;
+        for (int i = 0; i < burst.Bits.Length; i++)
+        {
+            if (burst.Bits[i] != null)
+                UnityEngine.Object.Destroy(burst.Bits[i].gameObject);
         }
     }
 
@@ -3755,6 +3874,13 @@ public class ControllerBattleClass : MonoBehaviour
     static string FrontEmphasis(string number)
     {
         return "<b><size=26>" + number + "</size></b>";
+    }
+
+    // 前列バーの Lv。上限到達時はバトルマスと同じ赤。
+    string FrontLevelLabel(long level)
+    {
+        long cap = _config != null ? _config.MaxLevel : 0;
+        return UiNumber.LevelText("Lv" + FrontEmphasis(UiNumber.Format(level)), level, cap);
     }
 
     static string FrontStockNumber(string number)

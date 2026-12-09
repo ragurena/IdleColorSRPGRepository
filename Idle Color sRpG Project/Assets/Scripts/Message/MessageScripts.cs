@@ -158,9 +158,9 @@ public static class MessageScripts
                 Line.Mine(SougaHelloLine, "よろしく"))),
 
         // 個別トーク。交流の依頼は、ここの発言番号には入れない。
-        // アサギと同じ。作者機能を受け取ったとき（メイン32）に、最初のアナウンスを出す。
+        // 復元アナウンスは最初期からある。いつメンと同じ。
         Talk("hinata", new MessageQuest[0],
-            Chapter(new MessageCond[] { Cond.MainClaimed(32) },
+            Chapter(new MessageCond[] { Cond.Always() },
                 Line.System(1, "以前のメッセージは復元できませんでした"))),
 
         Talk("asagi", new MessageQuest[]
@@ -175,8 +175,11 @@ public static class MessageScripts
                 new MessageCost[0],
                 new MessageGift[0]),
         },
+            // 復元アナウンスは最初期からある。いつメンと同じ。
+            Chapter(new MessageCond[] { Cond.Always() },
+                Line.System(10, "以前のメッセージは復元できませんでした")),
+            // 作者機能を受け取ったとき（メイン32）。
             Chapter(new MessageCond[] { Cond.MainClaimed(32) },
-                Line.System(10, "以前のメッセージは復元できませんでした"),
                 Line.Say(11, "asagi", "課題ちょいムズ"),
                 Line.Say(12, "asagi", "作者が生産担当するとレベルが上がるの知ってる？"),
                 Line.Say(13, "asagi", "試しに黒ピクセル生産してみてよ"),

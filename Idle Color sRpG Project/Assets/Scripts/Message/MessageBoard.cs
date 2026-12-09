@@ -60,6 +60,8 @@ public sealed class MessageBoard
     Text _inputWarning;
     Button _send;
     Text _sendLabel;
+    bool _sendBlink;
+    CanvasGroup _sendBlinkGroup;
     RectTransform _inputField;
     Button _jumpTop;
     Button _jumpBottom;
@@ -2435,6 +2437,7 @@ public sealed class MessageBoard
         }
         if (_inputWarning != null)
             _inputWarning.text = "";
+        SetSendBlink(false);
         if (_send == null)
             return;
         _send.interactable = true;
@@ -2924,6 +2927,7 @@ public sealed class MessageBoard
             PlaceSend(176f, -216f);
             if (_sendLabel != null)
                 _sendLabel.text = "一括取得";
+            SetSendBlink(false);
             if (_send != null)
             {
                 _send.interactable = true;
@@ -2947,6 +2951,7 @@ public sealed class MessageBoard
         PlaceSend(128f, -160f);
         if (_sendLabel != null)
             _sendLabel.text = "送信";
+        SetSendBlink(prompt.Enabled);
         if (_send != null)
         {
             _send.interactable = prompt.Enabled;
@@ -2956,6 +2961,28 @@ public sealed class MessageBoard
                     ? new Color(0.28f, 0.62f, 0.38f, 1f)
                     : new Color(0.62f, 0.66f, 0.7f, 1f);
         }
+    }
+
+    // こちらから送れるあいだ、送信ボタンをゆっくり点滅させる。
+    void SetSendBlink(bool on)
+    {
+        _sendBlink = on && _send != null;
+        if (_send == null)
+            return;
+        _sendBlinkGroup = _send.GetComponent<CanvasGroup>();
+        if (_sendBlinkGroup == null)
+            _sendBlinkGroup = _send.gameObject.AddComponent<CanvasGroup>();
+        if (!_sendBlink)
+            _sendBlinkGroup.alpha = 1f;
+    }
+
+    void TickSendBlink()
+    {
+        if (!_sendBlink || _sendBlinkGroup == null)
+            return;
+        // 約2.5秒で1往復。誘導用の他点滅より遅め。
+        float wave = Mathf.Sin(Time.unscaledTime * (Mathf.PI * 2f / 2.5f)) * 0.5f + 0.5f;
+        _sendBlinkGroup.alpha = Mathf.Lerp(0.25f, 1f, wave);
     }
 
     void PlaceSend(float width, float fieldRight)
@@ -3058,6 +3085,7 @@ public sealed class MessageBoard
 
     public void Tick()
     {
+        TickSendBlink();
         PaintBondStock();
         PaintOrderRgbStocks();
         TickThanksPaint();
@@ -3150,6 +3178,7 @@ public sealed class MessageBoard
         _orderTipPhase = 0;
         _ownPhase = 0;
         _ownCount = 0;
+        SetSendBlink(false);
         if (_send != null)
             _send.transform.localScale = Vector3.one;
         if (_typingRow != null)
