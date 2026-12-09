@@ -91,6 +91,9 @@ public class ControllerProduction : MonoBehaviour
     GameObject PanelHospital;
     ControllerEnhanceClass ControllerEnhance;
     GameObject PanelEnhance;
+    ControllerShopClass ControllerShop;
+    GameObject PanelShop;
+    public readonly ShopState Shop = new ShopState();
     readonly EnhanceProgress Enhance = new EnhanceProgress();
     readonly int[] PixelSpeedTapCounts = new int[Constants.CHARACTERS_PRODUCTION_PIXEL_NUM + 1];
     Button ButtonEnhance;
@@ -160,7 +163,7 @@ public class ControllerProduction : MonoBehaviour
     int ActiveBattleFloorTo = 0;
     // いま戦っている階。0 は範囲の最初から。クリア直後の保存は次の階
     int ActiveBattleFloor = 0;
-    // 1, 2, 4。8は広告で1時間だけ。16は未開放。出撃が終わっても残す。上限は BattleSpeedCap
+    // 1, 2, 4。8は広告で30分だけ。16はショップ課金。出撃が終わっても残す。上限は BattleSpeedCap
     int BattleSpeed = 1;
     int BattleSpeedCap = 4;
     // 速度ボタンを一度でも押した。未操作のあいだ、ボタンを点滅させて誘導する。
@@ -170,6 +173,11 @@ public class ControllerProduction : MonoBehaviour
     float _battleSpeed8Fraction;
     bool _battleSpeed8Dirty;
     float _battleSpeed8SaveWait;
+    // バトル取得経験値2倍の残り時間。ミリ秒。アプリ起動中は常に減る。キャラのレベル経験だけ。
+    long ExpBoost2RemainMs;
+    float _expBoost2Fraction;
+    bool _expBoost2Dirty;
+    float _expBoost2SaveWait;
     bool AdWatchConfirm = true;
     // バトルが終わったあと、バトルのステージ画面を開く。OFF のときは RGB 生産へ戻る
     bool ReturnToBattleStage = true;
@@ -647,8 +655,21 @@ public class ControllerProduction : MonoBehaviour
             if (PanelEnhance != null)
                 NotShowPanel(PanelEnhance);
         }
+        if (PanelRGBProduction != null)
+        {
+            ControllerShop = GetComponent<ControllerShopClass>();
+            if (ControllerShop == null)
+                ControllerShop = gameObject.AddComponent<ControllerShopClass>();
+            ControllerShop.Initialize(this, PanelRGBProduction);
+            PanelShop = ControllerShop.Panel;
+            if (PanelShop != null)
+                NotShowPanel(PanelShop);
+        }
         WireEnhanceButton();
+        WireShopButton();
         WireSelectScenePages();
+        if (Shop.NoteLoginToday())
+            SaveGame();
         ApplyMainFeatureLocks();
         ApplyAcademyToAllCharacters();
         if (ControllerBattle != null)
@@ -710,6 +731,7 @@ public class ControllerProduction : MonoBehaviour
         AdService.Tick(Time.unscaledDeltaTime);
         if (!_bootReady)
             return;
+        TickExpBoost2(Time.unscaledDeltaTime);
         TickAdFailNotice();
         AdvanceHospital(false);
         if (_autosaveReady)
@@ -726,6 +748,7 @@ public class ControllerProduction : MonoBehaviour
         }
 
         BlinkZeroOwnedWorkers();
+        BlinkPixelAttention();
         TimeElapsed += Time.deltaTime;
 
         if (TimeElapsed >= TimeOut)
@@ -993,6 +1016,7 @@ public class ControllerProduction : MonoBehaviour
             BattleSpeed,
             BattleSpeedCap,
             BattleSpeed8RemainMs,
+            ExpBoost2RemainMs,
             BattleSpeedTouched,
             AdWatchConfirm,
             ReturnToBattleStage,
@@ -1012,7 +1036,8 @@ public class ControllerProduction : MonoBehaviour
             Story,
             Challenges,
             Enhance,
-            _bond
+            _bond,
+            Shop
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             , saveMeasureReason
 #endif
@@ -1248,6 +1273,7 @@ public class ControllerProduction : MonoBehaviour
                     ref BattleSpeed,
                     ref BattleSpeedCap,
                     ref BattleSpeed8RemainMs,
+                    ref ExpBoost2RemainMs,
                     ref BattleSpeedTouched,
                     ref AdWatchConfirm,
                     ref ReturnToBattleStage,
@@ -1268,6 +1294,7 @@ public class ControllerProduction : MonoBehaviour
                     Challenges,
                     Enhance,
                     _bond,
+                    Shop,
                     candidate.Path);
             }
             catch (Exception exception)
@@ -1399,6 +1426,10 @@ public class ControllerProduction : MonoBehaviour
         _battleSpeed8Fraction = 0f;
         _battleSpeed8Dirty = false;
         _battleSpeed8SaveWait = 0f;
+        ExpBoost2RemainMs = 0;
+        _expBoost2Fraction = 0f;
+        _expBoost2Dirty = false;
+        _expBoost2SaveWait = 0f;
         AdWatchConfirm = true;
         ReturnToBattleStage = true;
         ShowBattleFrontStatus = true;
@@ -1406,6 +1437,7 @@ public class ControllerProduction : MonoBehaviour
         ClearedBattleStage = 0;
         Challenges.Clear();
         Enhance.Clear();
+        Shop.Clear();
         GameAudio.ResetToDefault();
         ClearPixelSpeedTapCounts();
         _challengeDirty = false;
@@ -1854,6 +1886,7 @@ public class ControllerProduction : MonoBehaviour
         NotShowImportPanel();
         NotShowHospitalPanel();
         NotShowEnhancePanel();
+        NotShowShopPanel();
     }
 
     //ピクセル生産シーンボタンが押されたら
@@ -1881,6 +1914,7 @@ public class ControllerProduction : MonoBehaviour
         NotShowImportPanel();
         NotShowHospitalPanel();
         NotShowEnhancePanel();
+        NotShowShopPanel();
     }
 
     //キャラクター生産シーンボタンが押されたら
@@ -1907,6 +1941,7 @@ public class ControllerProduction : MonoBehaviour
         NotShowImportPanel();
         NotShowHospitalPanel();
         NotShowEnhancePanel();
+        NotShowShopPanel();
     }
 
     //バトル編成シーンボタンが押されたら
@@ -1934,6 +1969,7 @@ public class ControllerProduction : MonoBehaviour
         NotShowImportPanel();
         NotShowHospitalPanel();
         NotShowEnhancePanel();
+        NotShowShopPanel();
     }
 
     //バトルステージ選択シーンボタンが押されたら
@@ -1965,6 +2001,7 @@ public class ControllerProduction : MonoBehaviour
         NotShowImportPanel();
         NotShowHospitalPanel();
         NotShowEnhancePanel();
+        NotShowShopPanel();
     }
 
     public void PushButtonSelectSceneCatalog()
@@ -1986,6 +2023,7 @@ public class ControllerProduction : MonoBehaviour
         NotShowImportPanel();
         NotShowHospitalPanel();
         NotShowEnhancePanel();
+        NotShowShopPanel();
     }
 
     public void ReturnFromBattle()
@@ -2017,6 +2055,7 @@ public class ControllerProduction : MonoBehaviour
         NotShowImportPanel();
         NotShowHospitalPanel();
         NotShowEnhancePanel();
+        NotShowShopPanel();
         RefreshCatalogBadge();
     }
 
@@ -2047,6 +2086,7 @@ public class ControllerProduction : MonoBehaviour
         NotShowImportPanel();
         NotShowHospitalPanel();
         NotShowEnhancePanel();
+        NotShowShopPanel();
     }
 
     void NotShowFusionPanel()
@@ -2076,6 +2116,7 @@ public class ControllerProduction : MonoBehaviour
         NotShowFusionPanel();
         NotShowHospitalPanel();
         NotShowEnhancePanel();
+        NotShowShopPanel();
     }
 
     public void PushButtonSelectSceneImportStage()
@@ -2096,6 +2137,7 @@ public class ControllerProduction : MonoBehaviour
         NotShowImportPanel();
         NotShowHospitalPanel();
         NotShowEnhancePanel();
+        NotShowShopPanel();
     }
 
     void NotShowImportPanel()
@@ -2127,6 +2169,7 @@ public class ControllerProduction : MonoBehaviour
         NotShowFusionPanel();
         NotShowImportPanel();
         NotShowEnhancePanel();
+        NotShowShopPanel();
     }
 
     void NotShowHospitalPanel()
@@ -2156,12 +2199,79 @@ public class ControllerProduction : MonoBehaviour
         NotShowFusionPanel();
         NotShowImportPanel();
         NotShowHospitalPanel();
+        NotShowShopPanel();
     }
 
     void NotShowEnhancePanel()
     {
         if (PanelEnhance != null)
             NotShowPanel(PanelEnhance);
+    }
+
+    public void PushButtonSelectSceneShop()
+    {
+        if (PanelShop == null)
+            return;
+
+        if (Shop.NoteLoginToday())
+            SaveGame();
+        ShowPanel(PanelShop);
+        if (ControllerShop != null)
+            ControllerShop.Open();
+
+        NotShowPanel(PanelRGBProduction);
+        NotShowPanel(PanelPixelProduction);
+        ClearPixelListPixelProduction();
+        NotShowPanel(PanelCharacterProduction);
+        NotShowPanel(PanelBattleParty);
+        NotShowBattleStagePanel();
+        NotShowCatalogPanel();
+        NotShowFusionPanel();
+        NotShowImportPanel();
+        NotShowHospitalPanel();
+        NotShowEnhancePanel();
+    }
+
+    void NotShowShopPanel()
+    {
+        if (PanelShop != null)
+            NotShowPanel(PanelShop);
+    }
+
+    void WireShopButton()
+    {
+        GameObject bar = GameObject.Find("PanelSelectScene");
+        GameObject buttonObject = null;
+        if (bar != null)
+        {
+            for (int i = 0; i < bar.transform.childCount; i++)
+            {
+                Transform child = bar.transform.GetChild(i);
+                if (child.name.Contains("Shop"))
+                {
+                    buttonObject = child.gameObject;
+                    break;
+                }
+            }
+        }
+        if (buttonObject == null)
+            buttonObject = GameObject.Find("ButtonShopScenePage2");
+        if (buttonObject == null)
+        {
+            Debug.LogWarning("ButtonShopScenePage2 が見つかりません");
+            return;
+        }
+
+        Text label = buttonObject.GetComponentInChildren<Text>();
+        if (label != null)
+            label.text = "ショップ";
+        Button button = buttonObject.GetComponent<Button>();
+        if (button == null)
+            return;
+        SilenceSceneSwitch(button);
+        button.onClick.RemoveListener(PushButtonSelectSceneShop);
+        button.onClick.AddListener(PushButtonSelectSceneShop);
+        StyleSceneNavButton(button, true);
     }
 
     void WireEnhanceButton()
@@ -3293,7 +3403,7 @@ public class ControllerProduction : MonoBehaviour
             return;
         if (AdWatchConfirm)
         {
-            ShowConfirm(AdConfirmMessage("広告が流れますよろしいですか？"), () => PlayAttributeChangeAd(onGranted));
+            ShowConfirm(AdConfirmMessage("広告が流れますよろしいですか？"), () => PlayAttributeChangeAd(onGranted), true);
             return;
         }
         PlayAttributeChangeAd(onGranted);
@@ -3357,7 +3467,7 @@ public class ControllerProduction : MonoBehaviour
             return;
         if (AdWatchConfirm)
         {
-            ShowConfirm(AdConfirmMessage("広告が流れますよろしいですか？"), () => PlayRetouchUnlockAd(onGranted));
+            ShowConfirm(AdConfirmMessage("広告が流れますよろしいですか？"), () => PlayRetouchUnlockAd(onGranted), true);
             return;
         }
         PlayRetouchUnlockAd(onGranted);
@@ -4352,6 +4462,7 @@ public class ControllerProduction : MonoBehaviour
     {
         SuppressShortColorList();
         ShowPanel(PanelSelectColorMethodRGBNum);
+        StyleColorSelectUi(PanelSelectColorMethodRGBNum);
         StyleSpecificationNumSliders();
 
         // 開いた時点の色も、階調の値へ寄せてから表示する
@@ -4366,7 +4477,9 @@ public class ControllerProduction : MonoBehaviour
         ShortColorListSuppressed = false;
         ShowPanel(PanelSelectColor);
         ShowPanel(PanelSelectColorMethod);
+        StyleColorSelectUi(PanelSelectColor);
         RefreshShortColorList(true);
+        StyleColorSelectUi(PanelSelectColorMethod);
     }
     //カラーセレクトの色指定方法パネルの非表示
     public void NotShowPanelSelectColorMethod()
@@ -4395,12 +4508,16 @@ public class ControllerProduction : MonoBehaviour
             ShortColorListSignature = signature;
             if (ShortColorListRoot != null)
                 ShortColorListRoot.gameObject.SetActive(false);
+            StyleColorSelectUi(PanelSelectColorMethod);
             return;
         }
 
         EnsureShortColorList();
         if (ShortColorListRoot == null)
+        {
+            StyleColorSelectUi(PanelSelectColorMethod);
             return;
+        }
         ShortColorListRoot.gameObject.SetActive(true);
         bool changed = signature != ShortColorListSignature;
         if (opened || changed)
@@ -4409,6 +4526,7 @@ public class ControllerProduction : MonoBehaviour
         {
             if (opened)
                 ResetShortColorScroll();
+            StyleColorSelectUi(PanelSelectColorMethod);
             return;
         }
 
@@ -4425,6 +4543,7 @@ public class ControllerProduction : MonoBehaviour
             position.y = keptScroll;
             ShortColorListContent.anchoredPosition = position;
         }
+        StyleColorSelectUi(PanelSelectColorMethod);
     }
 
     void SuppressShortColorList()
@@ -4856,14 +4975,12 @@ public class ControllerProduction : MonoBehaviour
         for (int i = 0; i < panel.childCount; i++)
             MeasureShortColorAnchor(panel.GetChild(i), panel, ref lowest, ref foundButton);
 
-        Canvas canvas = panel.GetComponentInParent<Canvas>();
-        RectTransform space = canvas != null ? canvas.transform as RectTransform : panel;
-        Vector3[] spaceCorners = new Vector3[4];
-        space.GetWorldCorners(spaceCorners);
-        float spaceLeft = panel.InverseTransformPoint(spaceCorners[0]).x;
-        float spaceRight = panel.InverseTransformPoint(spaceCorners[2]).x;
-        float spaceBottom = panel.InverseTransformPoint(spaceCorners[0]).y;
-        float spaceTop = panel.InverseTransformPoint(spaceCorners[1]).y;
+        // 左右はパネル内に収める。Canvas幅だとサイドの緑帯にはみ出す。
+        Rect panelRect = panel.rect;
+        float spaceLeft = panelRect.xMin;
+        float spaceRight = panelRect.xMax;
+        float spaceBottom = panelRect.yMin;
+        float spaceTop = panelRect.yMax;
 
         float barTop = spaceBottom + (spaceTop - spaceBottom) * 0.1f;
         GameObject bar = GameObject.Find("PanelSelectScene");
@@ -4893,24 +5010,24 @@ public class ControllerProduction : MonoBehaviour
         float side = 28f;
         float left = spaceLeft + side;
         float right = spaceRight - side;
-        if (right - left < 280f)
+        if (right <= left)
         {
             float midX = (spaceLeft + spaceRight) * 0.5f;
-            left = midX - 340f;
-            right = midX + 340f;
+            float half = Mathf.Max(8f, (spaceRight - spaceLeft) * 0.5f - 8f);
+            left = midX - half;
+            right = midX + half;
         }
 
         float midXPosition = (left + right) * 0.5f;
         float midYPosition = (bottom + top) * 0.5f;
-        Rect parentRect = panel.rect;
         Vector2 parentCenter = new Vector2(
-            (0.5f - panel.pivot.x) * parentRect.width,
-            (0.5f - panel.pivot.y) * parentRect.height);
+            (0.5f - panel.pivot.x) * panelRect.width,
+            (0.5f - panel.pivot.y) * panelRect.height);
         ShortColorListRoot.anchorMin = new Vector2(0.5f, 0.5f);
         ShortColorListRoot.anchorMax = new Vector2(0.5f, 0.5f);
         ShortColorListRoot.pivot = new Vector2(0.5f, 0.5f);
         ShortColorListRoot.anchoredPosition = new Vector2(midXPosition - parentCenter.x, midYPosition - parentCenter.y);
-        float listWidth = right - left;
+        float listWidth = Mathf.Max(8f, right - left);
         ShortColorListRoot.sizeDelta = new Vector2(listWidth, height);
         ShortColorListRoot.SetAsLastSibling();
         FitShortColorGrid(listWidth);
@@ -5300,6 +5417,8 @@ public class ControllerProduction : MonoBehaviour
                 continue;
             if (ShortColorListRoot != null && button.transform.IsChildOf(ShortColorListRoot))
                 continue;
+            if (button.GetComponent<RgbButtonPressGlow>() != null || button.transform.Find("NeonFrame") != null)
+                continue;
             Image image = button.image;
             if (image == null || image.sprite == null)
                 continue;
@@ -5389,6 +5508,7 @@ public class ControllerProduction : MonoBehaviour
     {
         SuppressShortColorList();
         ShowPanel(PanelSelectColorMethodCharacter);
+        StyleColorSelectUi(PanelSelectColorMethodCharacter);
 
         ColorTmp.r = 0.0f;
         ColorTmp.g = 0.0f;
@@ -6308,10 +6428,21 @@ public class ControllerProduction : MonoBehaviour
         if (ExpireBattleSpeed8())
             SaveGame();
         int cap = BattleSpeedCap;
-        if (cap != 2 && cap != 4 && cap != 8)
-            cap = 4;
-        if (cap == 8 && BattleSpeed8RemainMs <= 0)
-            cap = 4;
+        bool speed16 = Shop != null && Shop.IapSpeed16;
+        if (speed16)
+        {
+            if (cap != 2 && cap != 4 && cap != 8 && cap != 16)
+                cap = 4;
+        }
+        else
+        {
+            if (cap != 2 && cap != 4 && cap != 8)
+                cap = 4;
+            if (cap == 8 && BattleSpeed8RemainMs <= 0)
+                cap = 4;
+            if (cap == 16)
+                cap = 4;
+        }
         if (cap != BattleSpeedCap)
             BattleSpeedCap = cap;
         if (BattleSpeed > BattleSpeedCap)
@@ -6321,9 +6452,16 @@ public class ControllerProduction : MonoBehaviour
 
     public bool IsBattleSpeed8Active()
     {
+        if (Shop != null && Shop.IapSpeed16)
+            return true;
         if (ExpireBattleSpeed8())
             SaveGame();
         return BattleSpeed8RemainMs > 0;
+    }
+
+    public bool IsBattleSpeed16Unlocked()
+    {
+        return Shop != null && Shop.IapSpeed16;
     }
 
     public long BattleSpeed8RemainingMs()
@@ -6385,7 +6523,7 @@ public class ControllerProduction : MonoBehaviour
         }
         if (_adBusy)
             return;
-        ShowConfirm(AdConfirmMessage("広告を最後まで見ると、1時間8倍速が開放されます。広告を再生しますか？"), () => PlayBattleSpeed8Ad(onGranted));
+        ShowConfirm(AdConfirmMessage("広告を最後まで見ると、\n30分8倍速が開放されます。\n広告を再生しますか？"), () => PlayBattleSpeed8Ad(onGranted), true);
     }
 
     void PlayBattleSpeed8Ad(Action onGranted)
@@ -6415,7 +6553,7 @@ public class ControllerProduction : MonoBehaviour
 
     void GrantBattleSpeed8Hour()
     {
-        BattleSpeed8RemainMs = 60L * 60L * 1000L;
+        BattleSpeed8RemainMs = 30L * 60L * 1000L;
         _battleSpeed8Fraction = 0f;
         _battleSpeed8Dirty = false;
         _battleSpeed8SaveWait = 0f;
@@ -6423,8 +6561,122 @@ public class ControllerProduction : MonoBehaviour
         SaveGame();
     }
 
+    public bool IsExpBoost2Active()
+    {
+        return ExpBoost2RemainMs > 0;
+    }
+
+    public long ExpBoost2RemainingMs()
+    {
+        return ExpBoost2RemainMs > 0 ? ExpBoost2RemainMs : 0;
+    }
+
+    public long ApplyExpBoost2(long exp)
+    {
+        if (exp <= 0 || ExpBoost2RemainMs <= 0)
+            return exp;
+        if (exp > long.MaxValue / 2L)
+            return long.MaxValue;
+        return exp * 2L;
+    }
+
+    public void WatchExpBoost2Ad(Action onGranted)
+    {
+        if (IsExpBoost2Active())
+        {
+            if (onGranted != null)
+                onGranted();
+            return;
+        }
+        if (_adBusy)
+            return;
+        ShowConfirm(
+            AdConfirmMessage("広告を最後まで見ると、\nバトル取得経験値2倍が30分開放されます。\n広告を再生しますか？"),
+            () => PlayExpBoost2Ad(onGranted),
+            true);
+    }
+
+    void PlayExpBoost2Ad(Action onGranted)
+    {
+        if (_adBusy || IsExpBoost2Active())
+            return;
+#if UNITY_ANDROID || UNITY_EDITOR
+        _adBusy = true;
+        if (!AdService.TryShowRewarded(
+            () =>
+            {
+                _adBusy = false;
+                Idle.NoteAdSuccess();
+                GrantAdWatchBonus();
+                GrantExpBoost2HalfHour();
+                if (onGranted != null)
+                    onGranted();
+            },
+            () => { _adBusy = false; }))
+        {
+            _adBusy = false;
+        }
+#else
+        Debug.LogWarning("広告はAndroidで表示します。");
+#endif
+    }
+
+    void GrantExpBoost2HalfHour()
+    {
+        ExpBoost2RemainMs = 30L * 60L * 1000L;
+        _expBoost2Fraction = 0f;
+        _expBoost2Dirty = false;
+        _expBoost2SaveWait = 0f;
+        SaveGame();
+        if (ControllerBattle != null)
+            ControllerBattle.RefreshExpBoostLabel();
+        if (ControllerShop != null)
+            ControllerShop.RefreshIfVisible();
+    }
+
+    void TickExpBoost2(float deltaSeconds)
+    {
+        if (deltaSeconds <= 0f || ExpBoost2RemainMs <= 0)
+            return;
+        _expBoost2Fraction += deltaSeconds * 1000f;
+        if (_expBoost2Fraction < 1f)
+            return;
+        long drop = (long)_expBoost2Fraction;
+        _expBoost2Fraction -= drop;
+        if (drop > ExpBoost2RemainMs)
+            drop = ExpBoost2RemainMs;
+        ExpBoost2RemainMs -= drop;
+        _expBoost2Dirty = true;
+        _expBoost2SaveWait += deltaSeconds;
+        if (ExpBoost2RemainMs > 0)
+        {
+            if (_expBoost2SaveWait >= 10f)
+                FlushExpBoost2();
+            return;
+        }
+        ExpBoost2RemainMs = 0;
+        _expBoost2Fraction = 0f;
+        _expBoost2SaveWait = 0f;
+        FlushExpBoost2();
+        if (ControllerBattle != null)
+            ControllerBattle.RefreshExpBoostLabel();
+        if (ControllerShop != null)
+            ControllerShop.RefreshIfVisible();
+    }
+
+    void FlushExpBoost2()
+    {
+        if (!_expBoost2Dirty)
+            return;
+        _expBoost2Dirty = false;
+        _expBoost2SaveWait = 0f;
+        SaveGame();
+    }
+
     bool ExpireBattleSpeed8()
     {
+        if (Shop != null && Shop.IapSpeed16)
+            return false;
         if (BattleSpeed8RemainMs > 0)
             return false;
         if (BattleSpeedCap <= 4)
@@ -6438,7 +6690,14 @@ public class ControllerProduction : MonoBehaviour
     public void SetBattleSpeedCap(int cap)
     {
         if (cap == 16)
+        {
+            if (Shop == null || !Shop.IapSpeed16)
+                return;
+            BattleSpeedCap = 16;
+            if (BattleSpeed > BattleSpeedCap)
+                BattleSpeed = BattleSpeedCap;
             return;
+        }
         if (cap == 8 && !IsBattleSpeed8Active())
             return;
         if (cap != 2 && cap != 4 && cap != 8)
@@ -8327,7 +8586,7 @@ public class ControllerProduction : MonoBehaviour
             return;
         if (AdWatchConfirm)
         {
-            ShowConfirm(AdConfirmMessage("広告が流れますよろしいですか？"), PlayHospitalRecoverAd);
+            ShowConfirm(AdConfirmMessage("広告が流れますよろしいですか？"), PlayHospitalRecoverAd, true);
             return;
         }
         PlayHospitalRecoverAd();
@@ -8628,7 +8887,10 @@ public class ControllerProduction : MonoBehaviour
 
     void FinishIdleLoad()
     {
-        Idle.SeedPurchases(Slots.IapPlus1, Slots.IapPlus3, Slots.IapPlus5, Slots.IapPlus10);
+        Idle.SeedPurchases(
+            Slots.IapPlus1, Slots.IapPlus3, Slots.IapPlus5, Slots.IapPlus10,
+            Shop.IapSpeed16, Shop.IapPixelPlus1, Shop.IapCharacterPlus1,
+            Shop.IapImportPlus1, Shop.IapBundlePlus1, Shop.IapBundlePlus3); // 枠商品は購入回数を足す
         Idle.SeedOrbs(ItemCounts);
         if (Idle.LastInputUnixMs <= 0)
             Idle.LastInputUnixMs = HospitalState.NowUnixMs();
@@ -8658,7 +8920,7 @@ public class ControllerProduction : MonoBehaviour
         SaveGame();
     }
 
-    public const string AdWatchBonusNote = "広告視聴完了のたびに\n全ピクセルを100個　RGBをそれぞれ100タップ分\nもらえます";
+    public const string AdWatchBonusNote = "広告視聴完了のたびに\n全ピクセルを100個\nRGBをそれぞれ100タップ分\nもらえます";
 
     // 広告を最後まで見たとき。全ピクセル100個と、RGBを今の1タップの100回分。上限で止まるのはタップと同じ。
     public void GrantAdWatchBonus()
@@ -8672,7 +8934,7 @@ public class ControllerProduction : MonoBehaviour
 
     static string AdConfirmMessage(string lead)
     {
-        return lead + "\n\n" + AdWatchBonusNote;
+        return lead;
     }
 
     static ulong TapBundle(ulong perTap, int taps)
@@ -9279,6 +9541,48 @@ public class ControllerProduction : MonoBehaviour
         Text label = SceneButtonLabel(buttonObject.GetComponent<Button>());
         if (label != null)
             label.transform.SetAsLastSibling();
+    }
+
+    // 三角アラートとピクセル色チップを明滅。1往復0.8秒。色チップは色を変えず透過だけ。
+    void BlinkPixelAttention()
+    {
+        float wave = Mathf.Sin(Time.unscaledTime * (2f * Mathf.PI / 0.8f)) * 0.5f + 0.5f;
+        float brightness = Mathf.Lerp(0.42f, 1f, wave);
+        PulsePixelAttention(ImageAttentionR, brightness);
+        PulsePixelAttention(ImageAttentionG, brightness);
+        PulsePixelAttention(ImageAttentionB, brightness);
+        PulseStopPixelChips(brightness);
+    }
+
+    static void PulsePixelAttention(Image icon, float brightness)
+    {
+        if (icon == null || !icon.enabled || !icon.gameObject.activeInHierarchy)
+            return;
+        Color tint = Color.Lerp(new Color(0.7f, 0.7f, 0.7f, 1f), Color.white, brightness);
+        tint.a = brightness;
+        if (icon.color != tint)
+            icon.color = tint;
+    }
+
+    void PulseStopPixelChips(float alpha)
+    {
+        if (CharacterStopPixelFills == null)
+            return;
+        for (int i = 0; i < CharacterStopPixelFills.Length; i++)
+        {
+            Image chip = CharacterStopPixelFills[i];
+            if (chip == null || !chip.gameObject.activeSelf)
+                continue;
+            CanvasGroup group = chip.GetComponent<CanvasGroup>();
+            if (group == null)
+            {
+                group = chip.gameObject.AddComponent<CanvasGroup>();
+                group.interactable = false;
+                group.blocksRaycasts = false;
+            }
+            if (group.alpha != alpha)
+                group.alpha = alpha;
+        }
     }
 
     ushort PixelTickProgress(int argIndex, Trigger argTrigger, PersonClass pixelPerson, CharacterClass pixelWorker)
@@ -12338,6 +12642,126 @@ public class ControllerProduction : MonoBehaviour
         glow.Tint = neon;
     }
 
+    // 設定・ショップと同じ暗いパネル色
+    public static readonly Color OverlayBoardColor = new Color(0.05f, 0.06f, 0.09f, 0.96f);
+
+    public void PaintOverlayBoard(GameObject panel)
+    {
+        if (panel == null)
+            return;
+        Image image = panel.GetComponent<Image>();
+        if (image != null)
+            image.color = OverlayBoardColor;
+        SoftenOverlayPlates(panel.transform);
+        WhitenOverlayLabels(panel.transform);
+    }
+
+    static void SoftenOverlayPlates(Transform panel)
+    {
+        if (panel == null)
+            return;
+        Image[] images = panel.GetComponentsInChildren<Image>(true);
+        for (int i = 0; i < images.Length; i++)
+        {
+            Image image = images[i];
+            if (image == null || image.gameObject == panel.gameObject)
+                continue;
+            if (image.GetComponent<Button>() != null)
+                continue;
+            if (image.GetComponentInParent<Button>() != null)
+                continue;
+            string name = image.gameObject.name;
+            if (!(name.Contains("Viewport") || name.Contains("Scroll") || name == "Background"))
+                continue;
+            Color color = image.color;
+            if (color.r > 0.65f && color.g > 0.65f && color.b > 0.65f)
+                image.color = new Color(0.07f, 0.08f, 0.11f, Mathf.Clamp01(color.a));
+        }
+    }
+
+    static void WhitenOverlayLabels(Transform panel)
+    {
+        if (panel == null)
+            return;
+        Text[] texts = panel.GetComponentsInChildren<Text>(true);
+        for (int i = 0; i < texts.Length; i++)
+        {
+            Text text = texts[i];
+            if (text == null)
+                continue;
+            if (text.GetComponentInParent<Button>() != null)
+                continue;
+            if (IsUnderNamed(text.transform, "ContentCharacterList"))
+                continue;
+            if (IsUnderNamed(text.transform, "ShortColorList"))
+                continue;
+            Color color = text.color;
+            if (color.r < 0.2f && color.g < 0.2f && color.b < 0.2f)
+                text.color = new Color(0.93f, 0.94f, 0.96f, color.a);
+        }
+    }
+
+    public static bool IsUnderNamed(Transform node, string name)
+    {
+        while (node != null)
+        {
+            if (node.name == name)
+                return true;
+            node = node.parent;
+        }
+        return false;
+    }
+
+    // いつものグラデ。白指定。押せないときは黒のまま。
+    public void StyleOverlayChromeButton(Button button)
+    {
+        if (button == null)
+            return;
+        StyleRepresentativeButton(button, Color.white, button.interactable);
+    }
+
+    void StyleColorSelectUi(GameObject panel)
+    {
+        if (panel == null)
+            return;
+        PaintOverlayBoard(panel);
+        Button[] buttons = panel.GetComponentsInChildren<Button>(true);
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            Button button = buttons[i];
+            if (button == null)
+                continue;
+            if (ShortColorListRoot != null && button.transform.IsChildOf(ShortColorListRoot))
+                continue;
+            if (button.name.StartsWith("ShortColor"))
+                continue;
+            if (button.name.Contains("CharacterColor") || button.name.Contains("ButtonCharacterColor"))
+                continue;
+            if (IsColorMethodChoice(button) || IsColorSelectChromeButton(button))
+                StyleOverlayChromeButton(button);
+        }
+    }
+
+    static bool IsColorSelectChromeButton(Button button)
+    {
+        if (button == null)
+            return false;
+        string name = button.name;
+        if (name.Contains("Back") || name.Contains("Confirm") || name.Contains("Remove"))
+            return true;
+        Text[] texts = button.GetComponentsInChildren<Text>(true);
+        for (int i = 0; i < texts.Length; i++)
+        {
+            Text text = texts[i];
+            if (text == null || string.IsNullOrEmpty(text.text))
+                continue;
+            string label = text.text;
+            if (label == "Back" || label == "戻る" || label.Contains("決定") || label.Contains("確定") || label.Contains("Confirm"))
+                return true;
+        }
+        return false;
+    }
+
     // 生産のスピードボタンと同じグラデ。色は Image に乗せる。押せないときは黒に戻す。
     public void StyleRepresentativeButton(Button button, Color color, bool enabled)
     {
@@ -12481,6 +12905,88 @@ public class ControllerProduction : MonoBehaviour
         ShowSpecificationNumAsText(InputFieldSpecificationNumR);
         ShowSpecificationNumAsText(InputFieldSpecificationNumG);
         ShowSpecificationNumAsText(InputFieldSpecificationNumB);
+        StyleSpecificationNumStepButtons();
+    }
+
+    void StyleSpecificationNumStepButtons()
+    {
+        if (PanelSelectColorMethodRGBNum == null)
+            return;
+        Button[] buttons = PanelSelectColorMethodRGBNum.GetComponentsInChildren<Button>(true);
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            Button button = buttons[i];
+            if (button == null || !IsSpecificationNumStepButton(button))
+                continue;
+            int channel = SpecificationStepChannel(button);
+            Color plate = channel >= 0 ? ButtonGlowColor(channel) : Color.white;
+            // スピードアップと同じ: グラデは各色、文字は白、縁グローは各色
+            StyleRepresentativeButton(button, plate, true);
+            Text[] labels = button.GetComponentsInChildren<Text>(true);
+            for (int t = 0; t < labels.Length; t++)
+            {
+                if (labels[t] == null)
+                    continue;
+                if (channel >= 0)
+                    PaintChannelText(labels[t], channel);
+                else
+                {
+                    labels[t].color = new Color(0.93f, 0.94f, 0.96f, 1f);
+                    StyleGaugeTextGlow(labels[t], plate);
+                }
+            }
+        }
+    }
+
+    static bool IsSpecificationNumStepButton(Button button)
+    {
+        if (button == null)
+            return false;
+        string name = button.name;
+        if (name.Contains("Down") || name.Contains("Up"))
+            return true;
+        Text[] texts = button.GetComponentsInChildren<Text>(true);
+        for (int i = 0; i < texts.Length; i++)
+        {
+            Text text = texts[i];
+            if (text == null || string.IsNullOrEmpty(text.text))
+                continue;
+            if (text.text == "Down" || text.text == "Up")
+                return true;
+        }
+        return false;
+    }
+
+    static int SpecificationStepChannel(Button button)
+    {
+        string name = button != null ? button.name : null;
+        if (name != null)
+        {
+            if (name.Contains("NumR") || name.Contains("RDown") || name.Contains("RUp"))
+                return 0;
+            if (name.Contains("NumG") || name.Contains("GDown") || name.Contains("GUp"))
+                return 1;
+            if (name.Contains("NumB") || name.Contains("BDown") || name.Contains("BUp"))
+                return 2;
+            if (name.Contains("R") && !name.Contains("RGB") && !name.Contains("G") && !name.Contains("B"))
+                return 0;
+            if (name.Contains("G") && !name.Contains("RGB"))
+                return 1;
+            if (name.Contains("B") && !name.Contains("RGB"))
+                return 2;
+        }
+        Text label = button != null ? button.GetComponentInChildren<Text>() : null;
+        if (label != null)
+        {
+            Color color = label.color;
+            if (color.r > color.g && color.r > color.b)
+                return 0;
+            if (color.g > color.r && color.g > color.b)
+                return 1;
+            if (color.b > color.r && color.b > color.g)
+                return 2;
+        }
+        return -1;
     }
 
     // 数字欄は入力せず、今の階調だけを出す。
@@ -16404,6 +16910,215 @@ public class ControllerProduction : MonoBehaviour
         return true;
     }
 
+    public bool TryClaimShopDaily()
+    {
+        if (Shop == null || !Shop.CanClaimDailyToday())
+            return false;
+        Shop.NoteLoginToday();
+        int day = Shop.NextDailyDay();
+        ulong rgb = ShopState.DailyRgbEach(day, Shop.LoginTotalDays);
+        if (rgb > 0)
+        {
+            GainRgb(ref CurR, MaxR, rgb, 0);
+            GainRgb(ref CurG, MaxG, rgb, 1);
+            GainRgb(ref CurB, MaxB, rgb, 2);
+            UpdateRGBProductionScene();
+        }
+        ulong pixels = ShopState.DailyPixelEach(day, Shop.LoginStreakDays);
+        if (pixels > 0)
+            GrantGradationPixels(pixels);
+        if (ShopState.DailyGivesCharm(day))
+            AddBattleItem(ItemIds.EnmusubiOmamori, 1);
+        if (Shop.DailyClaimedCount < ulong.MaxValue)
+            Shop.DailyClaimedCount++;
+        Shop.DailyLastClaimDate = ShopState.Today();
+        SaveGame();
+        if (ControllerShop != null)
+            ControllerShop.RefreshIfVisible();
+        return true;
+    }
+
+    // ストア決済の前は、確認のあと付与する。後で IAP に差し替える。
+    public bool TryBuyShopSpeed16()
+    {
+        if (Shop == null || Shop.IapSpeed16)
+            return false;
+        ShowConfirm(
+            "16倍速（8倍速付き）\nを ¥1000 で購入しますか？\n\n※処理落ちでスピードが上がらない場合があります。\n8倍速を経験してからのご購入を推奨いたします。",
+            () =>
+        {
+            if (Shop.IapSpeed16)
+                return;
+            Shop.IapSpeed16 = true;
+            Idle.NotePurchase();
+            BattleSpeedCap = 16;
+            SaveGame();
+            if (ControllerShop != null)
+                ControllerShop.RefreshIfVisible();
+            if (ControllerBattle != null)
+                ControllerBattle.RefreshSpeedChoice();
+        });
+        return true;
+    }
+
+    public bool CanBuyShopPixelSlots(int amount)
+    {
+        return Slots != null && Slots.PixelSlots + amount <= Constants.PRODUCTION_SLOT_MAX;
+    }
+
+    public bool CanBuyShopCharacterSlots(int amount)
+    {
+        return Slots != null && Slots.CharacterSlots + amount <= Constants.PRODUCTION_SLOT_MAX;
+    }
+
+    public bool CanBuyShopImportSlots(int amount)
+    {
+        if (Quests == null || amount < 1)
+            return false;
+        return Quests.ImportCap + amount <= ImportSizeRules.MaxCount;
+    }
+
+    public bool CanBuyShopBundleSlots(int amount)
+    {
+        return CanBuyShopPixelSlots(amount) && CanBuyShopCharacterSlots(amount) && CanBuyShopImportSlots(amount);
+    }
+
+    public bool TryBuyShopPixelSlots(int amount)
+    {
+        if (Shop == null || amount != 1 || ShopState.SlotProductSoldOut(Shop.IapPixelPlus1) || !CanBuyShopPixelSlots(1))
+            return false;
+        int bought = Shop.IapPixelPlus1;
+        ShowConfirm(
+            "ピクセル生成枠 +1\nを ¥200 で購入しますか？\n\n" + ShopState.SlotProductLimitNote(bought),
+            () =>
+        {
+            if (ShopState.SlotProductSoldOut(Shop.IapPixelPlus1) || !CanBuyShopPixelSlots(1))
+                return;
+            Shop.IapPixelPlus1++;
+            Idle.NotePurchase();
+            AddProductionSlots(1, true, false);
+            RefreshUnlockedProductionSlots();
+            SaveGame();
+            if (ControllerShop != null)
+                ControllerShop.RefreshIfVisible();
+        });
+        return true;
+    }
+
+    public bool TryBuyShopCharacterSlots(int amount)
+    {
+        if (Shop == null || amount != 1 || ShopState.SlotProductSoldOut(Shop.IapCharacterPlus1) || !CanBuyShopCharacterSlots(1))
+            return false;
+        int bought = Shop.IapCharacterPlus1;
+        ShowConfirm(
+            "キャラ生成枠 +1\nを ¥200 で購入しますか？\n\n" + ShopState.SlotProductLimitNote(bought),
+            () =>
+        {
+            if (ShopState.SlotProductSoldOut(Shop.IapCharacterPlus1) || !CanBuyShopCharacterSlots(1))
+                return;
+            Shop.IapCharacterPlus1++;
+            Idle.NotePurchase();
+            AddProductionSlots(1, false, true);
+            RefreshUnlockedProductionSlots();
+            SaveGame();
+            if (ControllerShop != null)
+                ControllerShop.RefreshIfVisible();
+        });
+        return true;
+    }
+
+    public bool TryBuyShopImportSlots(int amount)
+    {
+        if (Shop == null || amount != 1 || ShopState.SlotProductSoldOut(Shop.IapImportPlus1) || !CanBuyShopImportSlots(1))
+            return false;
+        int bought = Shop.IapImportPlus1;
+        ShowConfirm(
+            "キャラ読込枠 +1\nを ¥200 で購入しますか？\n\n" + ShopState.SlotProductLimitNote(bought),
+            () =>
+        {
+            if (ShopState.SlotProductSoldOut(Shop.IapImportPlus1) || !CanBuyShopImportSlots(1))
+                return;
+            Shop.IapImportPlus1++;
+            Idle.NotePurchase();
+            RaiseImportCap(1);
+            ApplyStoredImportCap();
+            SaveGame();
+            if (ControllerShop != null)
+                ControllerShop.RefreshIfVisible();
+        });
+        return true;
+    }
+
+    public bool TryBuyShopBundleSlots(int amount)
+    {
+        if (Shop == null || (amount != 1 && amount != 3))
+            return false;
+        int bought = amount == 1 ? Shop.IapBundlePlus1 : Shop.IapBundlePlus3;
+        if (ShopState.SlotProductSoldOut(bought))
+            return false;
+        if (!CanBuyShopBundleSlots(amount))
+            return false;
+        int yen = amount == 1 ? 500 : 1000;
+        string title = amount == 1
+            ? "ピクセル＆キャラ生成＆読込枠 +1\nを ¥500 で購入しますか？"
+            : "ピクセル＆キャラ生成＆読込枠 +3\nを ¥1000 で購入しますか？";
+        ShowConfirm(title + "\n\n" + ShopState.SlotProductLimitNote(bought), () =>
+        {
+            if (amount == 1)
+            {
+                if (ShopState.SlotProductSoldOut(Shop.IapBundlePlus1) || !CanBuyShopBundleSlots(1))
+                    return;
+                Shop.IapBundlePlus1++;
+            }
+            else
+            {
+                if (ShopState.SlotProductSoldOut(Shop.IapBundlePlus3) || !CanBuyShopBundleSlots(3))
+                    return;
+                Shop.IapBundlePlus3++;
+            }
+            Idle.NotePurchase();
+            AddProductionSlots(amount, true, true);
+            RaiseImportCap(amount);
+            ApplyStoredImportCap();
+            RefreshUnlockedProductionSlots();
+            SaveGame();
+            if (ControllerShop != null)
+                ControllerShop.RefreshIfVisible();
+        });
+        return true;
+    }
+
+    public bool TryBuyShopExpOrbs(int itemId, int count, int yen)
+    {
+        if (!ItemIds.IsExpOrb(itemId) || count < 1 || yen < 1)
+            return false;
+        string name = ItemIds.DisplayName(itemId);
+        ShowConfirm(name + " ×" + UiNumber.Format(count) + "\nを ¥" + yen.ToString() + " で購入しますか？", () =>
+        {
+            AddBattleItem(itemId, count);
+            Idle.NotePurchase();
+            SaveGame();
+            if (ControllerShop != null)
+                ControllerShop.RefreshIfVisible();
+        });
+        return true;
+    }
+
+    public bool TryBuyShopCharm(int count, int yen)
+    {
+        if (count < 1 || yen < 1)
+            return false;
+        ShowConfirm("縁結びのお守り ×" + UiNumber.Format(count) + "\nを ¥" + yen.ToString() + " で購入しますか？", () =>
+        {
+            AddBattleItem(ItemIds.EnmusubiOmamori, count);
+            Idle.NotePurchase();
+            SaveGame();
+            if (ControllerShop != null)
+                ControllerShop.RefreshIfVisible();
+        });
+        return true;
+    }
+
     void PushButtonAdPixelSlot()
     {
         ShowRewardedForSlot(true);
@@ -16479,7 +17194,7 @@ public class ControllerProduction : MonoBehaviour
             return;
         if (AdWatchConfirm)
         {
-            ShowConfirm(AdConfirmMessage("広告が流れますよろしいですか？"), () => PlayRewardedForSlot(pixel));
+            ShowConfirm(AdConfirmMessage("広告が流れますよろしいですか？"), () => PlayRewardedForSlot(pixel), true);
             return;
         }
         PlayRewardedForSlot(pixel);
@@ -16510,10 +17225,17 @@ public class ControllerProduction : MonoBehaviour
 
     GameObject AdConfirm;
     RectTransform _adConfirmCard;
+    RectTransform _adConfirmTextRect;
     Text _adConfirmText;
+    GameObject _adConfirmBonus;
     Action _adConfirmYes;
 
     public void ShowConfirm(string message, Action onYes)
+    {
+        ShowConfirm(message, onYes, false);
+    }
+
+    public void ShowConfirm(string message, Action onYes, bool withAdWatchBonus)
     {
         _adConfirmYes = onYes;
         EnsureAdConfirm();
@@ -16523,11 +17245,30 @@ public class ControllerProduction : MonoBehaviour
             return;
         }
         if (_adConfirmText != null)
-            _adConfirmText.text = message;
+            _adConfirmText.text = message ?? "";
+        if (_adConfirmBonus != null)
+            _adConfirmBonus.SetActive(withAdWatchBonus);
+        if (_adConfirmTextRect != null)
+        {
+            if (withAdWatchBonus)
+            {
+                _adConfirmTextRect.anchorMin = new Vector2(0f, 0.64f);
+                _adConfirmTextRect.anchorMax = Vector2.one;
+                _adConfirmTextRect.offsetMin = new Vector2(36f, 8f);
+                _adConfirmTextRect.offsetMax = new Vector2(-36f, -24f);
+            }
+            else
+            {
+                _adConfirmTextRect.anchorMin = new Vector2(0f, 0.42f);
+                _adConfirmTextRect.anchorMax = Vector2.one;
+                _adConfirmTextRect.offsetMin = new Vector2(36f, 12f);
+                _adConfirmTextRect.offsetMax = new Vector2(-36f, -28f);
+            }
+        }
         if (_adConfirmCard != null)
         {
-            bool tall = message != null && message.IndexOf('\n') >= 0;
-            _adConfirmCard.sizeDelta = new Vector2(980f, tall ? 560f : 420f);
+            bool tall = withAdWatchBonus || (message != null && message.IndexOf('\n') >= 0);
+            _adConfirmCard.sizeDelta = new Vector2(980f, withAdWatchBonus ? 640f : (tall ? 560f : 420f));
         }
         AdConfirm.SetActive(true);
         AdConfirm.transform.SetAsLastSibling();
@@ -16578,6 +17319,7 @@ public class ControllerProduction : MonoBehaviour
         textRect.anchorMax = Vector2.one;
         textRect.offsetMin = new Vector2(36f, 12f);
         textRect.offsetMax = new Vector2(-36f, -28f);
+        _adConfirmTextRect = textRect;
         Text text = textObject.GetComponent<Text>();
         text.font = font;
         text.fontSize = 36;
@@ -16589,6 +17331,9 @@ public class ControllerProduction : MonoBehaviour
         text.text = "";
         _adConfirmText = text;
 
+        _adConfirmBonus = BuildAdConfirmBonus(card.transform, font);
+        _adConfirmBonus.SetActive(false);
+
         Button yes = CreateAdConfirmButton(card.transform, "ButtonAdConfirmYes", "はい", new Color(0.25f, 0.45f, 0.75f, 1f), font, true);
         Button no = CreateAdConfirmButton(card.transform, "ButtonAdConfirmNo", "いいえ", new Color(0.75f, 0.25f, 0.25f, 1f), font, false);
         yes.onClick.AddListener(AcceptAdConfirm);
@@ -16596,13 +17341,99 @@ public class ControllerProduction : MonoBehaviour
         AdConfirm.SetActive(false);
     }
 
+    GameObject BuildAdConfirmBonus(Transform parent, Font font)
+    {
+        GameObject root = new GameObject("AdWatchBonus", typeof(RectTransform));
+        root.transform.SetParent(parent, false);
+        RectTransform rootRect = root.GetComponent<RectTransform>();
+        rootRect.anchorMin = new Vector2(0f, 0.30f);
+        rootRect.anchorMax = new Vector2(1f, 0.64f);
+        rootRect.offsetMin = new Vector2(28f, 0f);
+        rootRect.offsetMax = new Vector2(-28f, 0f);
+
+        Text head = CreateAdConfirmBonusText("Head", root.transform, font, 26, "広告視聴完了のたびに");
+        PlaceAdConfirmBonusLine(head.rectTransform, 0f, 72f, 34f);
+
+        BuildAdConfirmBonusRow(root.transform, font, 28f, ProductionPlaceIcon(Place.CreatePixel), "全ピクセルを100個");
+        BuildAdConfirmBonusRow(root.transform, font, -12f, ProductionPlaceIcon(Place.CreateR), "RGBをそれぞれ100タップ分");
+
+        Text foot = CreateAdConfirmBonusText("Foot", root.transform, font, 26, "もらえます");
+        PlaceAdConfirmBonusLine(foot.rectTransform, 0f, -52f, 34f);
+        return root;
+    }
+
+    void BuildAdConfirmBonusRow(Transform parent, Font font, float y, Sprite sprite, string label)
+    {
+        GameObject row = new GameObject("BonusRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(ContentSizeFitter));
+        row.transform.SetParent(parent, false);
+        RectTransform rowRect = row.GetComponent<RectTransform>();
+        rowRect.anchorMin = new Vector2(0.5f, 0.5f);
+        rowRect.anchorMax = new Vector2(0.5f, 0.5f);
+        rowRect.pivot = new Vector2(0.5f, 0.5f);
+        rowRect.anchoredPosition = new Vector2(0f, y);
+        rowRect.sizeDelta = new Vector2(0f, 48f);
+        HorizontalLayoutGroup layout = row.GetComponent<HorizontalLayoutGroup>();
+        layout.childAlignment = TextAnchor.MiddleCenter;
+        layout.spacing = 12f;
+        layout.childControlWidth = false;
+        layout.childControlHeight = false;
+        layout.childForceExpandWidth = false;
+        layout.childForceExpandHeight = false;
+        ContentSizeFitter fit = row.GetComponent<ContentSizeFitter>();
+        fit.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+        fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        GameObject iconObject = new GameObject("Icon", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        iconObject.transform.SetParent(row.transform, false);
+        Image icon = iconObject.GetComponent<Image>();
+        icon.sprite = sprite;
+        icon.color = Color.white;
+        icon.preserveAspect = true;
+        icon.raycastTarget = false;
+        icon.gameObject.SetActive(sprite != null);
+        RectTransform iconRect = icon.rectTransform;
+        iconRect.sizeDelta = new Vector2(40f, 40f);
+
+        Text text = CreateAdConfirmBonusText("Label", row.transform, font, 26, label);
+        text.alignment = TextAnchor.MiddleLeft;
+        ContentSizeFitter textFit = text.gameObject.AddComponent<ContentSizeFitter>();
+        textFit.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+        textFit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        text.rectTransform.sizeDelta = new Vector2(0f, 40f);
+    }
+
+    static Text CreateAdConfirmBonusText(string name, Transform parent, Font font, int size, string value)
+    {
+        GameObject obj = new GameObject(name, typeof(RectTransform), typeof(Text));
+        obj.transform.SetParent(parent, false);
+        Text text = obj.GetComponent<Text>();
+        text.font = font;
+        text.fontSize = size;
+        text.alignment = TextAnchor.MiddleCenter;
+        text.color = new Color(0.82f, 0.84f, 0.88f, 1f);
+        text.raycastTarget = false;
+        text.horizontalOverflow = HorizontalWrapMode.Overflow;
+        text.verticalOverflow = VerticalWrapMode.Overflow;
+        text.text = value;
+        return text;
+    }
+
+    static void PlaceAdConfirmBonusLine(RectTransform rect, float x, float y, float height)
+    {
+        rect.anchorMin = new Vector2(0f, 0.5f);
+        rect.anchorMax = new Vector2(1f, 0.5f);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = new Vector2(x, y);
+        rect.sizeDelta = new Vector2(0f, height);
+    }
+
     static Button CreateAdConfirmButton(Transform parent, string name, string label, Color color, Font font, bool yes)
     {
         GameObject obj = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
         obj.transform.SetParent(parent, false);
         RectTransform rect = obj.GetComponent<RectTransform>();
-        rect.anchorMin = new Vector2(yes ? 0.08f : 0.52f, 0.1f);
-        rect.anchorMax = new Vector2(yes ? 0.48f : 0.92f, 0.38f);
+        rect.anchorMin = new Vector2(yes ? 0.18f : 0.54f, 0.06f);
+        rect.anchorMax = new Vector2(yes ? 0.46f : 0.82f, 0.24f);
         rect.offsetMin = Vector2.zero;
         rect.offsetMax = Vector2.zero;
         obj.GetComponent<Image>().color = color;
@@ -16616,7 +17447,7 @@ public class ControllerProduction : MonoBehaviour
         textRect.offsetMax = Vector2.zero;
         Text text = textObject.GetComponent<Text>();
         text.font = font;
-        text.fontSize = 32;
+        text.fontSize = 28;
         text.alignment = TextAnchor.MiddleCenter;
         text.color = Color.white;
         text.raycastTarget = false;

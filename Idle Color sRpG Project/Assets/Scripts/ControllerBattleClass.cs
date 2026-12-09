@@ -70,7 +70,9 @@ public class ControllerBattleClass : MonoBehaviour
     bool _speedHintOn;
     Text _speedRemain;
     Text _rushLabel;
+    Text _expBoostLabel;
     int _speedRemainShown = -1;
+    int _expBoostShown = -1;
     bool _speed8Using;
     Button _withdrawButton;
     QuestBoard _questBoard;
@@ -2810,6 +2812,7 @@ public class ControllerBattleClass : MonoBehaviour
         TickMessageShake();
         TickSpeedHint();
         TickSpeedUnlock();
+        PaintExpBoostRemain();
         TickChallengeTimer();
         TickRushTimer();
         TickDrops();
@@ -3537,6 +3540,7 @@ public class ControllerBattleClass : MonoBehaviour
         if (_frontToggleLabel != null)
             _frontToggleLabel.fontSize = 20;
         button.onClick.AddListener(PushFrontToggle);
+        EnsureExpBoostLabel();
 
         GameObject body = new GameObject("FrontStatusBody");
         body.transform.SetParent(_frontHost, false);
@@ -4398,7 +4402,14 @@ public class ControllerBattleClass : MonoBehaviour
             if (_items != null && _items.IsOpen)
                 _items.Close();
             CloseStory();
-            _settings.Open(SpeedCap(), AdWatchConfirm(), ScreenAwake.Enabled, ReturnToBattleStage(), Speed8Active(), Speed8RemainingMs());
+            _settings.Open(
+                SpeedCap(),
+                AdWatchConfirm(),
+                ScreenAwake.Enabled,
+                ReturnToBattleStage(),
+                Speed8Active(),
+                Speed8RemainingMs(),
+                _production != null && _production.IsBattleSpeed16Unlocked());
         }
     }
 
@@ -4741,7 +4752,66 @@ public class ControllerBattleClass : MonoBehaviour
             ApplySavedSpeed(_production.GetBattleSpeed());
         PaintSpeedRemain(using8 && !expired && _production.BattleSpeed8RemainingMs() > 0);
         if (_settings != null && _settings.IsOpen)
-            _settings.SyncSpeed(cap, _production.IsBattleSpeed8Active(), _production.BattleSpeed8RemainingMs());
+            _settings.SyncSpeed(
+                cap,
+                _production.IsBattleSpeed8Active(),
+                _production.BattleSpeed8RemainingMs(),
+                _production.IsBattleSpeed16Unlocked());
+    }
+
+    public void RefreshExpBoostLabel()
+    {
+        _expBoostShown = -1;
+        PaintExpBoostRemain();
+    }
+
+    void EnsureExpBoostLabel()
+    {
+        if (_expBoostLabel != null || _frontHost == null)
+            return;
+        _expBoostLabel = CreateText("TextBattleExpBoost", _frontHost, 22, TextAnchor.MiddleLeft);
+        _expBoostLabel.color = new Color(0.45f, 1f, 0.42f, 1f);
+        _expBoostLabel.fontStyle = FontStyle.Bold;
+        _expBoostLabel.raycastTarget = false;
+        _expBoostLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
+        _expBoostLabel.verticalOverflow = VerticalWrapMode.Overflow;
+        Outline outline = _expBoostLabel.gameObject.AddComponent<Outline>();
+        outline.effectColor = new Color(0.05f, 0.28f, 0.08f, 0.95f);
+        outline.effectDistance = new Vector2(1.6f, -1.6f);
+        RectTransform rect = _expBoostLabel.rectTransform;
+        // ログ切替ボタンの真上。
+        rect.anchorMin = new Vector2(0f, 1f);
+        rect.anchorMax = new Vector2(0f, 1f);
+        rect.pivot = new Vector2(0f, 0f);
+        rect.anchoredPosition = new Vector2(4f, 4f);
+        rect.sizeDelta = new Vector2(220f, 30f);
+        _expBoostLabel.gameObject.SetActive(false);
+    }
+
+    void PaintExpBoostRemain()
+    {
+        EnsureExpBoostLabel();
+        if (_expBoostLabel == null)
+            return;
+        long ms = _production != null ? _production.ExpBoost2RemainingMs() : 0;
+        if (ms <= 0)
+        {
+            _expBoostShown = -1;
+            if (_expBoostLabel.gameObject.activeSelf)
+                _expBoostLabel.gameObject.SetActive(false);
+            return;
+        }
+        int total = (int)((ms + 999L) / 1000L);
+        if (total < 0)
+            total = 0;
+        if (!_expBoostLabel.gameObject.activeSelf)
+            _expBoostLabel.gameObject.SetActive(true);
+        if (total == _expBoostShown)
+            return;
+        _expBoostShown = total;
+        int minute = total / 60;
+        int second = total % 60;
+        _expBoostLabel.text = "Exp×2  " + minute.ToString() + ":" + second.ToString("00");
     }
 
     void PaintSpeedRemain(bool show)
@@ -4788,13 +4858,17 @@ public class ControllerBattleClass : MonoBehaviour
         _production.WatchBattleSpeed8Ad(RefreshSpeedChoice);
     }
 
-    void RefreshSpeedChoice()
+    public void RefreshSpeedChoice()
     {
         if (_production == null)
             return;
         ApplySavedSpeed(_production.GetBattleSpeed());
         if (_settings != null && _settings.IsOpen)
-            _settings.SyncSpeed(_production.GetBattleSpeedCap(), _production.IsBattleSpeed8Active(), _production.BattleSpeed8RemainingMs());
+            _settings.SyncSpeed(
+                _production.GetBattleSpeedCap(),
+                _production.IsBattleSpeed8Active(),
+                _production.BattleSpeed8RemainingMs(),
+                _production.IsBattleSpeed16Unlocked());
     }
 
     void ApplySpeedCap(int cap)
@@ -5308,6 +5382,8 @@ public class ControllerBattleClass : MonoBehaviour
                 exp = (exp + 1) / 2;
             if (_view._production != null)
                 exp = _view._production.ScaleIdle(exp, IdleRewardState.BankBattleExp);
+            if (_view._production != null)
+                exp = _view._production.ApplyExpBoost2(exp);
             long beforeLevel = 1;
             long beforeExp = 0;
             long beforeNeed = 1;

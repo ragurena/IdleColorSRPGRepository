@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // クエストの下のボタンから開く設定。並びは音量 → 広告確認 → スリープ → バトル速度 → バトル遷移 → セーブ。
-// 2倍と4倍は最初から選べる。8倍は広告で1時間。16倍は未開放で、課金解放はまだ無い。
+// 2倍と4倍は最初から選べる。8倍は広告で30分。16倍はショップの課金で解放（8倍も常時付き）。
 public sealed class SettingsBoard
 {
     static readonly int[] Caps = { 2, 4, 8, 16 };
@@ -23,6 +23,7 @@ public sealed class SettingsBoard
     Action _onDeleteSave;
     int _cap = 4;
     bool _speed8Active;
+    bool _speed16Unlocked;
     int _remainMinute = -1;
     bool _adConfirm = true;
     bool _keepAwake = true;
@@ -231,12 +232,13 @@ public sealed class SettingsBoard
         _root.SetActive(false);
     }
 
-    public void Open(int cap, bool adConfirm, bool keepAwake, bool returnToStage, bool speed8Active, long speed8RemainMs)
+    public void Open(int cap, bool adConfirm, bool keepAwake, bool returnToStage, bool speed8Active, long speed8RemainMs, bool speed16Unlocked = false)
     {
         if (_root == null)
             return;
-        _cap = Normalize(cap);
-        _speed8Active = speed8Active;
+        _speed16Unlocked = speed16Unlocked;
+        _cap = Normalize(cap, speed16Unlocked);
+        _speed8Active = speed8Active || speed16Unlocked;
         _remainMinute = RemainMinute(speed8RemainMs);
         _adConfirm = adConfirm;
         _keepAwake = keepAwake;
@@ -266,16 +268,18 @@ public sealed class SettingsBoard
             _root.SetActive(false);
     }
 
-    public void SyncSpeed(int cap, bool speed8Active, long speed8RemainMs)
+    public void SyncSpeed(int cap, bool speed8Active, long speed8RemainMs, bool speed16Unlocked = false)
     {
         if (_root == null || !_root.activeSelf)
             return;
-        int shown = Normalize(cap);
+        int shown = Normalize(cap, speed16Unlocked);
         int minute = RemainMinute(speed8RemainMs);
-        if (shown == _cap && speed8Active == _speed8Active && minute == _remainMinute)
+        bool active8 = speed8Active || speed16Unlocked;
+        if (shown == _cap && active8 == _speed8Active && minute == _remainMinute && speed16Unlocked == _speed16Unlocked)
             return;
+        _speed16Unlocked = speed16Unlocked;
         _cap = shown;
-        _speed8Active = speed8Active;
+        _speed8Active = active8;
         _remainMinute = minute;
         Paint();
     }
@@ -283,14 +287,22 @@ public sealed class SettingsBoard
     void Select(int cap)
     {
         if (cap == 16)
+        {
+            if (!_speed16Unlocked)
+                return;
+            _cap = 16;
+            Paint();
+            if (_onCap != null)
+                _onCap(_cap);
             return;
+        }
         if (cap == 8 && !_speed8Active)
         {
             if (_onWatchSpeed8 != null)
                 _onWatchSpeed8();
             return;
         }
-        _cap = Normalize(cap);
+        _cap = Normalize(cap, _speed16Unlocked);
         Paint();
         if (_onCap != null)
             _onCap(_cap);
@@ -306,7 +318,7 @@ public sealed class SettingsBoard
             int cap = Caps[i];
             Image image = choice.GetComponent<Image>();
             Text label = choice.GetComponentInChildren<Text>();
-            if (cap == 16)
+            if (cap == 16 && !_speed16Unlocked)
             {
                 choice.interactable = false;
                 if (image != null)
@@ -316,20 +328,22 @@ public sealed class SettingsBoard
                 continue;
             }
             choice.interactable = true;
-            bool offerAd = cap == 8 && !_speed8Active;
+            bool offerAd = cap == 8 && !_speed8Active && !_speed16Unlocked;
             if (image != null)
                 image.color = offerAd ? Idle : (cap == _cap ? Selected : Idle);
             if (label != null)
                 label.color = Color.white;
         }
         if (_speed8Icon != null)
-            _speed8Icon.gameObject.SetActive(!_speed8Active);
+            _speed8Icon.gameObject.SetActive(!_speed8Active && !_speed16Unlocked);
         if (_speedNote != null)
         {
-            if (_speed8Active)
+            if (_speed16Unlocked)
+                _speedNote.text = "バトルの速度ボタンは、選んだ倍率まで切り替わります。\n16倍速と8倍速は購入済みです。";
+            else if (_speed8Active)
                 _speedNote.text = "バトルの速度ボタンは、選んだ倍率まで切り替わります。\n8倍速の時間は、戦闘で8倍にしているあいだだけ減ります。";
             else
-                _speedNote.text = "バトルの速度ボタンは、選んだ倍率まで切り替わります。\n8倍速は広告で1時間だけ使えます。16倍速は未開放です。";
+                _speedNote.text = "バトルの速度ボタンは、選んだ倍率まで切り替わります。\n8倍速は広告で30分だけ使えます。16倍速はショップで購入できます。";
         }
     }
 
@@ -496,8 +510,10 @@ public sealed class SettingsBoard
         return slider;
     }
 
-    static int Normalize(int cap)
+    static int Normalize(int cap, bool speed16Unlocked)
     {
+        if (cap == 16 && speed16Unlocked)
+            return 16;
         if (cap == 2 || cap == 4 || cap == 8)
             return cap;
         return 4;

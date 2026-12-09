@@ -38,6 +38,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
     float _battleAssignNoticeLeft;
     const float BattleAssignNoticeSeconds = 2.2f;
     const float BattleAssignNoticeFadeSeconds = 0.4f;
+    static readonly Color SelectStatInk = new Color(0.93f, 0.94f, 0.96f, 1f);
     bool _statLineHomeSaved;
     bool _paintStatsPlaced;
     StatLineHome _statLine1;
@@ -151,11 +152,11 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             int ProductionCharacterIndex = ControllerProduction.ProductionSlotIndex(ButtonTmp.name);
 
             TextSelectCharacter1.text = "";
-            TextSelectCharacter1.color = new Color(0.0f, 0.0f, 0.0f, 1.0f);
+            TextSelectCharacter1.color = SelectStatInk;
             TextSelectCharacter2.text = "Pixels : " + ((ImportedCharacters.FindAny(CharactersAll, (uint)(argCharacterID)).Size * ImportedCharacters.FindAny(CharactersAll, (uint)(argCharacterID)).Size) - ImportedCharacters.FindAny(CharactersAll, (uint)(argCharacterID)).APixels);
-            TextSelectCharacter2.color = new Color(0.0f, 0.0f, 0.0f, 1.0f);
+            TextSelectCharacter2.color = SelectStatInk;
             TextSelectCharacter3.text = "";
-            TextSelectCharacter3.color = new Color(0.0f, 0.0f, 0.0f, 1.0f);
+            TextSelectCharacter3.color = SelectStatInk;
         }
         else
         if (ControllerBattlePartyClass.IsCellButton(ButtonTmp) || ShareStageBoard.IsCell(ButtonTmp))
@@ -168,6 +169,8 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             CharacterClass nurse = ImportedCharacters.FindAny(CharactersAll, argCharacterID);
             ShowNurseStats(CharacterNurseMilliseconds(nurse));
         }
+
+        ApplySelectCharacterChromeStyle();
     }
 
     public uint GetSelectedCharacterID()
@@ -214,6 +217,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
                 CreateCharacterButton(indexCharacter, ButtonTmp, false);
         }
         AddImportedCharacterButtons(ButtonTmp, false);
+        ApplySelectCharacterUiStyle();
     }
 
     public void ShowPanelSelectShareStage(Button ButtonTmp, uint argCurrentCharacterID)
@@ -239,14 +243,15 @@ public class ControllerCharacterSelectClass : MonoBehaviour
                 return;
             CreateCharacterButton((int)character.ID, ButtonTmp, false);
         });
+        ApplySelectCharacterUiStyle();
     }
 
     //バトル用ステータスの表示。0なら項目名だけ
     void ShowBattleStats(uint argCharacterID)
     {
-        TextSelectCharacter1.color = new Color(0.0f, 0.0f, 0.0f, 1.0f);
-        TextSelectCharacter2.color = new Color(0.0f, 0.0f, 0.0f, 1.0f);
-        TextSelectCharacter3.color = new Color(0.0f, 0.0f, 0.0f, 1.0f);
+        TextSelectCharacter1.color = SelectStatInk;
+        TextSelectCharacter2.color = SelectStatInk;
+        TextSelectCharacter3.color = SelectStatInk;
 
         if (argCharacterID == 0)
         {
@@ -577,11 +582,11 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         {
             //選択キャラクターのステータスの初期表示
             TextSelectCharacter1.text = "      SPD       : ";
-            TextSelectCharacter1.color = new Color(0.0f, 0.0f, 0.0f, 1.0f);
+            TextSelectCharacter1.color = SelectStatInk;
             TextSelectCharacter2.text = "CreatePixel : ";
-            TextSelectCharacter2.color = new Color(0.0f, 0.0f, 0.0f, 1.0f);
+            TextSelectCharacter2.color = SelectStatInk;
             TextSelectCharacter3.text = "  Pixel/sec   : ";
-            TextSelectCharacter3.color = new Color(0.0f, 0.0f, 0.0f, 1.0f);
+            TextSelectCharacter3.color = SelectStatInk;
 
             int ProductionPixelIndex = ControllerProduction.ProductionSlotIndex(ButtonTmp.name);
 
@@ -613,11 +618,11 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         if (ButtonTmp.name.Contains("ButtonCharacterProductionCharacter"))
         {
             TextSelectCharacter1.text = "";
-            TextSelectCharacter1.color = new Color(0.0f, 0.0f, 0.0f, 1.0f);
+            TextSelectCharacter1.color = SelectStatInk;
             TextSelectCharacter2.text = "Pixel/sec : ";
-            TextSelectCharacter2.color = new Color(0.0f, 0.0f, 0.0f, 1.0f);
+            TextSelectCharacter2.color = SelectStatInk;
             TextSelectCharacter3.text = "";
-            TextSelectCharacter3.color = new Color(0.0f, 0.0f, 0.0f, 1.0f);
+            TextSelectCharacter3.color = SelectStatInk;
 
             int ProductionCharacterIndex = ControllerProduction.ProductionSlotIndex(ButtonTmp.name);
             if (CharactersIDProductionCharacter[ProductionCharacterIndex] != 0)
@@ -641,11 +646,11 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         if (ButtonTmp.name.Contains("ButtonCharacterProducedCharacter"))
         {
             TextSelectCharacter1.text = "";
-            TextSelectCharacter1.color = new Color(0.0f, 0.0f, 0.0f, 1.0f);
+            TextSelectCharacter1.color = SelectStatInk;
             TextSelectCharacter2.text = "Pixels : ";
-            TextSelectCharacter2.color = new Color(0.0f, 0.0f, 0.0f, 1.0f);
+            TextSelectCharacter2.color = SelectStatInk;
             TextSelectCharacter3.text = "";
-            TextSelectCharacter3.color = new Color(0.0f, 0.0f, 0.0f, 1.0f);
+            TextSelectCharacter3.color = SelectStatInk;
 
             int ProductionCharacterIndex = ControllerProduction.ProductionSlotIndex(ButtonTmp.name);
             if (CharactersIDProducedCharacter[ProductionCharacterIndex] != 0)
@@ -670,11 +675,11 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         if (ButtonTmp.name.Contains("ButtonHospitalNurseCard"))
         {
             TextSelectCharacter1.text = "";
-            TextSelectCharacter1.color = Color.black;
+            TextSelectCharacter1.color = SelectStatInk;
             TextSelectCharacter2.text = "1px : ";
-            TextSelectCharacter2.color = Color.black;
+            TextSelectCharacter2.color = SelectStatInk;
             TextSelectCharacter3.text = "";
-            TextSelectCharacter3.color = Color.black;
+            TextSelectCharacter3.color = SelectStatInk;
             int card = ControllerProduction.HospitalNurseCardIndex(ButtonTmp.name);
             ControllerProduction production = GetComponent<ControllerProduction>();
             HospitalState hospital = production == null ? null : production.GetHospital();
@@ -728,6 +733,8 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         }
         else
             HideWorkerTabs();
+
+        ApplySelectCharacterUiStyle();
     }
 
     bool CanListBuiltIn(int index)
@@ -899,6 +906,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             Button shareButton = GameObjectCharacterButton.GetComponent<Button>();
             shareButton.onClick.AddListener(() => SelectCharacterCharacter(shareId, argButtonTmp));
             GameAudio.BindUi(shareButton);
+            ApplyAttributeAura(GameObjectCharacterButton.transform, buttonCharacter);
             return;
         }
 
@@ -915,6 +923,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             if (warnIfUsedInOtherProduction && IsNurseOnAnotherCard((uint)argCharacterIndex, argButtonTmp))
                 AddFaintWarningMark(GameObjectCharacterButton, Place.Hospital);
             CatalogNewMark.Apply(GameObjectCharacterButton.transform, buttonCharacter);
+            ApplyAttributeAura(GameObjectCharacterButton.transform, buttonCharacter);
             if (!battlePartyPick && buttonCharacter.Whereabouts == Place.Battle)
                 AddPlaceIcon(GameObjectCharacterButton, Place.Battle);
             RaiseNewMark(GameObjectCharacterButton);
@@ -952,8 +961,16 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         characterButton.onClick.AddListener(() => SelectCharacterCharacter(CharacterID, argButtonTmp));
         GameAudio.BindUi(characterButton);
         CatalogNewMark.Apply(GameObjectCharacterButton.transform, buttonCharacter);
+        ApplyAttributeAura(GameObjectCharacterButton.transform, buttonCharacter);
         if (!plainPortrait && !battlePartyPick && assignment != Place.None)
             AddAssignmentMark(GameObjectCharacterButton, CharacterID, assignment, true);
+    }
+
+    static void ApplyAttributeAura(Transform host, CharacterClass character)
+    {
+        if (host == null || character == null)
+            return;
+        ControllerProduction.EnsureOwnedAttributeGlow(host, character);
     }
 
     static readonly Dictionary<int, string> OwnedAssignmentKeys = new Dictionary<int, string>();
@@ -1646,6 +1663,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         {
             ImageSelectCharacter.sprite = null;
             ImageSelectCharacter.color = Color.white;
+            ControllerProduction.RemoveAttributeGlow(ImageSelectCharacter.transform);
             CatalogNewMark.Apply(ImageSelectCharacter.transform, null);
         }
     }
@@ -1760,11 +1778,11 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         if (perSecond < 0)
             perSecond = 0;
         TextSelectCharacter1.text = "      SPD       : " + UiNumber.Format(spd);
-        TextSelectCharacter1.color = Color.black;
+        TextSelectCharacter1.color = SelectStatInk;
         TextSelectCharacter2.text = "CreatePixel : " + UiNumber.Format(createPixels);
-        TextSelectCharacter2.color = Color.black;
+        TextSelectCharacter2.color = SelectStatInk;
         TextSelectCharacter3.text = "  Pixel/sec   : " + UiNumber.Format(perSecond);
-        TextSelectCharacter3.color = Color.black;
+        TextSelectCharacter3.color = SelectStatInk;
     }
 
     void ShowPaintStats(long perSecond, string statRate)
@@ -1776,11 +1794,11 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         if (!string.IsNullOrEmpty(statRate))
             lines += "\n" + statRate;
         TextSelectCharacter1.text = lines;
-        TextSelectCharacter1.color = Color.black;
+        TextSelectCharacter1.color = SelectStatInk;
         TextSelectCharacter2.text = "";
-        TextSelectCharacter2.color = Color.black;
+        TextSelectCharacter2.color = SelectStatInk;
         TextSelectCharacter3.text = "";
-        TextSelectCharacter3.color = Color.black;
+        TextSelectCharacter3.color = SelectStatInk;
     }
 
     // 3行分の範囲の中央に、2行を上下の余白が同じになるように置く。
@@ -1948,11 +1966,11 @@ public class ControllerCharacterSelectClass : MonoBehaviour
     void ShowNurseStats(int milliseconds)
     {
         TextSelectCharacter1.text = "";
-        TextSelectCharacter1.color = Color.black;
+        TextSelectCharacter1.color = SelectStatInk;
         TextSelectCharacter2.text = "1px : " + NurseSecondsText(milliseconds);
-        TextSelectCharacter2.color = Color.black;
+        TextSelectCharacter2.color = SelectStatInk;
         TextSelectCharacter3.text = "";
-        TextSelectCharacter3.color = Color.black;
+        TextSelectCharacter3.color = SelectStatInk;
     }
 
     static int CharacterNurseMilliseconds(CharacterClass character)
@@ -2012,13 +2030,14 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         TextSelectCharacter1.text = "作者";
         TextSelectCharacter2.text = "";
         TextSelectCharacter3.text = "";
-        TextSelectCharacter1.color = Color.black;
+        TextSelectCharacter1.color = SelectStatInk;
         SetConfirmEnabled(false);
         if (currentPersonId != 0)
             ShowAssignedPerson(currentPersonId, source);
         for (int id = 1; id <= PersonIds.Count; id++)
             CreatePersonButton(id, source);
         SetRemoveEnabled(currentPersonId != 0);
+        ApplySelectCharacterUiStyle();
     }
 
     void EnsureWorkerTabs(Button source)
@@ -2256,14 +2275,42 @@ public class ControllerCharacterSelectClass : MonoBehaviour
 
     void PaintWorkerTabs(bool characterSelected)
     {
-        PaintWorkerTab(_characterTab, characterSelected);
-        PaintWorkerTab(_personTab, !characterSelected);
+        ControllerProduction production = GetComponent<ControllerProduction>();
+        PaintWorkerTab(production, _characterTab, characterSelected);
+        PaintWorkerTab(production, _personTab, !characterSelected);
+        PaintWorkerToggle(production);
     }
 
-    static void PaintWorkerTab(Button button, bool selected)
+    void PaintWorkerToggle(ControllerProduction production)
+    {
+        if (_workerToggle == null)
+            _workerToggle = FindWorkerToggle();
+        ForEachWorkerToggle(button =>
+        {
+            if (production != null)
+            {
+                production.StyleRepresentativeButton(button, Color.white, true);
+                return;
+            }
+            Image image = button.GetComponent<Image>();
+            if (image != null)
+                image.color = Color.white;
+            Text label = button.GetComponentInChildren<Text>();
+            if (label != null)
+                label.color = new Color(0.93f, 0.94f, 0.96f, 1f);
+        });
+    }
+
+    static void PaintWorkerTab(ControllerProduction production, Button button, bool selected)
     {
         if (button == null)
             return;
+        if (production != null)
+        {
+            Color tint = selected ? new Color(0.45f, 0.72f, 1f, 1f) : Color.white;
+            production.StyleRepresentativeButton(button, tint, true);
+            return;
+        }
         Image image = button.GetComponent<Image>();
         if (image != null)
             image.color = selected
@@ -2530,9 +2577,9 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             SetRemoveEnabled(true);
             return;
         }
-        TextSelectCharacter1.color = Color.black;
-        TextSelectCharacter2.color = Color.black;
-        TextSelectCharacter3.color = Color.black;
+        TextSelectCharacter1.color = SelectStatInk;
+        TextSelectCharacter2.color = SelectStatInk;
+        TextSelectCharacter3.color = SelectStatInk;
         TextSelectCharacter1.text = person.Name;
         TextSelectCharacter2.text = "得意 " + person.SpecialtyText();
         TextSelectCharacter3.text = PersonChoiceText(person, source);
@@ -2723,6 +2770,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         if (character == null || character.ImageTexture2D == null)
         {
             ReleasePreviewSprite();
+            ControllerProduction.RemoveAttributeGlow(ImageSelectCharacter.transform);
             CatalogNewMark.Apply(ImageSelectCharacter.transform, null);
             return;
         }
@@ -2732,6 +2780,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         ImageSelectCharacter.sprite = _previewSprite;
         ImageSelectCharacter.color = Color.white;
         CatalogNewMark.Apply(ImageSelectCharacter.transform, character);
+        ApplyAttributeAura(ImageSelectCharacter.transform, character);
     }
 
     void ReleasePreviewSprite()
@@ -2774,6 +2823,109 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             Button button = tagged[i].GetComponent<Button>();
             if (button != null)
                 button.interactable = enabled;
+        }
+        ApplySelectCharacterChromeStyle();
+    }
+
+    void ApplySelectCharacterUiStyle()
+    {
+        Transform panel = FindSelectPanel();
+        ControllerProduction production = GetComponent<ControllerProduction>();
+        if (panel != null)
+        {
+            if (production != null)
+                production.PaintOverlayBoard(panel.gameObject);
+            else
+            {
+                Image background = panel.GetComponent<Image>();
+                if (background != null)
+                    background.color = ControllerProduction.OverlayBoardColor;
+            }
+        }
+
+        ClearSelectStatPlate();
+        ApplySelectCharacterChromeStyle();
+        StyleSelectBackButtons(production, panel);
+        if (_characterTab != null || _personTab != null || _workerToggle != null || FindWorkerToggle() != null)
+            PaintWorkerTabs(_showingCharacters);
+    }
+
+    // CreateR などの裏の白い板を消し、パネルの灰色が透けるようにする
+    void ClearSelectStatPlate()
+    {
+        ClearLightPlateBehind(TextSelectCharacter1 != null ? TextSelectCharacter1.transform : null);
+        ClearLightPlateBehind(TextSelectCharacter2 != null ? TextSelectCharacter2.transform : null);
+        ClearLightPlateBehind(TextSelectCharacter3 != null ? TextSelectCharacter3.transform : null);
+        if (ImageSelectCharacter != null)
+            ClearLightPlateBehind(ImageSelectCharacter.transform);
+    }
+
+    void ClearLightPlateBehind(Transform start)
+    {
+        if (start == null)
+            return;
+        Transform node = start;
+        while (node != null && node.name != "PanelSelectCharacter")
+        {
+            Image image = node.GetComponent<Image>();
+            if (image != null
+                && node.GetComponent<Button>() == null
+                && image != ImageSelectCharacter)
+            {
+                Color color = image.color;
+                if (color.a > 0.01f && color.r > 0.35f && color.g > 0.35f && color.b > 0.35f)
+                    image.color = new Color(color.r, color.g, color.b, 0f);
+            }
+            node = node.parent;
+        }
+    }
+
+    void ApplySelectCharacterChromeStyle()
+    {
+        ControllerProduction production = GetComponent<ControllerProduction>();
+        StyleNamedSelectChrome(production, "ButtonConfirmSelectLeft");
+        StyleNamedSelectChrome(production, "ButtonConfirmSelectRight");
+        StyleNamedSelectChrome(production, "ButtonRemoveLeft");
+        StyleNamedSelectChrome(production, "ButtonRemoveRight");
+    }
+
+    static void StyleNamedSelectChrome(ControllerProduction production, string name)
+    {
+        GameObject found = GameObject.Find(name);
+        if (found == null)
+            return;
+        Button button = found.GetComponent<Button>();
+        if (button == null || production == null)
+            return;
+        production.StyleOverlayChromeButton(button);
+    }
+
+    static void StyleSelectBackButtons(ControllerProduction production, Transform panel)
+    {
+        if (production == null)
+            return;
+        GameObject named = GameObject.Find("ButtonBackSelectCharacter");
+        if (named != null)
+        {
+            Button button = named.GetComponent<Button>();
+            if (button != null)
+                production.StyleOverlayChromeButton(button);
+        }
+
+        if (panel == null)
+            return;
+        Text[] texts = panel.GetComponentsInChildren<Text>(true);
+        for (int i = 0; i < texts.Length; i++)
+        {
+            Text text = texts[i];
+            if (text == null || (text.text != "Back" && text.text != "戻る"))
+                continue;
+            Button button = text.GetComponentInParent<Button>();
+            if (button == null)
+                continue;
+            if (ControllerProduction.IsUnderNamed(button.transform, "ContentCharacterList"))
+                continue;
+            production.StyleOverlayChromeButton(button);
         }
     }
 }

@@ -256,7 +256,10 @@ public sealed class IdleRewardState
         HasSeenOrbs = true;
     }
 
-    public int SeedPurchases(bool plus1, bool plus3, bool plus5, bool plus10)
+    public int SeedPurchases(
+        bool plus1, bool plus3, bool plus5, bool plus10,
+        bool speed16 = false, int pixel1 = 0, int character1 = 0,
+        int import1 = 0, int bundle1 = 0, int bundle3 = 0)
     {
         if (HasPurchaseCount)
             return PurchaseSuccessCount > int.MaxValue ? int.MaxValue : (int)PurchaseSuccessCount;
@@ -269,9 +272,25 @@ public sealed class IdleRewardState
             count++;
         if (plus10)
             count++;
+        if (speed16)
+            count++;
+        count = AddPurchaseSeed(count, pixel1);
+        count = AddPurchaseSeed(count, character1);
+        count = AddPurchaseSeed(count, import1);
+        count = AddPurchaseSeed(count, bundle1);
+        count = AddPurchaseSeed(count, bundle3);
         PurchaseSuccessCount = count;
         HasPurchaseCount = true;
         return count;
+    }
+
+    static int AddPurchaseSeed(int count, int buys)
+    {
+        if (buys < 1)
+            return count;
+        if (buys > int.MaxValue - count)
+            return int.MaxValue;
+        return count + buys;
     }
 
     public void MarkBackground(long nowUnixMs)

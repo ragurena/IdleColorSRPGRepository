@@ -47,6 +47,7 @@ public class SaveClass// : MonoBehaviour
         int BattleSpeed,
         int BattleSpeedCap,
         long BattleSpeed8RemainMs,
+        long ExpBoost2RemainMs,
         bool BattleSpeedTouched,
         bool AdWatchConfirm,
         bool ReturnToBattleStage,
@@ -67,6 +68,7 @@ public class SaveClass// : MonoBehaviour
         ChallengeProgress challenges,
         EnhanceProgress enhance,
         BondState bond,
+        ShopState shop,
         string measureReason = null
         )
     {
@@ -363,6 +365,7 @@ public class SaveClass// : MonoBehaviour
         sw.WriteLine("BattleSpeed," + BattleSpeed.ToString());
         sw.WriteLine("BattleSpeedCap," + BattleSpeedCap.ToString());
         sw.WriteLine("BattleSpeed8RemainMs," + BattleSpeed8RemainMs.ToString(CultureInfo.InvariantCulture));
+        sw.WriteLine("ExpBoost2RemainMs," + ExpBoost2RemainMs.ToString(CultureInfo.InvariantCulture));
         sw.WriteLine("BattleSpeedTouched," + (BattleSpeedTouched ? "true" : "false"));
         sw.WriteLine("AdWatchConfirm," + (AdWatchConfirm ? "true" : "false"));
         sw.WriteLine("ReturnToBattleStage," + (ReturnToBattleStage ? "true" : "false"));
@@ -386,6 +389,8 @@ public class SaveClass// : MonoBehaviour
         sw.WriteLine("EnmusubiArmed," + (EnmusubiArmed ? "true" : "false"));
         if (idle != null)
             idle.Write(sw);
+        if (shop != null)
+            shop.Write(sw);
         if (story != null)
             story.Write(sw);
         if (hospital != null)
@@ -561,6 +566,7 @@ public class SaveClass// : MonoBehaviour
         ref int BattleSpeed,
         ref int BattleSpeedCap,
         ref long BattleSpeed8RemainMs,
+        ref long ExpBoost2RemainMs,
         ref bool BattleSpeedTouched,
         ref bool AdWatchConfirm,
         ref bool ReturnToBattleStage,
@@ -581,6 +587,7 @@ public class SaveClass// : MonoBehaviour
         ChallengeProgress challenges,
         EnhanceProgress enhance,
         BondState bond,
+        ShopState shop,
         string sourcePath
         )
     {
@@ -600,6 +607,8 @@ public class SaveClass// : MonoBehaviour
             enhance.Clear();
         if (bond != null)
             bond.Clear();
+        if (shop != null)
+            shop.Clear();
         GameAudio.ResetToDefault();
 
         // キャラを途中に入れた版より古いセーブは、入れた位置以降の ID をずらす
@@ -1036,6 +1045,14 @@ public class SaveClass// : MonoBehaviour
             }
 
             else
+            if (values[0].Equals("ExpBoost2RemainMs"))
+            {
+                long remain;
+                if (long.TryParse(values[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out remain) && remain > 0)
+                    ExpBoost2RemainMs = remain;
+            }
+
+            else
             if (values[0].Equals("BattleSpeedTouched"))
             {
                 BattleSpeedTouched = values[1].Equals("true");
@@ -1114,6 +1131,11 @@ public class SaveClass// : MonoBehaviour
 
             else
             if (idle != null && values.Length > 1 && idle.TryRead(values[0], values[1]))
+            {
+            }
+
+            else
+            if (shop != null && values.Length > 1 && shop.TryRead(values[0], values[1]))
             {
             }
 
