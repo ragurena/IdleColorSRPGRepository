@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // 画面の一番手前に出すクエスト一覧。バトル画面が閉じていても開ける。
-// 上のタブでメインとサブを分ける。メインは定義をすべて、サブは進んでいるものだけ。
+// 上のタブでメイン・デイリー・サブを分ける。メインは定義をすべて、サブは進んでいるものだけ。
 public sealed class QuestBoard
 {
     const float TitlePad = 4f;
@@ -23,16 +23,21 @@ public sealed class QuestBoard
     RectTransform _content;
     ScrollRect _scroll;
     Button _mainTab;
+    Button _dailyTab;
     Button _subTab;
     GameObject _mainBadge;
     Text _mainBadgeText;
+    GameObject _dailyBadge;
+    Text _dailyBadgeText;
     GameObject _subBadge;
     Text _subBadgeText;
     static Sprite _circle;
-    bool _showMain = true;
+    // 0=メイン 1=デイリー 2=サブ
+    int _tab;
     int _choiceId;
     readonly List<QuestDef> _visible = new List<QuestDef>();
     readonly List<Row> _rows = new List<Row>();
+    readonly List<DailyRow> _dailyRows = new List<DailyRow>();
 
     public bool IsOpen
     {
@@ -66,13 +71,17 @@ public sealed class QuestBoard
         tabBar.pivot = new Vector2(0.5f, 1f);
         tabBar.offsetMin = new Vector2(24f, -(TabBarTop + TabBarHeight));
         tabBar.offsetMax = new Vector2(-24f, -TabBarTop);
-        _mainTab = CreateButton("ButtonQuestMain", tabs.transform, "メインクエスト", TabOn, 30);
-        _subTab = CreateButton("ButtonQuestSub", tabs.transform, "サブクエスト", TabOff, 30);
-        PlaceTab(_mainTab.GetComponent<RectTransform>(), true);
-        PlaceTab(_subTab.GetComponent<RectTransform>(), false);
+        _mainTab = CreateButton("ButtonQuestMain", tabs.transform, "メイン", TabOn, 28);
+        _dailyTab = CreateButton("ButtonQuestDaily", tabs.transform, "デイリー", TabOff, 28);
+        _subTab = CreateButton("ButtonQuestSub", tabs.transform, "サブ", TabOff, 28);
+        PlaceTabThird(_mainTab.GetComponent<RectTransform>(), 0);
+        PlaceTabThird(_dailyTab.GetComponent<RectTransform>(), 1);
+        PlaceTabThird(_subTab.GetComponent<RectTransform>(), 2);
         _mainTab.onClick.AddListener(ShowMainTab);
+        _dailyTab.onClick.AddListener(ShowDailyTab);
         _subTab.onClick.AddListener(ShowSubTab);
         BuildTabBadge(_mainTab, out _mainBadge, out _mainBadgeText);
+        BuildTabBadge(_dailyTab, out _dailyBadge, out _dailyBadgeText);
         BuildTabBadge(_subTab, out _subBadge, out _subBadgeText);
         PaintTabs();
 
@@ -127,7 +136,7 @@ public sealed class QuestBoard
         if (_root == null || _production == null)
             return;
         _choiceId = 0;
-        _showMain = true;
+        _tab = 0;
         PaintTabs();
         _root.SetActive(true);
         Transform overlay = _root.transform.parent;
@@ -165,8 +174,24 @@ public sealed class QuestBoard
         float position = 1f;
         if (!toTop && _scroll != null)
             position = _scroll.verticalNormalizedPosition;
-        _production.CollectVisibleQuests(_visible);
+        if (_production != null)
+            _production.EnsureDailyQuests();
         PaintTabBadges();
+        if (_tab == 1)
+        {
+            bool dailyRebuilt = !DailyRowsMatch();
+            if (dailyRebuilt)
+                BuildDailyRows();
+            UpdateDailyRows();
+            if (toTop || dailyRebuilt)
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(_content);
+                if (_scroll != null)
+                    _scroll.verticalNormalizedPosition = toTop ? 1f : position;
+            }
+            return;
+        }
+        _production.CollectVisibleQuests(_visible);
         ApplyTabFilter();
         if (_choiceId != 0 && !StillChoosing())
             _choiceId = 0;
@@ -181,7 +206,7 @@ public sealed class QuestBoard
             LayoutRebuilder.ForceRebuildLayoutImmediate(_content);
             if (_scroll != null)
             {
-                if (toTop && _showMain)
+                if (toTop && _tab == 0)
                     ScrollToFirstOpenMain();
                 else
                     _scroll.verticalNormalizedPosition = toTop ? 1f : position;
@@ -192,7 +217,7 @@ public sealed class QuestBoard
     // メインは定義をすべて。未受け取りが上、受け取り済みは下に残す。サブは進んでいるものだけ。
     void ApplyTabFilter()
     {
-        if (_showMain)
+        if (_tab == 0)
         {
             _visible.Clear();
             QuestDef[] all = QuestCatalog.All;
@@ -229,9 +254,19 @@ public sealed class QuestBoard
 
     void ShowMainTab()
     {
-        if (_showMain)
+        if (_tab == 0)
             return;
-        _showMain = true;
+        _tab = 0;
+        _choiceId = 0;
+        PaintTabs();
+        Rebuild(true);
+    }
+
+    void ShowDailyTab()
+    {
+        if (_tab == 1)
+            return;
+        _tab = 1;
         _choiceId = 0;
         PaintTabs();
         Rebuild(true);
@@ -239,9 +274,9 @@ public sealed class QuestBoard
 
     void ShowSubTab()
     {
-        if (!_showMain)
+        if (_tab == 2)
             return;
-        _showMain = false;
+        _tab = 2;
         _choiceId = 0;
         PaintTabs();
         Rebuild(true);
@@ -250,9 +285,11 @@ public sealed class QuestBoard
     void PaintTabs()
     {
         if (_mainTab != null)
-            _mainTab.GetComponent<Image>().color = _showMain ? TabOn : TabOff;
+            _mainTab.GetComponent<Image>().color = _tab == 0 ? TabOn : TabOff;
+        if (_dailyTab != null)
+            _dailyTab.GetComponent<Image>().color = _tab == 1 ? TabOn : TabOff;
         if (_subTab != null)
-            _subTab.GetComponent<Image>().color = _showMain ? TabOff : TabOn;
+            _subTab.GetComponent<Image>().color = _tab == 2 ? TabOn : TabOff;
     }
 
     // 一覧を入れ替える前に数える。メインは受け取れるもの、サブは今出ているうち受け取れるもの。
@@ -267,13 +304,20 @@ public sealed class QuestBoard
                 main++;
         }
         int sub = 0;
-        for (int i = 0; i < _visible.Count; i++)
+        List<QuestDef> subList = new List<QuestDef>();
+        if (_production != null)
         {
-            QuestDef def = _visible[i];
-            if (def != null && !def.Main && _production.IsQuestClaimable(def))
-                sub++;
+            _production.CollectVisibleQuests(subList);
+            for (int i = 0; i < subList.Count; i++)
+            {
+                QuestDef def = subList[i];
+                if (def != null && !def.Main && _production.IsQuestClaimable(def))
+                    sub++;
+            }
         }
+        int daily = _production != null ? _production.DailyQuests.ClaimableCount() : 0;
         ShowTabBadge(_mainBadge, _mainBadgeText, main);
+        ShowTabBadge(_dailyBadge, _dailyBadgeText, daily);
         ShowTabBadge(_subBadge, _subBadgeText, sub);
     }
 
@@ -803,6 +847,8 @@ public sealed class QuestBoard
         Image image = obj.GetComponent<Image>();
         image.color = color;
         Button button = obj.GetComponent<Button>();
+        button.targetGraphic = image;
+        button.transition = Selectable.Transition.None;
         Text text = CreateText("Text", obj.transform, fontSize, TextAnchor.MiddleCenter);
         text.text = label;
         text.color = Color.white;
@@ -834,6 +880,16 @@ public sealed class QuestBoard
         rect.anchorMax = new Vector2(left ? 0.5f : 1f, 1f);
         rect.offsetMin = new Vector2(left ? 0f : 4f, 0f);
         rect.offsetMax = new Vector2(left ? -4f : 0f, 0f);
+    }
+
+    static void PlaceTabThird(RectTransform rect, int index)
+    {
+        float a = index / 3f;
+        float b = (index + 1) / 3f;
+        rect.anchorMin = new Vector2(a, 0f);
+        rect.anchorMax = new Vector2(b, 1f);
+        rect.offsetMin = new Vector2(index == 0 ? 0f : 4f, 0f);
+        rect.offsetMax = new Vector2(index == 2 ? 0f : -4f, 0f);
     }
 
     static void PlaceChoice(RectTransform rect, float y, float height)
@@ -871,11 +927,275 @@ public sealed class QuestBoard
         rect.offsetMax = Vector2.zero;
     }
 
+
+    void ClearMainRows()
+    {
+        for (int i = 0; i < _rows.Count; i++)
+        {
+            if (_rows[i] != null && _rows[i].Root != null)
+                UnityEngine.Object.Destroy(_rows[i].Root.gameObject);
+        }
+        _rows.Clear();
+    }
+
+    void ClearDailyRows()
+    {
+        for (int i = 0; i < _dailyRows.Count; i++)
+        {
+            if (_dailyRows[i] != null && _dailyRows[i].Root != null)
+                UnityEngine.Object.Destroy(_dailyRows[i].Root.gameObject);
+        }
+        _dailyRows.Clear();
+    }
+
+    void BuildDailyRows()
+    {
+        for (int i = _content.childCount - 1; i >= 0; i--)
+            UnityEngine.Object.DestroyImmediate(_content.GetChild(i).gameObject);
+        _rows.Clear();
+        _dailyRows.Clear();
+        if (_production == null || _content == null)
+            return;
+        DailyQuestState state = _production.DailyQuests;
+        for (int s = 0; s < DailyQuestCatalog.SlotCount; s++)
+        {
+            DailyQuestSlot slot = state.Slots[s];
+            DailyRow head = CreateDailyHead(DailyQuestCatalog.SlotTitle(s), s);
+            _dailyRows.Add(head);
+            for (int i = 0; i < slot.Quests.Length; i++)
+            {
+                DailyQuestEntry entry = slot.Quests[i];
+                if (entry == null || entry.TemplateId == 0)
+                    continue;
+                _dailyRows.Add(CreateDailyQuestRow(entry, s, i));
+            }
+            _dailyRows.Add(CreateDailyClaimRow(s));
+        }
+    }
+
+    bool DailyRowsMatch()
+    {
+        if (_production == null || _dailyRows.Count == 0)
+            return false;
+        DailyQuestState state = _production.DailyQuests;
+        if (state == null)
+            return false;
+        int index = 0;
+        for (int s = 0; s < DailyQuestCatalog.SlotCount; s++)
+        {
+            DailyQuestSlot slot = state.Slots[s];
+            if (slot == null)
+                return false;
+            if (index >= _dailyRows.Count || _dailyRows[index].Root == null || _dailyRows[index].Kind != DailyRowKind.Head)
+                return false;
+            index++;
+            for (int i = 0; i < slot.Quests.Length; i++)
+            {
+                DailyQuestEntry entry = slot.Quests[i];
+                if (entry == null || entry.TemplateId == 0)
+                    continue;
+                if (index >= _dailyRows.Count || _dailyRows[index].Root == null)
+                    return false;
+                if (_dailyRows[index].Kind != DailyRowKind.Quest || _dailyRows[index].TemplateId != entry.TemplateId)
+                    return false;
+                index++;
+            }
+            if (index >= _dailyRows.Count || _dailyRows[index].Root == null || _dailyRows[index].Kind != DailyRowKind.Claim)
+                return false;
+            index++;
+        }
+        return index == _dailyRows.Count;
+    }
+
+    void UpdateDailyRows()
+    {
+        if (_production == null)
+            return;
+        DailyQuestState state = _production.DailyQuests;
+        if (state == null)
+            return;
+        for (int i = 0; i < _dailyRows.Count; i++)
+        {
+            DailyRow row = _dailyRows[i];
+            if (row == null || row.Root == null)
+                continue;
+            if (row.Kind == DailyRowKind.Quest)
+                PaintDailyQuestRow(row);
+            else if (row.Kind == DailyRowKind.Claim)
+                PaintDailyClaimRow(row);
+        }
+    }
+
+    void PaintDailyQuestRow(DailyRow row)
+    {
+        DailyQuestEntry entry = DailyEntry(row.Slot, row.Index);
+        if (entry == null || row.Plate == null || row.Frac == null)
+            return;
+        long progress = _production.DailyQuestProgress(entry);
+        if (progress > entry.Target)
+            progress = entry.Target;
+        row.Plate.color = entry.Cleared ? new Color(0.16f, 0.28f, 0.20f, 1f) : new Color(0.10f, 0.12f, 0.16f, 1f);
+        if (row.Title != null)
+            row.Title.text = entry.Title;
+        row.Frac.text = (entry.Cleared ? "達成済み　" : "") + progress.ToString() + " / " + entry.Target.ToString();
+        row.Frac.color = entry.Cleared ? new Color(0.75f, 0.95f, 0.78f, 1f) : new Color(0.85f, 0.88f, 0.92f, 1f);
+    }
+
+    void PaintDailyClaimRow(DailyRow row)
+    {
+        if (row.Claim == null || row.ClaimLabel == null)
+            return;
+        int slot = row.Slot;
+        bool can = _production.DailyQuests.CanClaimSlot(slot);
+        bool claimed = _production.DailyQuests.Slots[slot].RewardClaimed;
+        row.ClaimLabel.text = claimed ? "受取済み" : (can ? "チケットを受け取る" : "未達成");
+        Color color = can ? new Color(0.62f, 0.46f, 0.16f, 1f) : new Color(0.28f, 0.30f, 0.34f, 1f);
+        Image image = row.Claim.GetComponent<Image>();
+        if (image != null)
+            image.color = color;
+        row.Claim.interactable = can;
+        LockButtonColor(row.Claim, color);
+    }
+
+    DailyQuestEntry DailyEntry(int slot, int index)
+    {
+        if (_production == null || _production.DailyQuests == null)
+            return null;
+        if (slot < 0 || slot >= _production.DailyQuests.Slots.Length)
+            return null;
+        DailyQuestSlot state = _production.DailyQuests.Slots[slot];
+        if (state == null || index < 0 || index >= state.Quests.Length)
+            return null;
+        return state.Quests[index];
+    }
+
+    static void LockButtonColor(Button button, Color color)
+    {
+        if (button == null)
+            return;
+        button.transition = Selectable.Transition.None;
+        ColorBlock colors = button.colors;
+        colors.fadeDuration = 0f;
+        colors.normalColor = color;
+        colors.highlightedColor = color;
+        colors.pressedColor = color;
+        colors.selectedColor = color;
+        colors.disabledColor = color;
+        colors.colorMultiplier = 1f;
+        button.colors = colors;
+    }
+
+    DailyRow CreateDailyHead(string title, int slot)
+    {
+        GameObject root = new GameObject("DailyHead" + slot.ToString(), typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+        root.transform.SetParent(_content, false);
+        Image plate = root.GetComponent<Image>();
+        plate.color = new Color(0.14f, 0.18f, 0.28f, 1f);
+        LayoutElement element = root.GetComponent<LayoutElement>();
+        element.preferredHeight = 64f;
+        Text label = CreateText("Text", root.transform, 30, TextAnchor.MiddleLeft);
+        label.text = title + "（3つクリアでチケット×1）";
+        Stretch(label.rectTransform);
+        label.rectTransform.offsetMin = new Vector2(16f, 0f);
+        DailyRow row = new DailyRow();
+        row.Kind = DailyRowKind.Head;
+        row.Slot = slot;
+        row.Root = root.GetComponent<RectTransform>();
+        row.Plate = plate;
+        row.Title = label;
+        return row;
+    }
+
+    DailyRow CreateDailyQuestRow(DailyQuestEntry entry, int slot, int index)
+    {
+        GameObject root = new GameObject("DailyQuest" + entry.TemplateId.ToString(), typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+        root.transform.SetParent(_content, false);
+        Image plate = root.GetComponent<Image>();
+        LayoutElement element = root.GetComponent<LayoutElement>();
+        element.preferredHeight = 110f;
+        Text title = CreateText("Title", root.transform, 26, TextAnchor.UpperLeft);
+        title.rectTransform.anchorMin = new Vector2(0f, 1f);
+        title.rectTransform.anchorMax = new Vector2(1f, 1f);
+        title.rectTransform.pivot = new Vector2(0.5f, 1f);
+        title.rectTransform.anchoredPosition = new Vector2(0f, -10f);
+        title.rectTransform.sizeDelta = new Vector2(-24f, 40f);
+        Text frac = CreateText("Frac", root.transform, 24, TextAnchor.LowerLeft);
+        frac.rectTransform.anchorMin = new Vector2(0f, 0f);
+        frac.rectTransform.anchorMax = new Vector2(1f, 0f);
+        frac.rectTransform.pivot = new Vector2(0.5f, 0f);
+        frac.rectTransform.anchoredPosition = new Vector2(0f, 12f);
+        frac.rectTransform.sizeDelta = new Vector2(-24f, 36f);
+        DailyRow row = new DailyRow();
+        row.Kind = DailyRowKind.Quest;
+        row.Slot = slot;
+        row.Index = index;
+        row.TemplateId = entry.TemplateId;
+        row.Root = root.GetComponent<RectTransform>();
+        row.Plate = plate;
+        row.Title = title;
+        row.Frac = frac;
+        PaintDailyQuestRow(row);
+        return row;
+    }
+
+    DailyRow CreateDailyClaimRow(int slot)
+    {
+        GameObject root = new GameObject("DailyClaim" + slot.ToString(), typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+        root.transform.SetParent(_content, false);
+        Image plate = root.GetComponent<Image>();
+        plate.color = new Color(0.12f, 0.14f, 0.18f, 1f);
+        LayoutElement element = root.GetComponent<LayoutElement>();
+        element.preferredHeight = 88f;
+        Button claim = CreateButton("ButtonDailyClaim", root.transform, "未達成", new Color(0.28f, 0.30f, 0.34f, 1f), 26);
+        RectTransform claimRect = claim.GetComponent<RectTransform>();
+        claimRect.anchorMin = new Vector2(0.5f, 0.5f);
+        claimRect.anchorMax = new Vector2(0.5f, 0.5f);
+        claimRect.pivot = new Vector2(0.5f, 0.5f);
+        claimRect.anchoredPosition = Vector2.zero;
+        claimRect.sizeDelta = new Vector2(360f, 64f);
+        int captured = slot;
+        claim.onClick.AddListener(() =>
+        {
+            if (_production != null && _production.TryClaimDailyQuestSlot(captured))
+                Rebuild(false);
+        });
+        DailyRow row = new DailyRow();
+        row.Kind = DailyRowKind.Claim;
+        row.Slot = slot;
+        row.Root = root.GetComponent<RectTransform>();
+        row.Plate = plate;
+        row.Claim = claim;
+        row.ClaimLabel = claim.GetComponentInChildren<Text>();
+        PaintDailyClaimRow(row);
+        return row;
+    }
+
     sealed class RewardLineView
     {
         public RectTransform Root;
         public Image Icon;
         public Text Label;
+    }
+
+    enum DailyRowKind
+    {
+        Head,
+        Quest,
+        Claim
+    }
+
+    sealed class DailyRow
+    {
+        public DailyRowKind Kind;
+        public int Slot;
+        public int Index;
+        public int TemplateId;
+        public RectTransform Root;
+        public Image Plate;
+        public Text Title;
+        public Text Frac;
+        public Button Claim;
+        public Text ClaimLabel;
     }
 
     sealed class Row

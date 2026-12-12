@@ -397,17 +397,21 @@ public class ControllerShopClass : MonoBehaviour
 
     void BuildPaidSection()
     {
-        GameObject section = CreateSection("SectionPaid", 1720f);
+        // 見出しと商品は欄の中心基準。高さを足しても上端からの余白が変わらないようにする。
+        const int paidRows = 15;
+        float height = 200f + paidRows * RowHeight + 120f;
+        float half = height * 0.5f;
+        GameObject section = CreateSection("SectionPaid", height);
         Text head = CreateText("TextPaidHead", section.transform, 28, TextAnchor.MiddleLeft);
         head.text = "有料";
-        PlaceLeft(head.rectTransform, 16f, 800f, 240f, 40f);
+        PlaceLeft(head.rectTransform, 16f, half - 60f, 240f, 40f);
 
         Text note = CreateText("TextPaidNote", section.transform, 20, TextAnchor.MiddleLeft);
         note.text = "ストア決済の接続前は、確認のあと付与します。";
         note.color = new Color(0.78f, 0.80f, 0.84f, 1f);
-        PlaceLeft(note.rectTransform, 16f, 760f, 900f, 36f);
+        PlaceLeft(note.rectTransform, 16f, half - 100f, 900f, 36f);
 
-        float y = 680f;
+        float y = half - 180f;
         AddPaid(section, ref y, "16倍速（8倍速付き）", 1000, FeatureSprite("バトル_1024x1024.png"),
             () => _production != null && _production.Shop.IapSpeed16,
             null,
@@ -448,6 +452,19 @@ public class ControllerShopClass : MonoBehaviour
             () => false,
             null,
             () => _production != null && _production.TryBuyShopCharm(1, 300));
+
+        AddPaid(section, ref y, "ガチャチケット ×1", ShopState.GachaTicket1Yen, null,
+            () => false,
+            null,
+            () => _production != null && _production.TryBuyShopGachaTickets(1));
+        AddPaid(section, ref y, "ガチャチケット ×6", ShopState.GachaTicket6Yen, null,
+            () => false,
+            null,
+            () => _production != null && _production.TryBuyShopGachaTickets(6));
+        AddPaid(section, ref y, "ガチャチケット ×15", ShopState.GachaTicket15Yen, null,
+            () => false,
+            null,
+            () => _production != null && _production.TryBuyShopGachaTickets(15));
     }
 
     void AddPaid(GameObject section, ref float y, string title, int yen, Sprite iconSprite,

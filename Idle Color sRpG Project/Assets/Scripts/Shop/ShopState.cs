@@ -7,6 +7,20 @@ public sealed class ShopState
 {
     public const int DailyCycleDays = 7;
     public const int SlotProductBuyMax = 10;
+    public const int GachaTicket1Yen = 100;
+    public const int GachaTicket6Yen = 500;
+    public const int GachaTicket15Yen = 1000;
+
+    public static int GachaTicketPriceYen(int count)
+    {
+        if (count == 1)
+            return GachaTicket1Yen;
+        if (count == 6)
+            return GachaTicket6Yen;
+        if (count == 15)
+            return GachaTicket15Yen;
+        return 0;
+    }
 
     public ulong LoginTotalDays;
     public int LoginStreakDays = 1;

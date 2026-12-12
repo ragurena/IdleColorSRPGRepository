@@ -94,6 +94,11 @@ public class ControllerProduction : MonoBehaviour
     ControllerShopClass ControllerShop;
     GameObject PanelShop;
     public readonly ShopState Shop = new ShopState();
+    public readonly GachaState Gacha = new GachaState();
+    public readonly StillState Stills = new StillState();
+    public readonly DailyQuestState DailyQuests = new DailyQuestState();
+    ControllerGachaClass ControllerGacha;
+    GameObject PanelGacha;
     readonly EnhanceProgress Enhance = new EnhanceProgress();
     readonly int[] PixelSpeedTapCounts = new int[Constants.CHARACTERS_PRODUCTION_PIXEL_NUM + 1];
     Button ButtonEnhance;
@@ -665,10 +670,23 @@ public class ControllerProduction : MonoBehaviour
             if (PanelShop != null)
                 NotShowPanel(PanelShop);
         }
+        if (PanelRGBProduction != null)
+        {
+            ControllerGacha = GetComponent<ControllerGachaClass>();
+            if (ControllerGacha == null)
+                ControllerGacha = gameObject.AddComponent<ControllerGachaClass>();
+            ControllerGacha.Initialize(this, PanelRGBProduction);
+            PanelGacha = ControllerGacha.Panel;
+            if (PanelGacha != null)
+                NotShowPanel(PanelGacha);
+        }
         WireEnhanceButton();
         WireShopButton();
+        WireGachaButton();
         WireSelectScenePages();
         if (Shop.NoteLoginToday())
+            SaveGame();
+        if (EnsureDailyQuests())
             SaveGame();
         ApplyMainFeatureLocks();
         ApplyAcademyToAllCharacters();
@@ -1037,7 +1055,10 @@ public class ControllerProduction : MonoBehaviour
             Challenges,
             Enhance,
             _bond,
-            Shop
+            Shop,
+            Gacha,
+            Stills,
+            DailyQuests
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             , saveMeasureReason
 #endif
@@ -1295,6 +1316,9 @@ public class ControllerProduction : MonoBehaviour
                     Enhance,
                     _bond,
                     Shop,
+                    Gacha,
+                    Stills,
+                    DailyQuests,
                     candidate.Path);
             }
             catch (Exception exception)
@@ -1438,6 +1462,9 @@ public class ControllerProduction : MonoBehaviour
         Challenges.Clear();
         Enhance.Clear();
         Shop.Clear();
+        Gacha.Clear();
+        Stills.Clear();
+        DailyQuests.Clear();
         GameAudio.ResetToDefault();
         ClearPixelSpeedTapCounts();
         _challengeDirty = false;
@@ -1887,6 +1914,7 @@ public class ControllerProduction : MonoBehaviour
         NotShowHospitalPanel();
         NotShowEnhancePanel();
         NotShowShopPanel();
+        NotShowGachaPanel();
     }
 
     //ピクセル生産シーンボタンが押されたら
@@ -1915,6 +1943,7 @@ public class ControllerProduction : MonoBehaviour
         NotShowHospitalPanel();
         NotShowEnhancePanel();
         NotShowShopPanel();
+        NotShowGachaPanel();
     }
 
     //キャラクター生産シーンボタンが押されたら
@@ -1942,6 +1971,7 @@ public class ControllerProduction : MonoBehaviour
         NotShowHospitalPanel();
         NotShowEnhancePanel();
         NotShowShopPanel();
+        NotShowGachaPanel();
     }
 
     //バトル編成シーンボタンが押されたら
@@ -1970,6 +2000,7 @@ public class ControllerProduction : MonoBehaviour
         NotShowHospitalPanel();
         NotShowEnhancePanel();
         NotShowShopPanel();
+        NotShowGachaPanel();
     }
 
     //バトルステージ選択シーンボタンが押されたら
@@ -2002,6 +2033,7 @@ public class ControllerProduction : MonoBehaviour
         NotShowHospitalPanel();
         NotShowEnhancePanel();
         NotShowShopPanel();
+        NotShowGachaPanel();
     }
 
     public void PushButtonSelectSceneCatalog()
@@ -2024,6 +2056,7 @@ public class ControllerProduction : MonoBehaviour
         NotShowHospitalPanel();
         NotShowEnhancePanel();
         NotShowShopPanel();
+        NotShowGachaPanel();
     }
 
     public void ReturnFromBattle()
@@ -2056,6 +2089,7 @@ public class ControllerProduction : MonoBehaviour
         NotShowHospitalPanel();
         NotShowEnhancePanel();
         NotShowShopPanel();
+        NotShowGachaPanel();
         RefreshCatalogBadge();
     }
 
@@ -2087,6 +2121,7 @@ public class ControllerProduction : MonoBehaviour
         NotShowHospitalPanel();
         NotShowEnhancePanel();
         NotShowShopPanel();
+        NotShowGachaPanel();
     }
 
     void NotShowFusionPanel()
@@ -2117,6 +2152,7 @@ public class ControllerProduction : MonoBehaviour
         NotShowHospitalPanel();
         NotShowEnhancePanel();
         NotShowShopPanel();
+        NotShowGachaPanel();
     }
 
     public void PushButtonSelectSceneImportStage()
@@ -2138,6 +2174,7 @@ public class ControllerProduction : MonoBehaviour
         NotShowHospitalPanel();
         NotShowEnhancePanel();
         NotShowShopPanel();
+        NotShowGachaPanel();
     }
 
     void NotShowImportPanel()
@@ -2170,6 +2207,7 @@ public class ControllerProduction : MonoBehaviour
         NotShowImportPanel();
         NotShowEnhancePanel();
         NotShowShopPanel();
+        NotShowGachaPanel();
     }
 
     void NotShowHospitalPanel()
@@ -2200,6 +2238,7 @@ public class ControllerProduction : MonoBehaviour
         NotShowImportPanel();
         NotShowHospitalPanel();
         NotShowShopPanel();
+        NotShowGachaPanel();
     }
 
     void NotShowEnhancePanel()
@@ -2230,12 +2269,74 @@ public class ControllerProduction : MonoBehaviour
         NotShowImportPanel();
         NotShowHospitalPanel();
         NotShowEnhancePanel();
+        NotShowGachaPanel();
+    }
+
+    public void PushButtonSelectSceneGacha()
+    {
+        if (PanelGacha == null)
+            return;
+
+        ShowPanel(PanelGacha);
+        if (ControllerGacha != null)
+            ControllerGacha.Open();
+
+        NotShowPanel(PanelRGBProduction);
+        NotShowPanel(PanelPixelProduction);
+        ClearPixelListPixelProduction();
+        NotShowPanel(PanelCharacterProduction);
+        NotShowPanel(PanelBattleParty);
+        NotShowBattleStagePanel();
+        NotShowCatalogPanel();
+        NotShowFusionPanel();
+        NotShowImportPanel();
+        NotShowHospitalPanel();
+        NotShowEnhancePanel();
+        NotShowShopPanel();
     }
 
     void NotShowShopPanel()
     {
         if (PanelShop != null)
             NotShowPanel(PanelShop);
+    }
+
+    void NotShowGachaPanel()
+    {
+        if (PanelGacha != null)
+            NotShowPanel(PanelGacha);
+    }
+
+    void WireGachaButton()
+    {
+        GameObject bar = GameObject.Find("PanelSelectScene");
+        if (bar == null)
+            return;
+
+        Transform leftover = bar.transform.Find("ButtonGachaScenePage2");
+        if (leftover != null)
+            Destroy(leftover.gameObject);
+
+        Transform found = FindChildTrimmed(bar.transform, "ButtonGachaScene_Page2");
+        GameObject buttonObject = found != null ? found.gameObject : null;
+        if (buttonObject == null)
+            buttonObject = GameObject.Find("ButtonGachaScene_Page2");
+        if (buttonObject == null)
+        {
+            Debug.LogWarning("ButtonGachaScene_Page2 が見つかりません");
+            return;
+        }
+
+        Text label = buttonObject.GetComponentInChildren<Text>();
+        if (label != null)
+            label.text = "ガチャ";
+        Button button = buttonObject.GetComponent<Button>();
+        if (button == null)
+            return;
+        SilenceSceneSwitch(button);
+        button.onClick.RemoveListener(PushButtonSelectSceneGacha);
+        button.onClick.AddListener(PushButtonSelectSceneGacha);
+        StyleSceneNavButton(button, true);
     }
 
     void WireShopButton()
@@ -16347,6 +16448,11 @@ public class ControllerProduction : MonoBehaviour
             QuestRecord record = Quests.GetOrCreate(all[i].Id);
             record.Cleared = true;
         }
+        if (DailyQuests != null)
+        {
+            EnsureDailyQuests();
+            DailyQuests.RefreshClears(DailyMetricValue);
+        }
         RefreshMessages();
     }
 
@@ -17117,6 +17223,200 @@ public class ControllerProduction : MonoBehaviour
                 ControllerShop.RefreshIfVisible();
         });
         return true;
+    }
+
+    public bool TryBuyShopGachaTickets(int count)
+    {
+        int yen = ShopState.GachaTicketPriceYen(count);
+        if (yen < 1 || Gacha == null)
+            return false;
+        ShowConfirm("ガチャチケット ×" + UiNumber.Format(count) + "\nを ¥" + yen.ToString() + " で購入しますか？", () =>
+        {
+            if (ShopState.GachaTicketPriceYen(count) < 1)
+                return;
+            Gacha.AddPaidTickets(count);
+            Idle.NotePurchase();
+            SaveGame();
+            if (ControllerShop != null)
+                ControllerShop.RefreshIfVisible();
+            if (ControllerGacha != null)
+                ControllerGacha.RefreshIfVisible();
+        });
+        return true;
+    }
+
+
+    public bool EnsureDailyQuests()
+    {
+        bool changed = DailyQuests.EnsureToday(DailyMetricValue, new SystemBattleRandom());
+        DailyQuests.RefreshClears(DailyMetricValue);
+        return changed;
+    }
+
+    public ulong DailyMetricValue(DailyQuestMetric metric)
+    {
+        switch (metric)
+        {
+            case DailyQuestMetric.CharacterCompletions:
+                return Quests.CharacterCompletions;
+            case DailyQuestMetric.PixelCompletions:
+                return Quests.PixelCompletions;
+            case DailyQuestMetric.EnemyDefeats:
+                return Quests.EnemyDefeats;
+            case DailyQuestMetric.RgbProduced:
+                return AddUlong(AddUlong(Quests.TotalR, Quests.TotalG), Quests.TotalB);
+            case DailyQuestMetric.FusionCount:
+                return SumFusionCount();
+            case DailyQuestMetric.ExpOrbUses:
+                return Quests.ExpOrbUses;
+            default:
+                return 0;
+        }
+    }
+
+    public bool TryClaimDailyQuestSlot(int slotIndex)
+    {
+        EnsureDailyQuests();
+        if (!DailyQuests.TryClaimSlot(slotIndex))
+            return false;
+        Gacha.AddFreeTickets(1);
+        SaveGame();
+        if (ControllerGacha != null)
+            ControllerGacha.RefreshIfVisible();
+        if (ControllerBattle != null)
+            ControllerBattle.RefreshQuestBoard();
+        return true;
+    }
+
+    public GachaPullBatch TryGachaPull(int count)
+    {
+        GachaPullBatch batch = new GachaPullBatch();
+        if (count != 1 && count != 10)
+        {
+            batch.Error = "回数は1か10です";
+            return batch;
+        }
+        if (!Gacha.CanDraw(count))
+        {
+            batch.Error = "チケットが足りません";
+            return batch;
+        }
+        int draws = count == 10 ? 11 : 1;
+        List<int> seenOrbs = Idle != null ? Idle.SeenOrbSizes() : new List<int> { ItemIds.ExpOrb8 };
+        IBattleRandom random = new SystemBattleRandom();
+        // 連中の新規／重複判定のため、仮の所持で順に進める。消費確定前は本番を変えない。
+        StillState rolling = Stills.Clone();
+        for (int i = 0; i < count; i++)
+        {
+            GachaReward reward = GachaDraw.RollOne(rolling, random, seenOrbs);
+            batch.Rewards.Add(reward);
+            if (reward != null && reward.StillId > 0)
+                rolling.TryAddCopy(reward.StillId);
+        }
+        if (count == 10)
+        {
+            GachaReward bonus = GachaDraw.RollGuaranteedStill(rolling, random, seenOrbs);
+            batch.Rewards.Add(bonus);
+        }
+
+        int usedFree;
+        int usedPaid;
+        if (!Gacha.TryConsumeTickets(count, out usedFree, out usedPaid))
+        {
+            batch.Error = "チケットが足りません";
+            batch.Rewards.Clear();
+            return batch;
+        }
+        batch.UsedFree = usedFree;
+        batch.UsedPaid = usedPaid;
+        for (int i = 0; i < batch.Rewards.Count; i++)
+            ApplyGachaReward(batch.Rewards[i], seenOrbs);
+        batch.SelectTicketsGained = Gacha.NoteDraws(draws);
+        batch.Ok = true;
+        SaveGame();
+        UpdateRGBProductionScene();
+        if (ControllerGacha != null)
+            ControllerGacha.RefreshIfVisible();
+        return batch;
+    }
+
+    void ApplyGachaReward(GachaReward reward, List<int> seenOrbs)
+    {
+        if (reward == null)
+            return;
+        if (reward.StillId > 0)
+        {
+            Stills.TryAddCopy(reward.StillId);
+            return;
+        }
+        if (reward.Category == GachaCategory.Rgb || reward.Kind == GachaRewardKind.Rgb)
+        {
+            int taps = reward.Amount > 0 ? reward.Amount : 250;
+            GainRgb(ref CurR, MaxR, TapBundle(EffectiveRgbTap(IncreaseValueR), taps), 0);
+            GainRgb(ref CurG, MaxG, TapBundle(EffectiveRgbTap(IncreaseValueG), taps), 1);
+            GainRgb(ref CurB, MaxB, TapBundle(EffectiveRgbTap(IncreaseValueB), taps), 2);
+            return;
+        }
+        if (reward.Category == GachaCategory.Pixel || reward.Kind == GachaRewardKind.Pixel)
+        {
+            int amount = reward.Amount > 0 ? reward.Amount : 100;
+            GrantGradationPixels((ulong)amount);
+            return;
+        }
+        int each = reward.Amount > 0 ? reward.Amount : 100;
+        List<int> sizes = seenOrbs;
+        if (sizes == null || sizes.Count == 0)
+            sizes = new List<int> { ItemIds.ExpOrb8 };
+        for (int i = 0; i < sizes.Count; i++)
+            AddBattleItem(sizes[i], each);
+    }
+
+    public bool TryUseSelectTicket(int stillId, out string message)
+    {
+        message = "";
+        if (Gacha.SelectTickets < 1)
+        {
+            message = "選択チケットがありません";
+            return false;
+        }
+        if (Stills == null || !Stills.HasSelectable())
+        {
+            message = "すべてのスチルが5凸のため使えません";
+            return false;
+        }
+        StillDef def = StillCatalog.Find(stillId);
+        if (def == null)
+        {
+            message = "スチルが見つかりません";
+            return false;
+        }
+        if (Stills.Copies(stillId) >= StillCatalog.MaxCopies)
+        {
+            message = "このスチルはすでに5凸です";
+            return false;
+        }
+        if (!Gacha.TryConsumeSelectTicket())
+        {
+            message = "選択チケットがありません";
+            return false;
+        }
+        if (!Stills.TryAddCopy(stillId))
+        {
+            Gacha.AddSelectTickets(1);
+            message = "付与に失敗したのでチケットを戻しました";
+            return false;
+        }
+        int copies = Stills.Copies(stillId);
+        message = def.Title + " を獲得（" + copies.ToString() + "/" + StillCatalog.MaxCopies.ToString() + "凸）";
+        SaveGame();
+        if (ControllerGacha != null)
+            ControllerGacha.RefreshIfVisible();
+        return true;
+    }
+
+    public long DailyQuestProgress(DailyQuestEntry entry)
+    {
+        return DailyQuestState.Progress(entry, DailyMetricValue);
     }
 
     void PushButtonAdPixelSlot()

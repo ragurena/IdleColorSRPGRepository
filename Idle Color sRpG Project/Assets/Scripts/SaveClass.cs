@@ -69,6 +69,9 @@ public class SaveClass// : MonoBehaviour
         EnhanceProgress enhance,
         BondState bond,
         ShopState shop,
+        GachaState gacha,
+        StillState stills,
+        DailyQuestState dailyQuests,
         string measureReason = null
         )
     {
@@ -391,6 +394,12 @@ public class SaveClass// : MonoBehaviour
             idle.Write(sw);
         if (shop != null)
             shop.Write(sw);
+        if (gacha != null)
+            gacha.Write(sw);
+        if (stills != null)
+            stills.Write(sw);
+        if (dailyQuests != null)
+            dailyQuests.Write(sw);
         if (story != null)
             story.Write(sw);
         if (hospital != null)
@@ -588,6 +597,9 @@ public class SaveClass// : MonoBehaviour
         EnhanceProgress enhance,
         BondState bond,
         ShopState shop,
+        GachaState gacha,
+        StillState stills,
+        DailyQuestState dailyQuests,
         string sourcePath
         )
     {
@@ -609,6 +621,12 @@ public class SaveClass// : MonoBehaviour
             bond.Clear();
         if (shop != null)
             shop.Clear();
+        if (gacha != null)
+            gacha.Clear();
+        if (stills != null)
+            stills.Clear();
+        if (dailyQuests != null)
+            dailyQuests.Clear();
         GameAudio.ResetToDefault();
 
         // キャラを途中に入れた版より古いセーブは、入れた位置以降の ID をずらす
@@ -1140,6 +1158,21 @@ public class SaveClass// : MonoBehaviour
             }
 
             else
+            if (gacha != null && values.Length > 1 && gacha.TryRead(values[0], values[1]))
+            {
+            }
+
+            else
+            if (stills != null && values.Length > 1 && stills.TryRead(values[0], values[1]))
+            {
+            }
+
+            else
+            if (dailyQuests != null && values.Length > 1 && dailyQuests.TryRead(values[0], values[1]))
+            {
+            }
+
+            else
             if (hospital != null && hospital.TryApply(values))
             {
             }
@@ -1367,6 +1400,8 @@ public class SaveClass// : MonoBehaviour
         }
         if (slots != null)
             slots.Clamp();
+        if (dailyQuests != null)
+            dailyQuests.RestoreTitlesFromTemplates();
         return true;
         }
         catch (Exception exception)
