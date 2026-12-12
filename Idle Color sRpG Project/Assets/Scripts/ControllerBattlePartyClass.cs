@@ -546,7 +546,7 @@ public class ControllerBattlePartyClass : MonoBehaviour
 
     void PlacePersonSlots()
     {
-        if (ControllerProduction == null || !ControllerProduction.IsMainFeatureOpen(MainFeature.Author))
+        if (ControllerProduction == null || !ControllerProduction.IsBattleAuthorPlacementOpen())
             return;
         Button sample = ButtonCells[1, 1];
         if (sample == null || ButtonPeople[1] == null)
@@ -655,7 +655,7 @@ public class ControllerBattlePartyClass : MonoBehaviour
 
     public void ApplyAuthorLock()
     {
-        bool open = ControllerProduction != null && ControllerProduction.IsMainFeatureOpen(MainFeature.Author);
+        bool open = ControllerProduction != null && ControllerProduction.IsBattleAuthorPlacementOpen();
         for (int slot = 1; slot <= Constants.BATTLE_PERSON_SLOT_NUM; slot++)
         {
             Button button = ButtonPeople[slot];
@@ -669,7 +669,7 @@ public class ControllerBattlePartyClass : MonoBehaviour
     int RefreshPeople(bool isActiveSet)
     {
         int count = 0;
-        bool open = ControllerProduction != null && ControllerProduction.IsMainFeatureOpen(MainFeature.Author);
+        bool open = ControllerProduction != null && ControllerProduction.IsBattleAuthorPlacementOpen();
         for (int slot = 1; slot <= Constants.BATTLE_PERSON_SLOT_NUM; slot++)
         {
             Button button = ButtonPeople[slot];

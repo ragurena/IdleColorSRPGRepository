@@ -114,6 +114,9 @@ public class ControllerProduction : MonoBehaviour
     Button ButtonSelectScenePagePrev;
     Button ButtonSelectScenePageNext;
     Image[] CharacterStopPixelFills;
+    Transform PixelProductionSceneButton;
+    Transform RgbProductionSceneButton;
+    float CharacterStopPixelSize = 30f;
     readonly int[] PixelAlertKeys = new int[3];
     int PixelAlertCount;
     GameObject CatalogSceneButton;
@@ -271,6 +274,7 @@ public class ControllerProduction : MonoBehaviour
     // 0=RGB 1=GBR 2=BRG。左上のボタンには、次に切り替わる3文字を出す。
     static readonly string[] RgbRowOrderNames = { "RGB", "GBR", "BRG" };
     int RgbRowOrder;
+    public CharacterSelectSortSave SelectSort = new CharacterSelectSortSave();
     Text RgbOrderButtonLabel;
 
 
@@ -1048,6 +1052,7 @@ public class ControllerProduction : MonoBehaviour
             Quests,
             _messages != null ? _messages.Save : null,
             RgbRowOrder,
+            SelectSort,
             EnmusubiArmed,
             Hospital,
             Idle,
@@ -1308,6 +1313,7 @@ public class ControllerProduction : MonoBehaviour
                     Quests,
                     _messages != null ? _messages.Save : null,
                     ref RgbRowOrder,
+                    SelectSort,
                     ref EnmusubiArmed,
                     Hospital,
                     Idle,
@@ -1381,6 +1387,8 @@ public class ControllerProduction : MonoBehaviour
         ClearArray(PersonIdProductionPixel);
         ClearArray(PersonIdProductionCharacter);
         Slots.Reset();
+        if (SelectSort != null)
+            SelectSort.Reset();
         Quests.Reset();
         Hospital.Reset();
         FusionBonus.ExtraPercent = 0;
@@ -2522,6 +2530,10 @@ public class ControllerProduction : MonoBehaviour
 
         ButtonSelectScenePagePrev = FindSceneBarButton(bar.transform, "ButtonSelectScenePagePrev");
         ButtonSelectScenePageNext = FindSceneBarButton(bar.transform, "ButtonSelectScenePageNext");
+        Button pixelSceneButton = FindSceneBarButton(bar.transform, "ButtonSelectScenePixelProduction");
+        PixelProductionSceneButton = pixelSceneButton != null ? pixelSceneButton.transform : null;
+        Button rgbSceneButton = FindSceneBarButton(bar.transform, "ButtonSelectSceneRGBProduction");
+        RgbProductionSceneButton = rgbSceneButton != null ? rgbSceneButton.transform : null;
         Button importButton = null;
         for (int i = 0; i < bar.transform.childCount; i++)
         {
@@ -3087,6 +3099,8 @@ public class ControllerProduction : MonoBehaviour
         if (ButtonSelectScenePageNext != null)
             ButtonSelectScenePageNext.gameObject.SetActive(first);
         RefreshCatalogBadge();
+        PlaceCharacterStopPixels();
+        RefreshPixelAttention();
     }
 
     public void ClearCatalogNew(uint characterId)
@@ -4250,7 +4264,7 @@ public class ControllerProduction : MonoBehaviour
         ShowPanel(PanelSelectCharacter);
         if (ControllerBattlePartyClass.IsPersonButton(ButtonCharacterTmp))
         {
-            if (!IsMainFeatureOpen(MainFeature.Author))
+            if (!IsBattleAuthorPlacementOpen())
             {
                 NotShowPanel(PanelSelectCharacter);
                 return;
@@ -4537,6 +4551,14 @@ public class ControllerProduction : MonoBehaviour
 
 
     //色選択ボタンが押されたら
+    public int ActivePixelColorSlot()
+    {
+        if (ButtonColorTmp == null)
+            return 1;
+        int index = ProductionSlotIndex(ButtonColorTmp.name);
+        return index < 1 ? 1 : index;
+    }
+
     public void PushButtonSelectColor(string argButtonName)
     {
         if (argButtonName != null
@@ -6082,10 +6104,17 @@ public class ControllerProduction : MonoBehaviour
 
     void ShowCharacterStopPixels(int[] keys, int count)
     {
-        GameObject buttonObject = GameObject.Find("ButtonSelectScenePixelProduction");
-        if (buttonObject == null)
+        Transform button = PixelProductionSceneButton;
+        if (button == null)
+        {
+            GameObject buttonObject = GameObject.Find("ButtonSelectScenePixelProduction");
+            if (buttonObject != null)
+                button = buttonObject.transform;
+        }
+        if (button == null)
             return;
-        EnsureCharacterStopPixels(buttonObject.transform);
+        PixelProductionSceneButton = button;
+        EnsureCharacterStopPixels(button);
         if (CharacterStopPixelFills == null)
             return;
         for (int i = 0; i < CharacterStopPixelFills.Length; i++)
@@ -6109,6 +6138,7 @@ public class ControllerProduction : MonoBehaviour
             ApplyPixelColorInkFrame(chip.transform, PixelColorInk(color));
             chip.transform.SetAsLastSibling();
         }
+        PlaceCharacterStopPixels();
     }
 
     void EnsureCharacterStopPixels(Transform button)
@@ -6138,6 +6168,7 @@ public class ControllerProduction : MonoBehaviour
             chipSize = 14f;
         if (chipSize > 34f)
             chipSize = 34f;
+        CharacterStopPixelSize = chipSize;
 
         Sprite frameSprite = PixelColorFrameSprite(null);
         CharacterStopPixelFills = new Image[3];
@@ -6149,14 +6180,65 @@ public class ControllerProduction : MonoBehaviour
             chip.sprite = frameSprite;
             chip.type = Image.Type.Sliced;
             chip.raycastTarget = false;
-            RectTransform rect = chip.rectTransform;
-            rect.anchorMin = new Vector2(0f, 1f);
-            rect.anchorMax = new Vector2(0f, 1f);
-            rect.pivot = new Vector2(0f, 1f);
-            rect.anchoredPosition = new Vector2(inset + i * (chipSize + gap), -inset);
-            rect.sizeDelta = new Vector2(chipSize, chipSize);
             CharacterStopPixelFills[i] = chip;
             chipObject.SetActive(false);
+        }
+        PlaceCharacterStopPixels();
+    }
+
+    // 1ページ目はピクセル生産ボタンの左上。2ページ目は左矢印の内側の下へ出す。
+    void PlaceCharacterStopPixels()
+    {
+        if (CharacterStopPixelFills == null)
+            return;
+        bool page2 = SelectScenePage != 0 && ButtonSelectScenePagePrev != null;
+        Transform host = page2 ? ButtonSelectScenePagePrev.transform : PixelProductionSceneButton;
+        if (host == null)
+            return;
+
+        float chipSize = CharacterStopPixelSize;
+        float gap = 12f;
+        float inset = 3f;
+        if (page2)
+        {
+            RectTransform arrowRect = host as RectTransform;
+            float width = arrowRect != null ? arrowRect.rect.width : 0f;
+            if (width < 1f && arrowRect != null)
+                width = arrowRect.sizeDelta.x;
+            if (width > 1f)
+            {
+                float fit = (width - inset * 2f - gap * 2f) / 3f;
+                if (fit < chipSize)
+                    chipSize = fit;
+            }
+            if (chipSize < 14f)
+                chipSize = 14f;
+        }
+
+        for (int i = 0; i < CharacterStopPixelFills.Length; i++)
+        {
+            Image chip = CharacterStopPixelFills[i];
+            if (chip == null)
+                continue;
+            RectTransform rect = chip.rectTransform;
+            if (rect.parent != host)
+                rect.SetParent(host, false);
+            rect.sizeDelta = new Vector2(chipSize, chipSize);
+            if (page2)
+            {
+                rect.anchorMin = new Vector2(0f, 0f);
+                rect.anchorMax = new Vector2(0f, 0f);
+                rect.pivot = new Vector2(0f, 0f);
+                rect.anchoredPosition = new Vector2(inset + i * (chipSize + gap), inset);
+            }
+            else
+            {
+                rect.anchorMin = new Vector2(0f, 1f);
+                rect.anchorMax = new Vector2(0f, 1f);
+                rect.pivot = new Vector2(0f, 1f);
+                rect.anchoredPosition = new Vector2(inset + i * (chipSize + gap), -inset);
+            }
+            rect.SetAsLastSibling();
         }
     }
 
@@ -9609,7 +9691,7 @@ public class ControllerProduction : MonoBehaviour
         PlacePixelAttention(ImageAttentionB, shortB);
     }
 
-    // 警告はRGB生産ボタンの上に乗せる。画面バーを手前に出しても隠れない。
+    // 警告は1ページ目ではRGB生産ボタンの上。2ページ目でも同じ位置に出す。
     void PlacePixelAttention(Image icon, bool show)
     {
         if (icon == null)
@@ -9618,30 +9700,43 @@ public class ControllerProduction : MonoBehaviour
         icon.raycastTarget = false;
         if (!show)
             return;
-        GameObject buttonObject = GameObject.Find("ButtonSelectSceneRGBProduction");
-        if (buttonObject == null)
-            return;
-        RectTransform rect = icon.rectTransform;
-        if (rect.parent != buttonObject.transform)
+
+        Transform rgb = RgbProductionSceneButton;
+        if (rgb == null)
         {
-            Vector2 place = rect.anchoredPosition;
-            if (icon == ImageAttentionR)
-                place = new Vector2(-40f, 40f);
-            else if (icon == ImageAttentionG)
-                place = new Vector2(0f, 40f);
-            else
-                place = new Vector2(40f, 40f);
-            rect.SetParent(buttonObject.transform, false);
-            rect.anchorMin = new Vector2(0.5f, 0.5f);
-            rect.anchorMax = new Vector2(0.5f, 0.5f);
-            rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.sizeDelta = new Vector2(40f, 40f);
-            rect.anchoredPosition = place;
+            GameObject buttonObject = GameObject.Find("ButtonSelectSceneRGBProduction");
+            if (buttonObject != null)
+                rgb = buttonObject.transform;
         }
+        if (rgb == null)
+            return;
+        RgbProductionSceneButton = rgb;
+
+        Vector2 place = new Vector2(40f, 40f);
+        if (icon == ImageAttentionR)
+            place = new Vector2(-40f, 40f);
+        else if (icon == ImageAttentionG)
+            place = new Vector2(0f, 40f);
+
+        RectTransform rect = icon.rectTransform;
+        bool page2 = SelectScenePage != 0 && rgb.parent != null;
+        Transform host = page2 ? rgb.parent : rgb;
+        if (rect.parent != rgb)
+            rect.SetParent(rgb, false);
+        rect.anchorMin = new Vector2(0.5f, 0.5f);
+        rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = new Vector2(40f, 40f);
+        rect.anchoredPosition = place;
+        if (page2)
+            rect.SetParent(host, true);
         rect.SetAsLastSibling();
-        Text label = SceneButtonLabel(buttonObject.GetComponent<Button>());
-        if (label != null)
-            label.transform.SetAsLastSibling();
+        if (!page2)
+        {
+            Text label = SceneButtonLabel(rgb.GetComponent<Button>());
+            if (label != null)
+                label.transform.SetAsLastSibling();
+        }
     }
 
     // 三角アラートとピクセル色チップを明滅。1往復0.8秒。色チップは色を変えず透過だけ。
@@ -16625,6 +16720,14 @@ public class ControllerProduction : MonoBehaviour
                 return true;
         }
         return false;
+    }
+
+    // バトル編成と戦闘画面の作者枠。後のアップグレードで true にする。今は隠す。
+    public const bool BattleAuthorPlacementEnabled = false;
+
+    public bool IsBattleAuthorPlacementOpen()
+    {
+        return BattleAuthorPlacementEnabled && IsMainFeatureOpen(MainFeature.Author);
     }
 
     public bool IsMainFeatureOpen(int feature)

@@ -67,8 +67,23 @@ public class BattleBalanceConfig
     public double RecruitRatePerPoint = 0.002;
     public double RecruitRateCap = 0.05;
 
-    public const int MaxOwnedCount = 999;
-    public int MaxLives = MaxOwnedCount;
+    // 所持数の上限。上から古い順で、版の入っている最後の行が今の上限。初回は 255。
+    // バージョンアップで解放するときは行を足す。その行の版以上に GameConfig.DataVersion も上げる。
+    // 上限が変わるのは行を足したとき。セーブは今の上限で切る。切った分は戻らない。
+    // 上げたあとは、残っている所持から新しい上限まで増やせる。
+    // 表の数が OwnedCapCeiling より大きいときは、そこまでで止める。
+    public const int InitialOwnedCap = 255;
+    public const int OwnedCapCeiling = 9999;
+    static readonly OwnedCapRelease[] OwnedCapReleases =
+    {
+        new OwnedCapRelease("0.0.10", InitialOwnedCap),
+    };
+
+    public static int MaxOwnedCount
+    {
+        get { return CurrentOwnedCap(); }
+    }
+    public int MaxLives;
     public int EnemyInitialLives = 0;
 
     // 攻撃側の代表カラーが、受ける側の弱点カラーと一致したときの攻撃力倍率
@@ -82,9 +97,46 @@ public class BattleBalanceConfig
     // 敵サイズ → 経験値玉のアイテムID。一致が無いときは最も近いサイズ。
     public int[] ExpOrbSizes = { 8, 16, 32, 64, 128 };
 
+    public BattleBalanceConfig()
+    {
+        MaxLives = MaxOwnedCount;
+    }
+
     public static BattleBalanceConfig CreateDefault()
     {
         return new BattleBalanceConfig();
+    }
+
+    // 版の入っている最後の行が、今のリリースの所持上限。
+    public static int CurrentOwnedCap()
+    {
+        int cap = InitialOwnedCap;
+        if (OwnedCapReleases != null)
+        {
+            for (int i = 0; i < OwnedCapReleases.Length; i++)
+            {
+                if (string.IsNullOrEmpty(OwnedCapReleases[i].Version))
+                    continue;
+                cap = OwnedCapReleases[i].Cap;
+            }
+        }
+        if (cap < 1)
+            cap = 1;
+        if (cap > OwnedCapCeiling)
+            cap = OwnedCapCeiling;
+        return cap;
+    }
+
+    struct OwnedCapRelease
+    {
+        public string Version;
+        public int Cap;
+
+        public OwnedCapRelease(string version, int cap)
+        {
+            Version = version;
+            Cap = cap;
+        }
     }
 
     public long ExpToNext(long level, long opaquePixels)

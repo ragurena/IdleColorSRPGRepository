@@ -44,6 +44,42 @@ public class ControllerCharacterSelectClass : MonoBehaviour
     StatLineHome _statLine1;
     StatLineHome _statLine2;
     StatLineHome _statLine3;
+    Button _selectSource;
+    GameObject _sortBar;
+    GameObject _sortGenreList;
+    GameObject _sortGenreDismiss;
+    Button _sortGenreLeft;
+    Button _sortGenreRight;
+    Button _sortOrderLeft;
+    Button _sortOrderRight;
+    readonly Button[] _sortGenreChoices = new Button[13];
+    static readonly int[] SortGenreKeys =
+    {
+        (int)CharacterSelectSortKey.Id,
+        (int)CharacterSelectSortKey.Attribute,
+        (int)CharacterSelectSortKey.Size,
+        (int)CharacterSelectSortKey.Level,
+        (int)CharacterSelectSortKey.CreateR,
+        (int)CharacterSelectSortKey.CreateG,
+        (int)CharacterSelectSortKey.CreateB,
+        (int)CharacterSelectSortKey.PixelPerSec,
+        (int)CharacterSelectSortKey.Hp,
+        (int)CharacterSelectSortKey.Atk,
+        (int)CharacterSelectSortKey.Def,
+        (int)CharacterSelectSortKey.Luk,
+        (int)CharacterSelectSortKey.Spd
+    };
+    static readonly string[] SortGenreLabels =
+    {
+        "ID", "属性", "サイズ", "レベル", "Create R", "Create G", "Create B", "Pixel/sec",
+        "HP", "ATK", "DEF", "LUK", "SPD"
+    };
+    static readonly string[] SortGenreShortLabels =
+    {
+        "ID", "属性", "Lv", "R", "px/s",
+        "HP", "ATK", "DEF", "LUK", "SPD",
+        "G", "B", "サイズ"
+    };
 
 
 
@@ -186,6 +222,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
     //バトル編成のマスから呼ばれたキャラクターセレクトパネルの表示
     public void ShowPanelSelectCharacterBattleParty(Button ButtonTmp, uint argCurrentCharacterID)
     {
+        _selectSource = ButtonTmp;
         RestoreStatLineHome();
         HideWorkerTabs();
         GameObject[] tag1_Objects;
@@ -211,17 +248,14 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             ShowCharacterPreview(argCurrentCharacterID);
 
         //編成に入っているだけでは Whereabouts は変わらない。最大所持数が 1 以上を候補にする
-        for (int indexCharacter = 0; indexCharacter < Constants.CHARACTERS_ALL_NUM + 1; indexCharacter++)
-        {
-            if (CanListBuiltIn(indexCharacter))
-                CreateCharacterButton(indexCharacter, ButtonTmp, false);
-        }
-        AddImportedCharacterButtons(ButtonTmp, false);
+        FillSortedCharacterButtons(ButtonTmp, false, false);
         ApplySelectCharacterUiStyle();
+        ShowSortBar();
     }
 
     public void ShowPanelSelectShareStage(Button ButtonTmp, uint argCurrentCharacterID)
     {
+        _selectSource = ButtonTmp;
         ClearCharacterList();
         RestoreStatLineHome();
         HideWorkerTabs();
@@ -237,13 +271,9 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         CharacterClass currentCharacter = ImportedCharacters.Find(argCurrentCharacterID);
         if (currentCharacter != null && currentCharacter.ImageTexture2D != null)
             ShowCharacterPreview(argCurrentCharacterID);
-        ImportedCharacters.ForEach(character =>
-        {
-            if (!ShareStageBoard.IsOwnCharacter(character))
-                return;
-            CreateCharacterButton((int)character.ID, ButtonTmp, false);
-        });
+        FillSortedCharacterButtons(ButtonTmp, false, true);
         ApplySelectCharacterUiStyle();
+        ShowSortBar();
     }
 
     //バトル用ステータスの表示。0なら項目名だけ
@@ -255,7 +285,8 @@ public class ControllerCharacterSelectClass : MonoBehaviour
 
         if (argCharacterID == 0)
         {
-            TextSelectCharacter1.text = "HP : ";
+            TextSelectCharacter1.supportRichText = true;
+            TextSelectCharacter1.text = "LV :    HP : ";
             TextSelectCharacter2.text = "ATK : " + "   DEF : ";
             TextSelectCharacter3.text = "SPD : " + "   LUC : ";
             return;
@@ -269,7 +300,8 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         PersonClass authorPerson = PersonClass.Find(People, character.AuthorPersonId);
         if (authorPerson != null)
             author = authorPerson.Name;
-        TextSelectCharacter1.text = "HP : " + stats.HPMax + "   " + character.CharacterType;
+        TextSelectCharacter1.supportRichText = true;
+        TextSelectCharacter1.text = "LV : " + character.Level + "   HP : " + stats.HPMax + "   " + AttributeRichText(character.CharacterType);
         TextSelectCharacter2.text = "ATK : " + stats.ATK + "   DEF : " + stats.DEF;
         TextSelectCharacter3.text = "SPD : " + stats.SPD + "   LUC : " + stats.LUC + "   作者 " + author;
     }
@@ -483,6 +515,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
     //キャラクターセレクトパネルの表示
     public void ShowPanelSelectCharacter(Button ButtonTmp)
     {
+        _selectSource = ButtonTmp;
         RestoreStatLineHome();
         //選択ボタンと外すボタンのenable設定
         GameObject[] tag1_Objects;
@@ -702,25 +735,11 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         ButtonTmp.name.Contains("BProductionHelpCharacter") ||
         ButtonTmp.name.Contains("ButtonPixelProductionCharacter") ||
         ButtonTmp.name.Contains("ButtonCharacterProductionCharacter") ||
-        ButtonTmp.name.Contains("ButtonHospitalNurseCard"))
+        ButtonTmp.name.Contains("ButtonHospitalNurseCard") ||
+        ButtonTmp.name.Contains("ButtonCharacterColor") ||
+        ButtonTmp.name.Contains("ButtonCharacterProducedCharacter"))
         {
-            for (int indexCharacter = 0; indexCharacter < Constants.CHARACTERS_ALL_NUM + 1; indexCharacter++)
-            {
-                if (CanListBuiltIn(indexCharacter))
-                    CreateCharacterButton(indexCharacter, ButtonTmp, true);
-            }
-            AddImportedCharacterButtons(ButtonTmp, true);
-        }
-        else
-        if (ButtonTmp.name.Contains("ButtonCharacterColor") ||
-            ButtonTmp.name.Contains("ButtonCharacterProducedCharacter"))
-        {
-            for (int indexCharacter = 0; indexCharacter < Constants.CHARACTERS_ALL_NUM + 1; indexCharacter++)
-            {
-                if (CanListBuiltIn(indexCharacter))
-                    CreateCharacterButton(indexCharacter, ButtonTmp, true);
-            }
-            AddImportedCharacterButtons(ButtonTmp, true);
+            FillSortedCharacterButtons(ButtonTmp, true, false);
         }
 
         SelectedPersonId = 0;
@@ -735,6 +754,10 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             HideWorkerTabs();
 
         ApplySelectCharacterUiStyle();
+        if (_showingCharacters || !IsProductionAssignmentButton(ButtonTmp))
+            ShowSortBar();
+        else
+            HideSortBar();
     }
 
     bool CanListBuiltIn(int index)
@@ -859,13 +882,13 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             }
             if (perSecond < 0)
                 perSecond = 0;
-            ShowRgbAmount(GameObjectCharacterButton.GetComponentInChildren<Text>(), (ulong)perSecond, new Color(0.0f, 0.0f, 0.0f, 1.0f));
+            ShowRgbAmount(GameObjectCharacterButton.GetComponentInChildren<Text>(), (ulong)perSecond, Color.white);
         }
         else
         if (argButtonTmp.name.Contains("ButtonCharacterColor"))
         {
             GameObjectCharacterButton.GetComponentInChildren<Text>().text = ImportedCharacters.FindAny(CharactersAll, (uint)(argCharacterIndex)).Name;
-            GameObjectCharacterButton.GetComponentInChildren<Text>().color = new Color(0.0f, 0.0f, 0.0f, 1.0f);
+            GameObjectCharacterButton.GetComponentInChildren<Text>().color = Color.white;
         }
         else
         if (argButtonTmp.name.Contains("ButtonCharacterProductionCharacter"))
@@ -879,19 +902,23 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         if (argButtonTmp.name.Contains("ButtonHospitalNurseCard"))
         {
             CharacterClass shown = ImportedCharacters.FindAny(CharactersAll, (uint)argCharacterIndex);
-            ShowListCaption(GameObjectCharacterButton.GetComponentInChildren<Text>(), NurseSecondsText(CharacterNurseMilliseconds(shown)), Color.black);
+            ShowListCaption(GameObjectCharacterButton.GetComponentInChildren<Text>(), NurseSecondsText(CharacterNurseMilliseconds(shown)), Color.white);
         }
         else
         if (argButtonTmp.name.Contains("ButtonCharacterProducedCharacter"))
         {
             GameObjectCharacterButton.GetComponentInChildren<Text>().text = "Pixels : " + ((ImportedCharacters.FindAny(CharactersAll, (uint)(argCharacterIndex)).Size * ImportedCharacters.FindAny(CharactersAll, (uint)(argCharacterIndex)).Size) - ImportedCharacters.FindAny(CharactersAll, (uint)(argCharacterIndex)).APixels);
-            GameObjectCharacterButton.GetComponentInChildren<Text>().color = new Color(0.0f, 0.0f, 0.0f, 1.0f);
+            GameObjectCharacterButton.GetComponentInChildren<Text>().color = Color.white;
         }
         else
         if (ControllerBattlePartyClass.IsCellButton(argButtonTmp))
         {
-            GameObjectCharacterButton.GetComponentInChildren<Text>().text = "HP " + ImportedCharacters.FindAny(CharactersAll, (uint)(argCharacterIndex)).Stats[0].HPMax + " / ATK " + ImportedCharacters.FindAny(CharactersAll, (uint)(argCharacterIndex)).Stats[0].ATK;
-            GameObjectCharacterButton.GetComponentInChildren<Text>().color = new Color(0.0f, 0.0f, 0.0f, 1.0f);
+            CharacterClass listed = ImportedCharacters.FindAny(CharactersAll, (uint)argCharacterIndex);
+            string listedLevel = listed == null ? "1" : listed.Level.ToString();
+            string listedHp = listed == null || listed.Stats == null || listed.Stats[0] == null ? "0" : listed.Stats[0].HPMax.ToString();
+            string listedAtk = listed == null || listed.Stats == null || listed.Stats[0] == null ? "0" : listed.Stats[0].ATK.ToString();
+            GameObjectCharacterButton.GetComponentInChildren<Text>().text = "LV " + listedLevel + "  HP " + listedHp + " / ATK " + listedAtk;
+            GameObjectCharacterButton.GetComponentInChildren<Text>().color = Color.white;
         }
 
         if (ShareStageBoard.IsCell(argButtonTmp))
@@ -900,7 +927,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             if (shareLabel != null)
             {
                 shareLabel.text = buttonCharacter.Name;
-                shareLabel.color = Color.black;
+                shareLabel.color = Color.white;
             }
             uint shareId = (uint)argCharacterIndex;
             Button shareButton = GameObjectCharacterButton.GetComponent<Button>();
@@ -964,6 +991,36 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         ApplyAttributeAura(GameObjectCharacterButton.transform, buttonCharacter);
         if (!plainPortrait && !battlePartyPick && assignment != Place.None)
             AddAssignmentMark(GameObjectCharacterButton, CharacterID, assignment, true);
+        FitSelectCaption(GameObjectCharacterButton);
+    }
+
+    static void FitSelectCaption(GameObject buttonObject)
+    {
+        if (buttonObject == null)
+            return;
+        Text label = buttonObject.GetComponentInChildren<Text>();
+        if (label == null)
+            return;
+        RectTransform host = buttonObject.transform as RectTransform;
+        float width = host != null ? host.rect.width : 0f;
+        if (width < 20f && host != null && host.parent != null)
+        {
+            GridLayoutGroup grid = host.parent.GetComponent<GridLayoutGroup>();
+            if (grid != null)
+                width = grid.cellSize.x;
+        }
+        if (width < 20f)
+            return;
+        const float inset = 6f;
+        label.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, Mathf.Max(24f, width - inset * 2f));
+        label.horizontalOverflow = HorizontalWrapMode.Wrap;
+        label.verticalOverflow = VerticalWrapMode.Truncate;
+        label.resizeTextForBestFit = true;
+        label.resizeTextMinSize = 10;
+        if (label.resizeTextMaxSize < 18)
+            label.resizeTextMaxSize = 28;
+        if (label.text == null || label.text.IndexOf('\n') < 0)
+            label.alignment = TextAnchor.MiddleCenter;
     }
 
     static void ApplyAttributeAura(Transform host, CharacterClass character)
@@ -1068,7 +1125,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         Sprite sprite = ControllerProduction.ProductionPlaceIcon(place);
         if (sprite == null)
             return;
-        RectTransform rect = CreateCenterMark(buttonObject, new Vector2(96f, 96f));
+        RectTransform rect = CreateCornerMark(buttonObject, PlaceIconSize(buttonObject));
         Image image = rect.gameObject.AddComponent<Image>();
         image.sprite = sprite;
         image.type = Image.Type.Simple;
@@ -1124,7 +1181,11 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         Text mark = CreateCenterText(buttonObject, letter, color);
         if (mark == null)
             return;
-        mark.fontSize = 46;
+        float side = mark.rectTransform.sizeDelta.y;
+        mark.fontSize = Mathf.Max(16, Mathf.RoundToInt(side * 0.72f));
+        mark.resizeTextForBestFit = true;
+        mark.resizeTextMinSize = 12;
+        mark.resizeTextMaxSize = mark.fontSize;
     }
 
     void AddPixelColorMark(GameObject buttonObject, Color color)
@@ -1203,15 +1264,89 @@ public class ControllerCharacterSelectClass : MonoBehaviour
 
     static RectTransform CreateCenterMark(GameObject buttonObject, Vector2 size)
     {
+        Transform host = buttonObject.transform;
+        Image portrait = buttonObject.GetComponent<Image>();
+        if (portrait != null)
+            host = portrait.transform;
         GameObject markObject = new GameObject("ProductionWarning", typeof(RectTransform));
-        markObject.transform.SetParent(buttonObject.transform, false);
+        markObject.transform.SetParent(host, false);
         RectTransform rect = markObject.GetComponent<RectTransform>();
-        rect.anchorMin = new Vector2(0.5f, 0.5f);
-        rect.anchorMax = new Vector2(0.5f, 0.5f);
+        Vector2 icon = PlaceIconSize(buttonObject);
+        float fit = icon.x * 0.78f;
+        if (size.x > fit)
+            size.x = fit;
+        if (size.y > fit)
+            size.y = fit;
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.zero;
         rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = Vector2.zero;
+        rect.anchoredPosition = new Vector2(4f + icon.x * 0.5f, 4f + icon.y * 0.5f);
         rect.sizeDelta = size;
         return rect;
+    }
+
+    static Vector2 PlaceIconSize(GameObject buttonObject)
+    {
+        float side = 56f;
+        RectTransform face = null;
+        if (buttonObject != null)
+        {
+            Image portrait = buttonObject.GetComponent<Image>();
+            face = portrait != null ? portrait.rectTransform : buttonObject.transform as RectTransform;
+        }
+        if (face != null)
+        {
+            float shorter = Mathf.Min(face.rect.width, face.rect.height);
+            if (shorter > 20f)
+                side = shorter * 0.42f;
+        }
+        if (side < 28f)
+            side = 28f;
+        return new Vector2(side, side);
+    }
+
+    static RectTransform CreateCornerMark(GameObject buttonObject, Vector2 size)
+    {
+        Transform host = buttonObject.transform;
+        Image portrait = buttonObject.GetComponent<Image>();
+        if (portrait != null)
+            host = portrait.transform;
+        GameObject markObject = new GameObject("ProductionWarning", typeof(RectTransform));
+        markObject.transform.SetParent(host, false);
+        RectTransform rect = markObject.GetComponent<RectTransform>();
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.zero;
+        rect.pivot = Vector2.zero;
+        rect.anchoredPosition = new Vector2(4f, 4f);
+        rect.sizeDelta = size;
+        return rect;
+    }
+
+    void ApplySelectListColumns()
+    {
+        Transform list = FindCharacterList();
+        if (list == null)
+            return;
+        GridLayoutGroup grid = list.GetComponent<GridLayoutGroup>();
+        if (grid == null)
+            return;
+        Canvas.ForceUpdateCanvases();
+        grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+        grid.constraintCount = 5;
+        if (grid.spacing.x < 8f)
+            grid.spacing = new Vector2(8f, grid.spacing.y);
+        RectTransform rect = list as RectTransform;
+        float width = rect != null ? rect.rect.width : 0f;
+        if (width < 40f && rect != null && rect.parent is RectTransform parent)
+            width = parent.rect.width;
+        if (width < 40f)
+            return;
+        float spacing = grid.spacing.x;
+        float pad = grid.padding.left + grid.padding.right;
+        float cell = (width - pad - spacing * 4f) / 5f;
+        if (cell < 48f)
+            cell = 48f;
+        grid.cellSize = new Vector2(cell, cell);
     }
 
     // 一覧の顔の下に、短い文字を同じ大きさで出す。
@@ -1232,19 +1367,19 @@ public class ControllerCharacterSelectClass : MonoBehaviour
 
     static string RateRichText(string rate)
     {
-        string rateColor = "#000000";
+        string rateColor = "#FFFFFF";
         if (rate == "1")
-            rateColor = "#2A5534";
+            rateColor = "#7DFF9A";
         else if (rate == "0.5")
-            rateColor = "#DC5555";
+            rateColor = "#C94A4A";
         else if (rate == "0.8")
-            rateColor = "#6A2424";
+            rateColor = "#FFB0B0";
         return "<color=" + rateColor + ">" + rate + "</color>";
     }
 
     static void ShowRateCaption(Text label, string pixels, string rate)
     {
-        ShowListCaption(label, "<color=#000000>" + pixels + "</color>\u3000" + RateRichText(rate), Color.white);
+        ShowListCaption(label, "<color=#FFFFFF>" + pixels + "</color>\u3000" + RateRichText(rate), Color.white);
         if (label != null)
             label.supportRichText = true;
     }
@@ -1638,6 +1773,8 @@ public class ControllerCharacterSelectClass : MonoBehaviour
     public void NotShowPanelSelectCharacter()
     {
         HideBattleAssignNotice();
+        HideSortBar();
+        _selectSource = null;
         //どのキャラクターが選ばれたか削除
         CharacterIDTmp = 0;
         SelectedPersonId = 0;
@@ -2026,7 +2163,9 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         SelectedPersonId = 0;
         CharacterIDTmp = 0;
         HideWorkerTabs();
+        HideSortBar();
         ClearCharacterList();
+        ApplySelectListColumns();
         TextSelectCharacter1.text = "作者";
         TextSelectCharacter2.text = "";
         TextSelectCharacter3.text = "";
@@ -2324,14 +2463,10 @@ public class ControllerCharacterSelectClass : MonoBehaviour
     void ShowCharacterTab(Button source)
     {
         ClearCharacterList();
-        for (int indexCharacter = 0; indexCharacter < Constants.CHARACTERS_ALL_NUM + 1; indexCharacter++)
-        {
-            if (CanListBuiltIn(indexCharacter))
-                CreateCharacterButton(indexCharacter, source, true);
-        }
-        AddImportedCharacterButtons(source, true);
+        FillSortedCharacterButtons(source, true, false);
         _showingCharacters = true;
         PaintWorkerTabs(true);
+        ShowSortBar();
     }
 
     void ShowPersonTab(Button source)
@@ -2342,6 +2477,8 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             return;
         }
         ClearCharacterList();
+        HideSortBar();
+        ApplySelectListColumns();
         for (int id = 1; id <= PersonIds.Count; id++)
             CreatePersonButton(id, source);
         _showingCharacters = false;
@@ -2372,7 +2509,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             long perSecond = PersonPixelPerSecond(person, source);
             if (perSecond < 0)
                 perSecond = 0;
-            ShowRgbAmount(label, (ulong)perSecond, Color.black);
+            ShowRgbAmount(label, (ulong)perSecond, Color.white);
         }
         else if (label != null && IsCharacterWorkerButton(source))
         {
@@ -2384,7 +2521,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         }
         else if (label != null && ControllerProduction.IsHospitalNurseButton(source))
         {
-            ShowListCaption(label, NurseSecondsText(PersonNurseMilliseconds(person)), Color.black);
+            ShowListCaption(label, NurseSecondsText(PersonNurseMilliseconds(person)), Color.white);
         }
         else if (label != null)
         {
@@ -2402,6 +2539,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             outline.effectColor = new Color(0f, 0f, 0f, 0.9f);
             outline.effectDistance = new Vector2(1f, -1f);
         }
+        FitSelectCaption(buttonObject);
         bool locked = IsPersonLockedOutOfProduction(personId, source);
         if (locked)
             GrayOutCharacterButton(buttonObject);
@@ -2739,6 +2877,601 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         text.alignment = TextAnchor.MiddleCenter;
         text.fontSize = 28;
         text.color = new Color(0.1f, 0.1f, 0.12f, 1f);
+    }
+
+    void FillSortedCharacterButtons(Button source, bool warnIfUsedInOtherProduction, bool shareOnly)
+    {
+        ApplySelectListColumns();
+        List<int> ids = new List<int>();
+        if (shareOnly)
+        {
+            ImportedCharacters.ForEach(character =>
+            {
+                if (!ShareStageBoard.IsOwnCharacter(character))
+                    return;
+                ids.Add((int)character.ID);
+            });
+        }
+        else
+        {
+            for (int indexCharacter = 0; indexCharacter < Constants.CHARACTERS_ALL_NUM + 1; indexCharacter++)
+            {
+                if (CanListBuiltIn(indexCharacter))
+                    ids.Add(indexCharacter);
+            }
+            ImportedCharacters.ForEach(character =>
+            {
+                if (character == null || character.OwnedNumMax == 0)
+                    return;
+                ids.Add((int)character.ID);
+            });
+            ShareStageLibrary.ForEachCompanion(character =>
+            {
+                if (character == null || character.OwnedNumMax == 0)
+                    return;
+                ids.Add((int)character.ID);
+            });
+        }
+        CharacterSelectSortChoice choice = CurrentSortChoice(source);
+        ids.Sort((left, right) => CompareSelectCharacters(left, right, source, choice));
+        for (int i = 0; i < ids.Count; i++)
+            CreateCharacterButton(ids[i], source, warnIfUsedInOtherProduction);
+    }
+
+    CharacterSelectSortChoice CurrentSortChoice(Button source)
+    {
+        ControllerProduction production = GetComponent<ControllerProduction>();
+        int colorSlot = production == null ? 1 : production.ActivePixelColorSlot();
+        string slot = CharacterSelectSortSave.SlotOf(source, colorSlot);
+        if (production == null || production.SelectSort == null)
+            return CharacterSelectSortSave.DefaultOf(slot);
+        return production.SelectSort.Get(slot);
+    }
+
+    int CompareSelectCharacters(int leftId, int rightId, Button source, CharacterSelectSortChoice choice)
+    {
+        CharacterClass left = ImportedCharacters.FindAny(CharactersAll, (uint)leftId);
+        CharacterClass right = ImportedCharacters.FindAny(CharactersAll, (uint)rightId);
+        long leftValue = SortValue(left, source, choice == null ? 0 : choice.Key);
+        long rightValue = SortValue(right, source, choice == null ? 0 : choice.Key);
+        int order = leftValue.CompareTo(rightValue);
+        if (choice != null && !choice.Ascending)
+            order = -order;
+        if (order != 0)
+            return order;
+        return leftId.CompareTo(rightId);
+    }
+
+    long SortValue(CharacterClass character, Button source, int key)
+    {
+        if (character == null)
+            return 0;
+        if (key == (int)CharacterSelectSortKey.Attribute)
+            return AttributeSortOrder(character.CharacterType);
+        if (key == (int)CharacterSelectSortKey.Size)
+            return character.Size;
+        if (key == (int)CharacterSelectSortKey.Level)
+            return character.Level > (ulong)long.MaxValue ? long.MaxValue : (long)character.Level;
+        if (key == (int)CharacterSelectSortKey.CreateR || key == (int)CharacterSelectSortKey.CreateG || key == (int)CharacterSelectSortKey.CreateB)
+            return CreateSortValue(character, key);
+        if (key == (int)CharacterSelectSortKey.PixelPerSec)
+            return PixelPerSecSortValue(character, source);
+        if (character.Stats == null || character.Stats[0] == null)
+            return key == (int)CharacterSelectSortKey.Id ? character.ID : 0;
+        if (key == (int)CharacterSelectSortKey.Hp)
+            return (long)character.Stats[0].HPMax;
+        if (key == (int)CharacterSelectSortKey.Atk)
+            return (long)character.Stats[0].ATK;
+        if (key == (int)CharacterSelectSortKey.Def)
+            return (long)character.Stats[0].DEF;
+        if (key == (int)CharacterSelectSortKey.Luk)
+            return (long)character.Stats[0].LUC;
+        if (key == (int)CharacterSelectSortKey.Spd)
+            return character.Stats[0].SPD;
+        return character.ID;
+    }
+
+    static string AttributeRichText(CharacterType type)
+    {
+        return "<color=#" + ColorUtility.ToHtmlStringRGB(AttributeInk(type)) + ">" + AttributeKanji(type) + "</color>";
+    }
+
+    static string AttributeKanji(CharacterType type)
+    {
+        if (type == CharacterType.Fire)
+            return "火";
+        if (type == CharacterType.Grass)
+            return "草";
+        if (type == CharacterType.Water)
+            return "水";
+        if (type == CharacterType.Dark)
+            return "闇";
+        if (type == CharacterType.Light)
+            return "光";
+        return "無";
+    }
+
+    static Color AttributeInk(CharacterType type)
+    {
+        if (type == CharacterType.Fire)
+            return new Color(1f, 0.28f, 0.18f, 1f);
+        if (type == CharacterType.Grass)
+            return new Color(0.25f, 0.9f, 0.32f, 1f);
+        if (type == CharacterType.Water)
+            return new Color(0.35f, 0.62f, 1f, 1f);
+        if (type == CharacterType.Dark)
+            return new Color(0.78f, 0.4f, 1f, 1f);
+        if (type == CharacterType.Light)
+            return new Color(1f, 0.9f, 0.28f, 1f);
+        return new Color(0.86f, 0.86f, 0.9f, 1f);
+    }
+
+    // 属性の昇順。火、草、水、闇、光。無属性はその後ろ。
+    static int AttributeSortOrder(CharacterType type)
+    {
+        if (type == CharacterType.Fire)
+            return 0;
+        if (type == CharacterType.Grass)
+            return 1;
+        if (type == CharacterType.Water)
+            return 2;
+        if (type == CharacterType.Dark)
+            return 3;
+        if (type == CharacterType.Light)
+            return 4;
+        return 5;
+    }
+
+    long CreateSortValue(CharacterClass character, int key)
+    {
+        if (character.Stats == null || character.Stats[0] == null)
+            return 0;
+        if (key == (int)CharacterSelectSortKey.CreateG)
+            return (long)character.Stats[0].GCreates;
+        if (key == (int)CharacterSelectSortKey.CreateB)
+            return (long)character.Stats[0].BCreates;
+        return (long)character.Stats[0].RCreates;
+    }
+
+    long PixelPerSecSortValue(CharacterClass character, Button source)
+    {
+        if (source != null && source.name.Contains("ButtonPixelProductionCharacter") && ColorProductionPixel != null)
+        {
+            int index = ControllerProduction.ProductionSlotIndex(source.name);
+            if (index >= 0 && index < ColorProductionPixel.Length)
+            {
+                Color color = ColorProductionPixel[index];
+                long create = character.GetCreatePixels(
+                    (ushort)CharacterClass.ColorByte(color.r),
+                    (ushort)CharacterClass.ColorByte(color.g),
+                    (ushort)CharacterClass.ColorByte(color.b));
+                int spd = character.Stats != null && character.Stats[0] != null ? character.Stats[0].SPD : 0;
+                return PixelOutput(color, spd, create);
+            }
+        }
+        return character.PixelsPerCycle();
+    }
+
+    void ShowSortBar()
+    {
+        EnsureSortBar();
+        if (_sortBar == null)
+            return;
+        CloseSortGenreList();
+        _sortBar.SetActive(true);
+        LayoutSortBar();
+        PaintSortBar();
+    }
+
+    void HideSortBar()
+    {
+        CloseSortGenreList();
+        if (_sortBar != null)
+            _sortBar.SetActive(false);
+    }
+
+    void EnsureSortBar()
+    {
+        if (_sortBar != null)
+            return;
+        Transform panel = FindSelectPanel();
+        if (panel == null)
+            return;
+        _sortBar = new GameObject("CharacterSelectSortBar", typeof(RectTransform));
+        _sortBar.transform.SetParent(panel, false);
+        RectTransform bar = _sortBar.GetComponent<RectTransform>();
+        bar.anchorMin = Vector2.zero;
+        bar.anchorMax = Vector2.one;
+        bar.offsetMin = Vector2.zero;
+        bar.offsetMax = Vector2.zero;
+        Image barImage = _sortBar.AddComponent<Image>();
+        barImage.color = new Color(0f, 0f, 0f, 0f);
+        barImage.raycastTarget = false;
+
+        _sortGenreLeft = CreateSortButton(_sortBar.transform, "ButtonSelectSortGenreLeft", "ID", () => ToggleSortGenreList(true));
+        _sortGenreRight = CreateSortButton(_sortBar.transform, "ButtonSelectSortGenreRight", "ID", () => ToggleSortGenreList(false));
+        _sortOrderLeft = CreateSortButton(_sortBar.transform, "ButtonSelectSortOrderLeft", "昇順", ToggleSortOrder);
+        _sortOrderRight = CreateSortButton(_sortBar.transform, "ButtonSelectSortOrderRight", "昇順", ToggleSortOrder);
+
+        _sortGenreDismiss = new GameObject("CharacterSelectSortDismiss", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
+        _sortGenreDismiss.transform.SetParent(_sortBar.transform, false);
+        RectTransform dismissRect = _sortGenreDismiss.GetComponent<RectTransform>();
+        dismissRect.anchorMin = Vector2.zero;
+        dismissRect.anchorMax = Vector2.one;
+        dismissRect.offsetMin = Vector2.zero;
+        dismissRect.offsetMax = Vector2.zero;
+        Image dismissImage = _sortGenreDismiss.GetComponent<Image>();
+        dismissImage.color = new Color(0f, 0f, 0f, 0.01f);
+        Button dismiss = _sortGenreDismiss.GetComponent<Button>();
+        dismiss.transition = Selectable.Transition.None;
+        dismiss.onClick.AddListener(CloseSortGenreList);
+
+        _sortGenreList = new GameObject("CharacterSelectSortGenreList", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        _sortGenreList.transform.SetParent(_sortBar.transform, false);
+        Image listImage = _sortGenreList.GetComponent<Image>();
+        listImage.color = new Color(0.08f, 0.09f, 0.11f, 0.96f);
+        for (int i = 0; i < SortGenreLabels.Length; i++)
+        {
+            int key = SortGenreKeys[i];
+            _sortGenreChoices[i] = CreateSortButton(_sortGenreList.transform, "ButtonSelectSortGenre" + i.ToString(), SortGenreLabels[i], () => ChooseSortKey(key));
+        }
+        CloseSortGenreList();
+        _sortBar.SetActive(false);
+    }
+
+    Button CreateSortButton(Transform parent, string name, string label, UnityEngine.Events.UnityAction click)
+    {
+        GameObject buttonObject = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
+        buttonObject.transform.SetParent(parent, false);
+        Image image = buttonObject.GetComponent<Image>();
+        image.color = Color.white;
+        Button button = buttonObject.GetComponent<Button>();
+        button.onClick.AddListener(click);
+        GameAudio.BindUi(button);
+        GameObject textObject = new GameObject("Text", typeof(RectTransform));
+        textObject.transform.SetParent(buttonObject.transform, false);
+        RectTransform textRect = textObject.GetComponent<RectTransform>();
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        textRect.offsetMin = new Vector2(4f, 2f);
+        textRect.offsetMax = new Vector2(-4f, -2f);
+        Text text = textObject.AddComponent<Text>();
+        Font font = TextSelectCharacter1 != null ? TextSelectCharacter1.font : null;
+        if (font == null)
+            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        if (font == null)
+            font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+        text.font = font;
+        text.text = label;
+        text.alignment = TextAnchor.MiddleCenter;
+        text.fontSize = 26;
+        text.resizeTextForBestFit = true;
+        text.resizeTextMinSize = 12;
+        text.resizeTextMaxSize = 28;
+        text.color = Color.white;
+        text.raycastTarget = false;
+        return button;
+    }
+
+    void LayoutSortBar()
+    {
+        if (_sortBar == null)
+            return;
+        Canvas.ForceUpdateCanvases();
+        RectTransform panel = FindSelectPanel() as RectTransform;
+        if (panel == null)
+            return;
+        Rect leftColumn;
+        Rect rightColumn;
+        float buttonHeight;
+        if (!TrySortColumn(panel, true, out leftColumn, out buttonHeight))
+            leftColumn = new Rect(panel.rect.xMin + 8f, panel.rect.yMin + 12f, 120f, buttonHeight);
+        if (!TrySortColumn(panel, false, out rightColumn, out buttonHeight))
+            rightColumn = new Rect(panel.rect.xMax - 128f, panel.rect.yMin + 12f, 120f, buttonHeight);
+
+        float gap = 10f;
+        float height = buttonHeight;
+        float floor = panel.rect.yMin + 12f;
+        float ceiling = Mathf.Min(leftColumn.yMin, rightColumn.yMin) - gap;
+        float room = ceiling - floor;
+        if (room < 40f)
+            room = 40f;
+        if (height * 2f + gap > room)
+            height = (room - gap) * 0.5f;
+        if (height < 36f)
+            height = 36f;
+
+        PlaceColumnButton(_sortOrderLeft, leftColumn.xMin, floor, leftColumn.width, height);
+        PlaceColumnButton(_sortGenreLeft, leftColumn.xMin, floor + height + gap, leftColumn.width, height);
+        PlaceColumnButton(_sortOrderRight, rightColumn.xMin, floor, rightColumn.width, height);
+        PlaceColumnButton(_sortGenreRight, rightColumn.xMin, floor + height + gap, rightColumn.width, height);
+        _sortBar.transform.SetAsLastSibling();
+        if (_sortGenreList != null && _sortGenreList.activeSelf)
+            LayoutSortGenreList(_sortGenreList.transform.parent == _sortBar.transform && _sortGenreFromLeft);
+    }
+
+    bool _sortGenreFromLeft = true;
+
+    bool TrySortColumn(RectTransform panel, bool left, out Rect column, out float buttonHeight)
+    {
+        column = new Rect();
+        buttonHeight = 72f;
+        RectTransform sample = FindColumnSample(panel, left);
+        if (sample == null)
+            return false;
+        Vector3[] corners = new Vector3[4];
+        sample.GetWorldCorners(corners);
+        Vector3 bottomLeft = panel.InverseTransformPoint(corners[0]);
+        Vector3 topRight = panel.InverseTransformPoint(corners[2]);
+        float width = topRight.x - bottomLeft.x;
+        float height = topRight.y - bottomLeft.y;
+        if (width < 8f || height < 8f)
+            return false;
+        buttonHeight = height;
+        column = new Rect(bottomLeft.x, bottomLeft.y, width, height);
+        return true;
+    }
+
+    RectTransform FindColumnSample(RectTransform panel, bool left)
+    {
+        string preferred = left ? "ButtonRemoveLeft" : "ButtonRemoveRight";
+        GameObject found = GameObject.Find(preferred);
+        if (found != null && found.transform.IsChildOf(panel))
+            return found.transform as RectTransform;
+
+        Button[] buttons = panel.GetComponentsInChildren<Button>(true);
+        RectTransform best = null;
+        float bestX = left ? float.MaxValue : float.MinValue;
+        float mid = panel.rect.center.x;
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            Button button = buttons[i];
+            if (button == null || !button.gameObject.activeInHierarchy)
+                continue;
+            if (_sortBar != null && button.transform.IsChildOf(_sortBar.transform))
+                continue;
+            Text label = button.GetComponentInChildren<Text>();
+            if (label == null || (label.text != "Remove" && label.text != "Back" && label.text != "Select"))
+                continue;
+            RectTransform rect = button.transform as RectTransform;
+            if (rect == null)
+                continue;
+            Vector3 center = panel.InverseTransformPoint(rect.TransformPoint(rect.rect.center));
+            if (left && center.x >= mid)
+                continue;
+            if (!left && center.x <= mid)
+                continue;
+            if (left && center.x < bestX)
+            {
+                bestX = center.x;
+                best = rect;
+            }
+            else if (!left && center.x > bestX)
+            {
+                bestX = center.x;
+                best = rect;
+            }
+        }
+        return best;
+    }
+
+    void PlaceColumnButton(Button button, float x, float y, float width, float height)
+    {
+        if (button == null)
+            return;
+        RectTransform panel = FindSelectPanel() as RectTransform;
+        RectTransform rect = button.transform as RectTransform;
+        if (panel == null || rect == null)
+            return;
+        rect.anchorMin = new Vector2(0.5f, 0.5f);
+        rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = new Vector2(width, height);
+        float centerX = x + width * 0.5f - panel.rect.center.x;
+        float centerY = y + height * 0.5f - panel.rect.center.y;
+        rect.anchoredPosition = new Vector2(centerX, centerY);
+    }
+
+    void PaintSortBar()
+    {
+        CharacterSelectSortChoice choice = CurrentSortChoice(_selectSource);
+        int key = choice == null ? 0 : choice.Key;
+        if (key < 0 || key >= SortGenreShortLabels.Length)
+            key = 0;
+        string genre = SortGenreShortLabel(key, _selectSource);
+        string order = choice != null && !choice.Ascending ? "降順" : "昇順";
+        RefreshSortGenreLabels();
+        SetSortButtonLabel(_sortGenreLeft, genre);
+        SetSortButtonLabel(_sortGenreRight, genre);
+        SetSortButtonLabel(_sortOrderLeft, order);
+        SetSortButtonLabel(_sortOrderRight, order);
+        StyleSortChrome(_sortGenreLeft);
+        StyleSortChrome(_sortGenreRight);
+        StyleSortChrome(_sortOrderLeft);
+        StyleSortChrome(_sortOrderRight);
+        for (int i = 0; i < _sortGenreChoices.Length; i++)
+        {
+            StyleSortChrome(_sortGenreChoices[i]);
+        }
+    }
+
+    void RefreshSortGenreLabels()
+    {
+        for (int i = 0; i < _sortGenreChoices.Length; i++)
+        {
+            if (_sortGenreChoices[i] == null)
+                continue;
+            string label = SortGenreLabels[i];
+            if (SortGenreKeys[i] == (int)CharacterSelectSortKey.PixelPerSec && IsCharacterProductionSort(_selectSource))
+                label = "PixelSpeed";
+            SetSortButtonLabel(_sortGenreChoices[i], label);
+        }
+    }
+
+    static string SortGenreShortLabel(int key, Button source)
+    {
+        if (key == (int)CharacterSelectSortKey.PixelPerSec && IsCharacterProductionSort(source))
+            return "PixelSpeed";
+        if (key < 0 || key >= SortGenreShortLabels.Length)
+            return "ID";
+        return SortGenreShortLabels[key];
+    }
+
+    static bool IsCharacterProductionSort(Button source)
+    {
+        if (source == null || string.IsNullOrEmpty(source.name))
+            return false;
+        return source.name.Contains("ButtonCharacterProductionCharacter")
+            || source.name.Contains("ButtonCharacterProducedCharacter");
+    }
+
+    void SetSortButtonLabel(Button button, string text)
+    {
+        if (button == null)
+            return;
+        Text label = button.GetComponentInChildren<Text>();
+        if (label != null)
+            label.text = text;
+    }
+
+    void StyleSortChrome(Button button)
+    {
+        if (button == null)
+            return;
+        ControllerProduction production = GetComponent<ControllerProduction>();
+        if (production != null)
+            production.StyleOverlayChromeButton(button);
+    }
+
+    void ToggleSortGenreList(bool fromLeft)
+    {
+        if (_sortGenreList != null && _sortGenreList.activeSelf && _sortGenreFromLeft == fromLeft)
+        {
+            CloseSortGenreList();
+            return;
+        }
+        _sortGenreFromLeft = fromLeft;
+        if (_sortGenreDismiss != null)
+            _sortGenreDismiss.SetActive(true);
+        if (_sortGenreList != null)
+            _sortGenreList.SetActive(true);
+        LayoutSortGenreList(fromLeft);
+        PaintSortBar();
+        if (_sortGenreDismiss != null)
+            _sortGenreDismiss.transform.SetAsLastSibling();
+        if (_sortGenreList != null)
+            _sortGenreList.transform.SetAsLastSibling();
+    }
+
+    void CloseSortGenreList()
+    {
+        if (_sortGenreList != null)
+            _sortGenreList.SetActive(false);
+        if (_sortGenreDismiss != null)
+            _sortGenreDismiss.SetActive(false);
+    }
+
+    void LayoutSortGenreList(bool fromLeft)
+    {
+        if (_sortGenreList == null)
+            return;
+        RectTransform panel = FindSelectPanel() as RectTransform;
+        Button anchor = fromLeft ? _sortGenreLeft : _sortGenreRight;
+        if (panel == null || anchor == null)
+            return;
+        RectTransform anchorRect = anchor.transform as RectTransform;
+        Vector3[] corners = new Vector3[4];
+        anchorRect.GetWorldCorners(corners);
+        Vector3 bottomLeft = panel.InverseTransformPoint(corners[0]);
+        Vector3 topRight = panel.InverseTransformPoint(corners[2]);
+        float row = 92f;
+        float width = Mathf.Max(anchorRect.rect.width, 150f) * 1.3f;
+        float maxWidth = panel.rect.width - 16f;
+        if (maxWidth > 80f && width > maxWidth)
+            width = maxWidth;
+        float maxHeight = panel.rect.height - 16f;
+        if (maxHeight < row + 8f)
+            maxHeight = row + 8f;
+        if (row * SortGenreLabels.Length + 8f > maxHeight)
+            row = (maxHeight - 8f) / SortGenreLabels.Length;
+        float height = row * SortGenreLabels.Length + 8f;
+        float x = fromLeft ? topRight.x + 8f : bottomLeft.x - width - 8f;
+        float y = bottomLeft.y;
+        if (y + height > panel.rect.yMax - 8f)
+            y = panel.rect.yMax - 8f - height;
+        if (y < panel.rect.yMin + 8f)
+            y = panel.rect.yMin + 8f;
+        if (x < panel.rect.xMin + 8f)
+            x = panel.rect.xMin + 8f;
+        if (x + width > panel.rect.xMax - 8f)
+            x = panel.rect.xMax - 8f - width;
+
+        RectTransform list = _sortGenreList.transform as RectTransform;
+        list.anchorMin = new Vector2(0.5f, 0.5f);
+        list.anchorMax = new Vector2(0.5f, 0.5f);
+        list.pivot = new Vector2(0.5f, 0.5f);
+        list.sizeDelta = new Vector2(width, height);
+        list.anchoredPosition = new Vector2(x + width * 0.5f - panel.rect.center.x, y + height * 0.5f - panel.rect.center.y);
+        for (int i = 0; i < _sortGenreChoices.Length; i++)
+        {
+            if (_sortGenreChoices[i] == null)
+                continue;
+            RectTransform choice = _sortGenreChoices[i].transform as RectTransform;
+            choice.anchorMin = new Vector2(0f, 1f);
+            choice.anchorMax = new Vector2(1f, 1f);
+            choice.pivot = new Vector2(0.5f, 1f);
+            choice.offsetMin = new Vector2(4f, choice.offsetMin.y);
+            choice.offsetMax = new Vector2(-4f, choice.offsetMax.y);
+            choice.sizeDelta = new Vector2(-8f, row - 8f);
+            Text choiceText = _sortGenreChoices[i].GetComponentInChildren<Text>();
+            if (choiceText != null)
+            {
+                choiceText.resizeTextMaxSize = 40;
+                choiceText.fontSize = 32;
+            }
+            choice.anchoredPosition = new Vector2(0f, -4f - i * row);
+        }
+    }
+
+    void ChooseSortKey(int key)
+    {
+        SaveCurrentSort(key, CurrentSortChoice(_selectSource).Ascending);
+        CloseSortGenreList();
+        RebuildSortedList();
+    }
+
+    void ToggleSortOrder()
+    {
+        CharacterSelectSortChoice choice = CurrentSortChoice(_selectSource);
+        SaveCurrentSort(choice.Key, !choice.Ascending);
+        CloseSortGenreList();
+        RebuildSortedList();
+    }
+
+    void SaveCurrentSort(int key, bool ascending)
+    {
+        ControllerProduction production = GetComponent<ControllerProduction>();
+        if (production == null)
+            return;
+        if (production.SelectSort == null)
+            production.SelectSort = new CharacterSelectSortSave();
+        production.SelectSort.Set(CharacterSelectSortSave.SlotOf(_selectSource, production.ActivePixelColorSlot()), key, ascending);
+        production.SaveGame();
+    }
+
+    void RebuildSortedList()
+    {
+        if (_selectSource == null)
+            return;
+        ClearCharacterList();
+        bool share = ShareStageBoard.IsCell(_selectSource);
+        bool battle = ControllerBattlePartyClass.IsCellButton(_selectSource);
+        FillSortedCharacterButtons(_selectSource, !share && !battle, share);
+        PaintSortBar();
+        Transform list = FindCharacterList();
+        ScrollRect scroll = list != null ? list.GetComponentInParent<ScrollRect>() : null;
+        if (scroll != null)
+            scroll.verticalNormalizedPosition = 1f;
     }
 
     Transform FindCharacterList()

@@ -192,6 +192,8 @@ public static class BattleStageCatalog
 
     public static Sprite BackgroundSprite(int stageIndex)
     {
+        if (stageIndex == Constants.BATTLE_STAGE_GALLERY)
+            return LoadBackground("gallery");
         if (stageIndex < 1 || stageIndex > Constants.BATTLE_STAGE_NUM)
             return null;
         StageBattleContent content = Get(stageIndex);

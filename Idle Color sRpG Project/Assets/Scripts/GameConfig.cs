@@ -14,6 +14,7 @@ public static class GameConfig
     // 0.0.8 は ID 14 に GraySlime16 を入れ、WhiteSlime16 を ID 15 へ移した。これより古いセーブは ID 14 を 15 にずらす。
     // 0.0.9 は ID 26〜30 にコウモリ、カラス、シャチ、オオカミ、ブラックドラゴンを入れた。これより古いセーブは ID 26 以降を 5 つずらす。
     // 0.0.10 は 240 以上の色を 255 にする減色。これより古いセーブは減色画像を作り直す。
+    // 所持数の上限は BattleBalanceConfig の OwnedCapReleases。解放するときはそこに行を足し、DataVersion もその版以上にする。
     public const string DataVersion = "0.0.10";
     public const string ImageDataVersion = "0.0.10";
 

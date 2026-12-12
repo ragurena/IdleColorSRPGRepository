@@ -61,6 +61,7 @@ public class SaveClass// : MonoBehaviour
         QuestSave quests,
         MessageSave messages,
         int rgbRowOrder,
+        CharacterSelectSortSave selectSort,
         bool EnmusubiArmed,
         HospitalState hospital,
         IdleRewardState idle,
@@ -158,6 +159,8 @@ public class SaveClass// : MonoBehaviour
         sw.WriteLine("CostIncreaseValueBUp," + CostIncreaseValueBUp);
         sw.WriteLine("RgbTapBoostPermille," + rgbTapBoostPermille.ToString(CultureInfo.InvariantCulture));
         sw.WriteLine("RgbRowOrder," + rgbRowOrder.ToString());
+        if (selectSort != null)
+            selectSort.Write(sw);
         
 
         for (int i = 1; i <= 3; i++)
@@ -589,6 +592,7 @@ public class SaveClass// : MonoBehaviour
         QuestSave quests,
         MessageSave messages,
         ref int rgbRowOrder,
+        CharacterSelectSortSave selectSort,
         ref bool EnmusubiArmed,
         HospitalState hospital,
         IdleRewardState idle,
@@ -627,6 +631,8 @@ public class SaveClass// : MonoBehaviour
             stills.Clear();
         if (dailyQuests != null)
             dailyQuests.Clear();
+        if (selectSort != null)
+            selectSort.Reset();
         GameAudio.ResetToDefault();
 
         // キャラを途中に入れた版より古いセーブは、入れた位置以降の ID をずらす
@@ -785,6 +791,10 @@ public class SaveClass// : MonoBehaviour
                 int order;
                 if (int.TryParse(values[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out order) && order >= 0 && order <= 2)
                     rgbRowOrder = order;
+            }
+            else
+            if (selectSort != null && selectSort.TryRead(values[0], values))
+            {
             }
 
 
@@ -1247,11 +1257,11 @@ public class SaveClass// : MonoBehaviour
                     if (values[0].Equals("CharactersAll[" + i.ToString() + "].OwnedNumCur"))
                     {
                         CharactersAll[slot].OwnedNumCur = ReadUlong(values);
-                        if (CharactersAll[slot].OwnedNumCur > BattleBalanceConfig.MaxOwnedCount)
+                        if (CharactersAll[slot].OwnedNumCur > (ulong)BattleBalanceConfig.MaxOwnedCount)
                         {
                             if (CharactersAll[slot].OwnedNumMax < CharactersAll[slot].OwnedNumCur)
                                 CharactersAll[slot].OwnedNumMax = CharactersAll[slot].OwnedNumCur;
-                            CharactersAll[slot].OwnedNumCur = BattleBalanceConfig.MaxOwnedCount;
+                            CharactersAll[slot].OwnedNumCur = (ulong)BattleBalanceConfig.MaxOwnedCount;
                         }
                         CharactersAll[slot].RaiseOwnedMax();
                         break;

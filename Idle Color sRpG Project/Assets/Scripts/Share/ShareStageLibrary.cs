@@ -1577,8 +1577,8 @@ public static class ShareStageLibrary
         if (!character.MakeCharacter(path, record.Id, name))
             return;
         character.Name = name;
-        if (record.OwnedNumCur > BattleBalanceConfig.MaxOwnedCount)
-            record.OwnedNumCur = BattleBalanceConfig.MaxOwnedCount;
+        if (record.OwnedNumCur > (ulong)BattleBalanceConfig.MaxOwnedCount)
+            record.OwnedNumCur = (ulong)BattleBalanceConfig.MaxOwnedCount;
         character.OwnedNumCur = record.OwnedNumCur;
         character.OwnedNumMax = record.OwnedNumMax < record.OwnedNumCur ? record.OwnedNumCur : record.OwnedNumMax;
         character.Level = record.Level < 1 ? 1 : record.Level;

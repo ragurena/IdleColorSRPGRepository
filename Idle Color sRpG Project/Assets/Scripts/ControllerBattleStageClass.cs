@@ -2396,6 +2396,7 @@ public class ControllerBattleStageClass : MonoBehaviour
             label.text = "？？？";
             label.color = Color.white;
             MatchStageTitleSize(label);
+            ApplyStageButtonBackground(ButtonGalleryStage, Constants.BATTLE_STAGE_GALLERY, label, true);
             return;
         }
 
@@ -2408,6 +2409,7 @@ public class ControllerBattleStageClass : MonoBehaviour
         label.text = "ギャラリー\n" + start.ToString() + "〜" + end.ToString() + "階";
         if (sortieing)
             label.text += "\n出撃中";
+        ApplyStageButtonBackground(ButtonGalleryStage, Constants.BATTLE_STAGE_GALLERY, label, false);
     }
 
     bool CanSelectStage(int stageIndex)

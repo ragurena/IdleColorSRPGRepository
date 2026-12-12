@@ -1061,11 +1061,11 @@ public static class ImportedCharacters
             if (record.HasOwnedNumCur)
             {
                 character.OwnedNumCur = record.OwnedNumCur;
-                if (character.OwnedNumCur > BattleBalanceConfig.MaxOwnedCount)
+                if (character.OwnedNumCur > (ulong)BattleBalanceConfig.MaxOwnedCount)
                 {
                     if (character.OwnedNumMax < character.OwnedNumCur)
                         character.OwnedNumMax = character.OwnedNumCur;
-                    character.OwnedNumCur = BattleBalanceConfig.MaxOwnedCount;
+                    character.OwnedNumCur = (ulong)BattleBalanceConfig.MaxOwnedCount;
                 }
             }
             character.RaiseOwnedMax();

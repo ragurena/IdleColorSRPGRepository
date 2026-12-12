@@ -285,10 +285,7 @@ public class ShareStageBoard : MonoBehaviour
         card.Label.text = row.Label;
         bool stageCard = row.Kind == 3 || row.Kind == 4;
         MatchStageButtonChrome(card.Button);
-        string backgroundName = stageCard && row.Stage != null ? row.Stage.Background : "";
-        if (string.IsNullOrEmpty(backgroundName))
-            backgroundName = "kougisitu";
-        Sprite background = stageCard ? BattleStageCatalog.BackgroundByName(backgroundName) : null;
+        Sprite background = stageCard ? BattleStageCatalog.BackgroundByName("gallery") : null;
         bool showFace = background != null;
         card.Face.gameObject.SetActive(showFace);
         card.Face.sprite = background;
@@ -1193,6 +1190,7 @@ public class ShareStageBoard : MonoBehaviour
         float statusTop = gridTop + span + 16f;
         _body.text = "";
         Place(_status.rectTransform, statusTop, 88f, 24f, 24f);
+        SetScrollActive(true);
         SetListTop(statusTop + 100f);
         _title.text = "プレビュー";
         StringBuilder text = new StringBuilder();
@@ -1217,6 +1215,9 @@ public class ShareStageBoard : MonoBehaviour
             RebuildCreateList();
         });
         ResizeList();
+        ScrollRect previewScroll = _list != null && _list.parent != null ? _list.parent.GetComponent<ScrollRect>() : null;
+        if (previewScroll != null)
+            previewScroll.verticalNormalizedPosition = 1f;
         _status.text = "この内容は、今のキャラのコピーです。あとから育てても、出したファイルは変わりません。";
     }
 
@@ -2629,8 +2630,15 @@ public class ShareStageBoard : MonoBehaviour
 
     void ClearList()
     {
+        if (_list == null)
+            return;
+        // Destroy はフレームの終わりまで子のまま残る。先に外して、次のボタンの位置をずらさない。
         for (int i = _list.childCount - 1; i >= 0; i--)
-            Destroy(_list.GetChild(i).gameObject);
+        {
+            Transform child = _list.GetChild(i);
+            child.SetParent(null, false);
+            Destroy(child.gameObject);
+        }
     }
 
     Button CreateButton(string name, Transform parent, string label, Color color)

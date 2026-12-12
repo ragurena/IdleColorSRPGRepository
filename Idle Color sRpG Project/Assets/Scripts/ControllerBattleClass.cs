@@ -2782,14 +2782,12 @@ public class ControllerBattleClass : MonoBehaviour
             _fieldStored = true;
         }
 
-        string sharedBackground = stageIndex == Constants.BATTLE_STAGE_SHARED && _production != null
-            ? _production.SharedBackgroundName()
-            : null;
+        string sharedBackground = stageIndex == Constants.BATTLE_STAGE_SHARED ? "gallery" : null;
         if (stageIndex == _shownStageIndex && sharedBackground == _shownSharedBackground)
             return;
 
         Sprite sprite = stageIndex == Constants.BATTLE_STAGE_SHARED
-            ? BattleStageCatalog.BackgroundByName(sharedBackground)
+            ? BattleStageCatalog.BackgroundByName("gallery")
             : BattleStageCatalog.BackgroundSprite(stageIndex);
         int previous = _shownStageIndex;
         bool wipe = previous > 0 && stageIndex > 0 && sprite != null;
@@ -5014,10 +5012,15 @@ public class ControllerBattleClass : MonoBehaviour
     {
         if (_battlePeople == null || _production == null)
             return;
+        bool open = _production.IsBattleAuthorPlacementOpen();
         for (int slot = 1; slot < _battlePeople.Length; slot++)
         {
             Image image = _battlePeople[slot];
             if (image == null)
+                continue;
+            if (image.gameObject.activeSelf != open)
+                image.gameObject.SetActive(open);
+            if (!open)
                 continue;
             PersonClass person = _production.GetPerson((int)_production.GetBattlePartyPerson(setIndex, slot));
             Sprite portrait = person != null ? PersonPortraits.SpriteOf(person.Id) : null;

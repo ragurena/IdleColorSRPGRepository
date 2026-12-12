@@ -70,7 +70,7 @@ public class CharacterClass //: MonoBehaviour
     public CharacterType WeaknessType;
     //これまでに到達した所持数の最大。戦闘で減っても下がらない
     public ulong OwnedNumMax;
-    //現在の所持数。戦闘の残機と同じ。1のときにHPが0になると0になって戦闘不能。最大は BattleBalanceConfig.MaxOwnedCount
+    //現在の所持数。戦闘の残機と同じ。1のときにHPが0になると0になって戦闘不能。最大は BattleBalanceConfig.MaxOwnedCount（版ごとの表）
     public ulong OwnedNumCur;
     // ×1、×0.8、×0.5 の内訳。合計が OwnedNumCur
     public OwnedStock Stock;
