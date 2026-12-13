@@ -81,7 +81,7 @@ public static class EnhanceSkillCatalog
         {
             Id = EnhanceSkillId.AutoR,
             Name = "R自動生産",
-            Description = "赤ピクセルを毎秒レベル個、自動生産する",
+            Description = "Rを毎秒レベル個、自動生産する",
             UnlockStars = 3,
             CostBase = 20,
             CostKind = EnhanceCostKind.Pow12,
@@ -92,7 +92,7 @@ public static class EnhanceSkillCatalog
         {
             Id = EnhanceSkillId.AutoG,
             Name = "G自動生産",
-            Description = "緑ピクセルを毎秒レベル個、自動生産する",
+            Description = "Gを毎秒レベル個、自動生産する",
             UnlockStars = 3,
             CostBase = 20,
             CostKind = EnhanceCostKind.Pow12,
@@ -103,7 +103,7 @@ public static class EnhanceSkillCatalog
         {
             Id = EnhanceSkillId.AutoB,
             Name = "B自動生産",
-            Description = "青ピクセルを毎秒レベル個、自動生産する",
+            Description = "Bを毎秒レベル個、自動生産する",
             UnlockStars = 3,
             CostBase = 20,
             CostKind = EnhanceCostKind.Pow12,

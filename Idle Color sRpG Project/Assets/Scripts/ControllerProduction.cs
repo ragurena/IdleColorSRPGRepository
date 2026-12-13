@@ -13975,13 +13975,14 @@ public class ControllerProduction : MonoBehaviour
             place = character.Whereabouts;
         if (select != null)
             select.PaintOwnedListAssignment(button, character.ID, place);
-        bool dim = place == Place.Hospital
-            || place == Place.CreateR || place == Place.CreateG || place == Place.CreateB
-            || place == Place.CreatePixel || place == Place.CreateCharacter;
-        if (dim)
-            ControllerCharacterSelectClass.DarkenAssignedPortrait(button);
+        if (place == Place.Battle)
+        {
+            ControllerCharacterSelectClass.GrayOutBattlePortrait(button);
+            ControllerCharacterSelectClass.GrayOutBattleCaption(button);
+        }
         else
             ControllerCharacterSelectClass.RestoreAssignedPortrait(button);
+        ControllerCharacterSelectClass.SetIdleAuraPulse(button.transform, place == Place.None);
     }
 
     //TODO:TODO!
@@ -14138,7 +14139,7 @@ public class ControllerProduction : MonoBehaviour
         if (image == null || image.GetComponentInParent<Button>() != null)
             return false;
         string name = image.gameObject.name;
-        if (name == "ImagePixelColor" || name == "Handle" || name == "WhiteFrame" || name == "AttributeGlow" || name == "CharacterOwnedAlertTone")
+        if (name == "ImagePixelColor" || name == "Handle" || name == "WhiteFrame" || name == "AttributeGlow" || name == "AttributeGlowWide" || name == "CharacterOwnedAlertTone")
             return false;
         if (IsPixelListChrome(image.transform))
             return false;
@@ -14226,6 +14227,9 @@ public class ControllerProduction : MonoBehaviour
         Transform glow = host.Find("AttributeGlow");
         if (glow != null)
             UnityEngine.Object.Destroy(glow.gameObject);
+        Transform wide = host.Find("AttributeGlowWide");
+        if (wide != null)
+            UnityEngine.Object.Destroy(wide.gameObject);
     }
 
     public static void ReleaseOwnedListGlow(int textureId)
@@ -14236,6 +14240,7 @@ public class ControllerProduction : MonoBehaviour
         if (!OwnedListGlows.TryGetValue(textureId, out cached))
             return;
         OwnedListGlows.Remove(textureId);
+        IdleAuraPulse.ReleaseWide(cached.Sprite);
         if (cached.Sprite == null)
             return;
         Texture glowTexture = cached.Sprite.texture;
@@ -14268,7 +14273,7 @@ public class ControllerProduction : MonoBehaviour
 
         Sprite probe = Sprite.Create(texture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
         MarkRuntime(probe);
-        Sprite glow = PixelWorkerFx.CreateOutline(probe, out scaleX, out scaleY);
+        Sprite glow = PixelWorkerFx.CreateListOutline(probe, out scaleX, out scaleY);
         DestroyRuntime(probe);
         if (glow != null)
         {

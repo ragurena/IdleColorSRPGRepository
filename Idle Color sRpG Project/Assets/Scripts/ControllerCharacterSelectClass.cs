@@ -52,13 +52,15 @@ public class ControllerCharacterSelectClass : MonoBehaviour
     Button _sortGenreRight;
     Button _sortOrderLeft;
     Button _sortOrderRight;
-    readonly Button[] _sortGenreChoices = new Button[13];
+    readonly Button[] _sortGenreChoices = new Button[15];
     static readonly int[] SortGenreKeys =
     {
         (int)CharacterSelectSortKey.Id,
         (int)CharacterSelectSortKey.Attribute,
         (int)CharacterSelectSortKey.Size,
         (int)CharacterSelectSortKey.Level,
+        (int)CharacterSelectSortKey.Owned,
+        (int)CharacterSelectSortKey.Fusion,
         (int)CharacterSelectSortKey.CreateR,
         (int)CharacterSelectSortKey.CreateG,
         (int)CharacterSelectSortKey.CreateB,
@@ -71,14 +73,14 @@ public class ControllerCharacterSelectClass : MonoBehaviour
     };
     static readonly string[] SortGenreLabels =
     {
-        "ID", "属性", "サイズ", "レベル", "Create R", "Create G", "Create B", "Pixel/sec",
+        "ID", "属性", "サイズ", "レベル", "所持", "合成数", "Create R", "Create G", "Create B", "Pixel/sec",
         "HP", "ATK", "DEF", "LUK", "SPD"
     };
     static readonly string[] SortGenreShortLabels =
     {
         "ID", "属性", "Lv", "R", "px/s",
         "HP", "ATK", "DEF", "LUK", "SPD",
-        "G", "B", "サイズ"
+        "G", "B", "サイズ", "所持", "合成"
     };
 
 
@@ -845,7 +847,9 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             portrait.type = Image.Type.Simple;
             portrait.preserveAspect = true;
             portrait.enabled = true;
+            portrait.color = new Color(1f, 1f, 1f, 0f);
         }
+        EnsureSelectListPortrait(GameObjectCharacterButton, characterSprite);
         if (createdSprite)
             _listSprites.Add(characterSprite);
 
@@ -858,7 +862,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             argButtonTmp.name.Contains("BProductionHelpCharacter"))
         {
             CharacterClass shown = ImportedCharacters.FindAny(CharactersAll, (uint)argCharacterIndex);
-            Text amount = GameObjectCharacterButton.GetComponentInChildren<Text>();
+            Text amount = SelectCaption(GameObjectCharacterButton);
             if (argButtonTmp.name.StartsWith("ButtonRProductionHelpCharacter"))
                 ShowRgbAmount(amount, shown != null ? shown.Stats[0].RCreates : 0, new Color(1.0f, 0.0f, 0.0f, 1.0f));
             else
@@ -882,13 +886,17 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             }
             if (perSecond < 0)
                 perSecond = 0;
-            ShowRgbAmount(GameObjectCharacterButton.GetComponentInChildren<Text>(), (ulong)perSecond, Color.white);
+            ShowRgbAmount(SelectCaption(GameObjectCharacterButton), (ulong)perSecond, Color.white);
         }
         else
         if (argButtonTmp.name.Contains("ButtonCharacterColor"))
         {
-            GameObjectCharacterButton.GetComponentInChildren<Text>().text = ImportedCharacters.FindAny(CharactersAll, (uint)(argCharacterIndex)).Name;
-            GameObjectCharacterButton.GetComponentInChildren<Text>().color = Color.white;
+            Text colorLabel = SelectCaption(GameObjectCharacterButton);
+            if (colorLabel != null)
+            {
+                colorLabel.text = ImportedCharacters.FindAny(CharactersAll, (uint)(argCharacterIndex)).Name;
+                colorLabel.color = Color.white;
+            }
         }
         else
         if (argButtonTmp.name.Contains("ButtonCharacterProductionCharacter"))
@@ -896,19 +904,23 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             CharacterClass shown = ImportedCharacters.FindAny(CharactersAll, (uint)argCharacterIndex);
             ulong pixels = shown == null ? 0 : shown.PixelsPerCycle();
             string rate = ProducedStatNumber(argButtonTmp, false, shown == null ? 0 : shown.ID, 0);
-            ShowRateCaption(GameObjectCharacterButton.GetComponentInChildren<Text>(), UiNumber.Format(pixels), rate);
+            ShowRateCaption(SelectCaption(GameObjectCharacterButton), UiNumber.Format(pixels), rate);
         }
         else
         if (argButtonTmp.name.Contains("ButtonHospitalNurseCard"))
         {
             CharacterClass shown = ImportedCharacters.FindAny(CharactersAll, (uint)argCharacterIndex);
-            ShowListCaption(GameObjectCharacterButton.GetComponentInChildren<Text>(), NurseSecondsText(CharacterNurseMilliseconds(shown)), Color.white);
+            ShowListCaption(SelectCaption(GameObjectCharacterButton), NurseSecondsText(CharacterNurseMilliseconds(shown)), Color.white);
         }
         else
         if (argButtonTmp.name.Contains("ButtonCharacterProducedCharacter"))
         {
-            GameObjectCharacterButton.GetComponentInChildren<Text>().text = "Pixels : " + ((ImportedCharacters.FindAny(CharactersAll, (uint)(argCharacterIndex)).Size * ImportedCharacters.FindAny(CharactersAll, (uint)(argCharacterIndex)).Size) - ImportedCharacters.FindAny(CharactersAll, (uint)(argCharacterIndex)).APixels);
-            GameObjectCharacterButton.GetComponentInChildren<Text>().color = Color.white;
+            Text pixelLabel = SelectCaption(GameObjectCharacterButton);
+            if (pixelLabel != null)
+            {
+                pixelLabel.text = "Pixels : " + ((ImportedCharacters.FindAny(CharactersAll, (uint)(argCharacterIndex)).Size * ImportedCharacters.FindAny(CharactersAll, (uint)(argCharacterIndex)).Size) - ImportedCharacters.FindAny(CharactersAll, (uint)(argCharacterIndex)).APixels);
+                pixelLabel.color = Color.white;
+            }
         }
         else
         if (ControllerBattlePartyClass.IsCellButton(argButtonTmp))
@@ -917,13 +929,17 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             string listedLevel = listed == null ? "1" : listed.Level.ToString();
             string listedHp = listed == null || listed.Stats == null || listed.Stats[0] == null ? "0" : listed.Stats[0].HPMax.ToString();
             string listedAtk = listed == null || listed.Stats == null || listed.Stats[0] == null ? "0" : listed.Stats[0].ATK.ToString();
-            GameObjectCharacterButton.GetComponentInChildren<Text>().text = "LV " + listedLevel + "  HP " + listedHp + " / ATK " + listedAtk;
-            GameObjectCharacterButton.GetComponentInChildren<Text>().color = Color.white;
+            Text battleLabel = SelectCaption(GameObjectCharacterButton);
+            if (battleLabel != null)
+            {
+                battleLabel.text = "LV " + listedLevel + "  HP " + listedHp + " / ATK " + listedAtk;
+                battleLabel.color = Color.white;
+            }
         }
 
         if (ShareStageBoard.IsCell(argButtonTmp))
         {
-            Text shareLabel = GameObjectCharacterButton.GetComponentInChildren<Text>();
+            Text shareLabel = SelectCaption(GameObjectCharacterButton);
             if (shareLabel != null)
             {
                 shareLabel.text = buttonCharacter.Name;
@@ -933,7 +949,9 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             Button shareButton = GameObjectCharacterButton.GetComponent<Button>();
             shareButton.onClick.AddListener(() => SelectCharacterCharacter(shareId, argButtonTmp));
             GameAudio.BindUi(shareButton);
-            ApplyAttributeAura(GameObjectCharacterButton.transform, buttonCharacter);
+            ApplyAttributeAura(SelectPortraitHost(GameObjectCharacterButton), buttonCharacter);
+            AppendSortCaption(GameObjectCharacterButton, buttonCharacter, argButtonTmp);
+            FitSelectCaption(GameObjectCharacterButton);
             return;
         }
 
@@ -942,44 +960,47 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         // バトル編成の候補一覧には、生産・出撃の透かしアイコンを載せない。
         bool battlePartyPick = ControllerBattlePartyClass.IsCellButton(argButtonTmp);
 
-        // 看病の入れ違いはグレーで押せなくする。出撃中は押して見られるようにする
+        // 看病の入れ違いは押せなくする。グレーにはしない。出撃中は押して見られるようにする
         if (!plainPortrait && (IsLockedOutOfProduction((uint)argCharacterIndex, argButtonTmp)
             || (battlePartyPick && GetComponent<ControllerProduction>() != null && GetComponent<ControllerProduction>().IsHospitalNurse((uint)argCharacterIndex))))
         {
-            GrayOutCharacterButton(GameObjectCharacterButton);
-            if (warnIfUsedInOtherProduction && IsNurseOnAnotherCard((uint)argCharacterIndex, argButtonTmp))
-                AddFaintWarningMark(GameObjectCharacterButton, Place.Hospital);
-            CatalogNewMark.Apply(GameObjectCharacterButton.transform, buttonCharacter);
-            ApplyAttributeAura(GameObjectCharacterButton.transform, buttonCharacter);
+            Button lockedButton = GameObjectCharacterButton.GetComponent<Button>();
+            if (lockedButton != null)
+                lockedButton.interactable = false;
+            if (!battlePartyPick)
+                AddPlaceIcon(GameObjectCharacterButton, Place.Hospital);
+            CatalogNewMark.Apply(SelectPortraitHost(GameObjectCharacterButton), buttonCharacter);
+            ApplyAttributeAura(SelectPortraitHost(GameObjectCharacterButton), buttonCharacter);
             if (!battlePartyPick && buttonCharacter.Whereabouts == Place.Battle)
                 AddPlaceIcon(GameObjectCharacterButton, Place.Battle);
+            AppendSortCaption(GameObjectCharacterButton, buttonCharacter, argButtonTmp);
+            FitSelectCaption(GameObjectCharacterButton);
             RaiseNewMark(GameObjectCharacterButton);
             return;
         }
 
-        bool assignedWorker = false;
         Place assignment = Place.None;
         if (warnIfUsedInOtherProduction && IsUsedInOtherProduction((uint)argCharacterIndex, argButtonTmp))
         {
             CharacterClass busy = ImportedCharacters.FindAny(CharactersAll, (uint)argCharacterIndex);
             assignment = busy != null ? busy.Whereabouts : Place.None;
-            assignedWorker = true;
         }
         else if (warnIfUsedInOtherProduction && IsNurseOnAnotherCard((uint)argCharacterIndex, argButtonTmp))
-        {
             assignment = Place.Hospital;
-            assignedWorker = true;
-        }
         else if (warnIfUsedInOtherProduction && IsCurrentAssignment((uint)argCharacterIndex, argButtonTmp))
         {
             CharacterClass current = ImportedCharacters.FindAny(CharactersAll, (uint)argCharacterIndex);
             if (current != null && IsProductionPlace(current.Whereabouts))
                 assignment = current.Whereabouts;
-            assignedWorker = true;
         }
-        if (!plainPortrait && assignedWorker)
-            DarkenAssignedPortrait(GameObjectCharacterButton);
-        if (!plainPortrait && !battlePartyPick && assignment == Place.None && buttonCharacter.Whereabouts == Place.Battle)
+        ControllerProduction dutyHost = GetComponent<ControllerProduction>();
+        bool hospitalDuty = dutyHost != null && dutyHost.IsHospitalNurse((uint)argCharacterIndex);
+        bool battleDuty = buttonCharacter.Whereabouts == Place.Battle;
+        if (battleDuty)
+            GrayOutBattlePortrait(GameObjectCharacterButton);
+        if (!plainPortrait && !battlePartyPick && assignment == Place.None && hospitalDuty)
+            assignment = Place.Hospital;
+        if (!plainPortrait && !battlePartyPick && assignment == Place.None && battleDuty)
             assignment = Place.Battle;
 
         //クリックイベントを追加
@@ -987,18 +1008,22 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         Button characterButton = GameObjectCharacterButton.GetComponent<Button>();
         characterButton.onClick.AddListener(() => SelectCharacterCharacter(CharacterID, argButtonTmp));
         GameAudio.BindUi(characterButton);
-        CatalogNewMark.Apply(GameObjectCharacterButton.transform, buttonCharacter);
-        ApplyAttributeAura(GameObjectCharacterButton.transform, buttonCharacter);
+        CatalogNewMark.Apply(SelectPortraitHost(GameObjectCharacterButton), buttonCharacter);
+        ApplyAttributeAura(SelectPortraitHost(GameObjectCharacterButton), buttonCharacter);
+        SetIdleAuraPulse(SelectPortraitHost(GameObjectCharacterButton), !hospitalDuty && !battleDuty && buttonCharacter.Whereabouts == Place.None);
         if (!plainPortrait && !battlePartyPick && assignment != Place.None)
             AddAssignmentMark(GameObjectCharacterButton, CharacterID, assignment, true);
+        AppendSortCaption(GameObjectCharacterButton, buttonCharacter, argButtonTmp);
         FitSelectCaption(GameObjectCharacterButton);
+        if (battleDuty)
+            GrayOutBattleCaption(GameObjectCharacterButton);
     }
 
     static void FitSelectCaption(GameObject buttonObject)
     {
         if (buttonObject == null)
             return;
-        Text label = buttonObject.GetComponentInChildren<Text>();
+        Text label = SelectCaption(buttonObject);
         if (label == null)
             return;
         RectTransform host = buttonObject.transform as RectTransform;
@@ -1012,15 +1037,157 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         if (width < 20f)
             return;
         const float inset = 6f;
-        label.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, Mathf.Max(24f, width - inset * 2f));
+        RectTransform labelRect = label.rectTransform;
+        labelRect.anchorMin = new Vector2(0f, 0f);
+        labelRect.anchorMax = new Vector2(1f, SelectCaptionAnchor());
+        labelRect.offsetMin = new Vector2(inset, 2f);
+        labelRect.offsetMax = new Vector2(-inset, -2f);
         label.horizontalOverflow = HorizontalWrapMode.Wrap;
         label.verticalOverflow = VerticalWrapMode.Truncate;
+        label.fontSize = 42;
         label.resizeTextForBestFit = true;
-        label.resizeTextMinSize = 10;
-        if (label.resizeTextMaxSize < 18)
-            label.resizeTextMaxSize = 28;
+        label.resizeTextMinSize = 13;
+        label.resizeTextMaxSize = 47;
         if (label.text == null || label.text.IndexOf('\n') < 0)
             label.alignment = TextAnchor.MiddleCenter;
+        else
+            label.alignment = TextAnchor.LowerCenter;
+    }
+
+    const float SelectCaptionBand = 0.56f;
+
+    static float SelectCaptionAnchor()
+    {
+        return SelectCaptionBand / (1f + SelectCaptionBand);
+    }
+
+    // 一覧の数字はプレハブの Text。New や生産マークの文字は拾わない。
+    static Text SelectCaption(GameObject buttonObject)
+    {
+        if (buttonObject == null)
+            return null;
+        Transform named = buttonObject.transform.Find("Text");
+        if (named != null)
+        {
+            Text namedText = named.GetComponent<Text>();
+            if (namedText != null)
+                return namedText;
+        }
+        Text[] labels = buttonObject.GetComponentsInChildren<Text>(true);
+        Text fallback = null;
+        for (int i = 0; i < labels.Length; i++)
+        {
+            Text label = labels[i];
+            if (label == null)
+                continue;
+            if (label.gameObject.name == "Text")
+                return label;
+            if (fallback == null && label.gameObject.name != "CatalogNewMark" && label.gameObject.name != "ProductionWarning")
+                fallback = label;
+        }
+        return fallback;
+    }
+
+    static Transform SelectPortraitHost(GameObject buttonObject)
+    {
+        if (buttonObject == null)
+            return null;
+        Transform portrait = buttonObject.transform.Find("SelectListPortrait");
+        if (portrait != null)
+            return portrait;
+        Transform person = buttonObject.transform.Find("PersonPortrait");
+        return person != null ? person : buttonObject.transform;
+    }
+
+    static void EnsureSelectListPortrait(GameObject buttonObject, Sprite sprite)
+    {
+        if (buttonObject == null)
+            return;
+        Transform existing = buttonObject.transform.Find("SelectListPortrait");
+        Image image;
+        if (existing == null)
+        {
+            GameObject obj = new GameObject("SelectListPortrait", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            obj.transform.SetParent(buttonObject.transform, false);
+            image = obj.GetComponent<Image>();
+            image.raycastTarget = false;
+            existing = obj.transform;
+        }
+        else
+            image = existing.GetComponent<Image>();
+        if (image == null)
+            return;
+        RectTransform rect = image.rectTransform;
+        rect.anchorMin = new Vector2(0f, SelectCaptionAnchor());
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+        image.sprite = sprite;
+        image.type = Image.Type.Simple;
+        image.preserveAspect = true;
+        image.color = Color.white;
+        image.enabled = true;
+        existing.SetAsFirstSibling();
+    }
+
+    static void EnsureSelectPersonPortrait(Button button, PersonClass person)
+    {
+        if (button == null || person == null)
+            return;
+        Transform existing = button.transform.Find("PersonPortrait");
+        Image portraitImage = existing != null ? existing.GetComponent<Image>() : null;
+        Sprite sprite = portraitImage != null ? portraitImage.sprite : null;
+        if (sprite == null && button.image != null)
+            sprite = button.image.sprite;
+        if (sprite == null)
+            return;
+        if (existing == null)
+        {
+            GameObject obj = new GameObject("PersonPortrait", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            obj.transform.SetParent(button.transform, false);
+            existing = obj.transform;
+            portraitImage = obj.GetComponent<Image>();
+            portraitImage.raycastTarget = false;
+        }
+        if (portraitImage == null)
+            return;
+        portraitImage.sprite = sprite;
+        portraitImage.type = Image.Type.Simple;
+        portraitImage.preserveAspect = true;
+        portraitImage.color = Color.white;
+        portraitImage.gameObject.SetActive(true);
+        existing.SetAsFirstSibling();
+        ControllerProduction.ApplyPersonAttributeFrame(existing, person);
+        if (button.image != null)
+        {
+            button.image.sprite = null;
+            button.image.color = new Color(1f, 1f, 1f, 0f);
+        }
+    }
+
+    static void LayoutSelectPersonPortrait(GameObject buttonObject)
+    {
+        if (buttonObject == null)
+            return;
+        Transform person = buttonObject.transform.Find("PersonPortrait");
+        if (person == null)
+            return;
+        RectTransform rect = person as RectTransform;
+        Image image = person.GetComponent<Image>();
+        if (rect == null || image == null)
+            return;
+        rect.anchorMin = new Vector2(0f, 1f);
+        rect.anchorMax = new Vector2(1f, 1f);
+        rect.pivot = new Vector2(0.5f, 1f);
+        rect.anchoredPosition = Vector2.zero;
+        rect.sizeDelta = Vector2.zero;
+        image.preserveAspect = true;
+        AspectRatioFitter fitter = person.GetComponent<AspectRatioFitter>();
+        if (fitter == null)
+            fitter = person.gameObject.AddComponent<AspectRatioFitter>();
+        fitter.enabled = true;
+        fitter.aspectMode = AspectRatioFitter.AspectMode.WidthControlsHeight;
+        fitter.aspectRatio = 1f;
     }
 
     static void ApplyAttributeAura(Transform host, CharacterClass character)
@@ -1098,7 +1265,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
     // 手前から、文字かチップ、生産アイコン、キャラの絵。
     void AddAssignmentMark(GameObject buttonObject, uint characterId, Place place, bool trackSprites)
     {
-        if (IsProductionPlace(place) || place == Place.Battle)
+        if (IsProductionPlace(place) || place == Place.Battle || place == Place.Hospital)
             AddPlaceIcon(buttonObject, place);
         if (place == Place.CreateR || place == Place.CreateG || place == Place.CreateB)
             AddRgbMark(buttonObject, place);
@@ -1106,7 +1273,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             AddPixelColorMark(buttonObject, PixelColorOf(characterId));
         else if (place == Place.CreateCharacter)
             AddProducedCharacterMark(buttonObject, ProducedCharacterOf(characterId), trackSprites);
-        else if (place != Place.Battle)
+        else if (place != Place.Battle && place != Place.Hospital)
             AddFaintWarningMark(buttonObject, place);
         RaiseNewMark(buttonObject);
     }
@@ -1115,7 +1282,10 @@ public class ControllerCharacterSelectClass : MonoBehaviour
     {
         if (buttonObject == null)
             return;
-        Transform newMark = buttonObject.transform.Find("CatalogNewMark");
+        Transform host = SelectPortraitHost(buttonObject);
+        Transform newMark = host != null ? host.Find("CatalogNewMark") : null;
+        if (newMark == null)
+            newMark = buttonObject.transform.Find("CatalogNewMark");
         if (newMark != null && newMark.gameObject.activeSelf)
             newMark.SetAsLastSibling();
     }
@@ -1264,10 +1434,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
 
     static RectTransform CreateCenterMark(GameObject buttonObject, Vector2 size)
     {
-        Transform host = buttonObject.transform;
-        Image portrait = buttonObject.GetComponent<Image>();
-        if (portrait != null)
-            host = portrait.transform;
+        Transform host = SelectPortraitHost(buttonObject);
         GameObject markObject = new GameObject("ProductionWarning", typeof(RectTransform));
         markObject.transform.SetParent(host, false);
         RectTransform rect = markObject.GetComponent<RectTransform>();
@@ -1291,8 +1458,8 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         RectTransform face = null;
         if (buttonObject != null)
         {
-            Image portrait = buttonObject.GetComponent<Image>();
-            face = portrait != null ? portrait.rectTransform : buttonObject.transform as RectTransform;
+            Transform faceHost = SelectPortraitHost(buttonObject);
+            face = faceHost as RectTransform;
         }
         if (face != null)
         {
@@ -1307,10 +1474,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
 
     static RectTransform CreateCornerMark(GameObject buttonObject, Vector2 size)
     {
-        Transform host = buttonObject.transform;
-        Image portrait = buttonObject.GetComponent<Image>();
-        if (portrait != null)
-            host = portrait.transform;
+        Transform host = SelectPortraitHost(buttonObject);
         GameObject markObject = new GameObject("ProductionWarning", typeof(RectTransform));
         markObject.transform.SetParent(host, false);
         RectTransform rect = markObject.GetComponent<RectTransform>();
@@ -1346,7 +1510,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         float cell = (width - pad - spacing * 4f) / 5f;
         if (cell < 48f)
             cell = 48f;
-        grid.cellSize = new Vector2(cell, cell);
+        grid.cellSize = new Vector2(cell, cell * (1f + SelectCaptionBand));
     }
 
     // 一覧の顔の下に、短い文字を同じ大きさで出す。
@@ -1357,10 +1521,10 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         label.text = text;
         label.color = color;
         label.alignment = TextAnchor.MiddleCenter;
-        label.fontSize = 32;
+        label.fontSize = 42;
         label.resizeTextForBestFit = true;
-        label.resizeTextMinSize = 22;
-        label.resizeTextMaxSize = 36;
+        label.resizeTextMinSize = 29;
+        label.resizeTextMaxSize = 47;
         label.horizontalOverflow = HorizontalWrapMode.Overflow;
         label.verticalOverflow = VerticalWrapMode.Overflow;
     }
@@ -1600,6 +1764,58 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         image.color = new Color(0.7f, 0.7f, 0.7f, 1f);
     }
 
+    // 出撃中。押して見ることは残し、絵と数字だけグレーにする。
+    public static void GrayOutBattlePortrait(GameObject buttonObject)
+    {
+        Color gray = new Color(0.45f, 0.45f, 0.45f, 1f);
+        Image image = PortraitImage(buttonObject);
+        if (image != null)
+            image.color = gray;
+        Transform person = buttonObject != null ? buttonObject.transform.Find("PersonPortrait") : null;
+        if (person != null)
+        {
+            Image personImage = person.GetComponent<Image>();
+            if (personImage != null)
+                personImage.color = gray;
+        }
+    }
+
+    public static void GrayOutBattleCaption(GameObject buttonObject)
+    {
+        if (buttonObject == null)
+            return;
+        Text[] labels = buttonObject.GetComponentsInChildren<Text>();
+        for (int i = 0; i < labels.Length; i++)
+        {
+            if (labels[i] == null || labels[i].gameObject.name == "CatalogNewMark")
+                continue;
+            labels[i].color = new Color(0.55f, 0.55f, 0.55f, labels[i].color.a);
+        }
+    }
+
+    public static void SetIdleAuraPulse(Transform host, bool idle)
+    {
+        if (host == null)
+            return;
+        Transform glow = host.Find("AttributeGlow");
+        IdleAuraPulse pulse = host.GetComponent<IdleAuraPulse>();
+        if (glow != null)
+            glow.localScale = Vector3.one;
+        if (!idle || glow == null)
+        {
+            if (pulse != null)
+                pulse.enabled = false;
+            Transform idleRing = host.Find("AttributeGlowWide");
+            if (idleRing != null)
+                idleRing.gameObject.SetActive(false);
+            return;
+        }
+        if (pulse == null)
+            pulse = host.gameObject.AddComponent<IdleAuraPulse>();
+        pulse.Bind(glow as RectTransform);
+        pulse.enabled = true;
+    }
+
     public static void RestoreAssignedPortrait(GameObject buttonObject)
     {
         Image image = PortraitImage(buttonObject);
@@ -1612,6 +1828,13 @@ public class ControllerCharacterSelectClass : MonoBehaviour
     {
         if (buttonObject == null)
             return null;
+        Transform listed = buttonObject.transform.Find("SelectListPortrait");
+        if (listed != null)
+        {
+            Image listedImage = listed.GetComponent<Image>();
+            if (listedImage != null)
+                return listedImage;
+        }
         Image own = buttonObject.GetComponent<Image>();
         if (IsPortraitImage(own))
             return own;
@@ -1630,6 +1853,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             return false;
         string name = image.gameObject.name;
         return name != "ProductionWarning" && name != "ProducedCharacterFace" && name != "AttributeGlow"
+            && name != "AttributeGlowWide"
             && name != "CatalogNewMark" && name != "WhiteFrame" && name != "NeonFrame";
     }
 
@@ -2495,7 +2719,8 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         Button button = buttonObject.GetComponent<Button>();
         button.interactable = true;
         ControllerProduction.PaintPerson(button, person);
-        Text label = buttonObject.GetComponentInChildren<Text>();
+        EnsureSelectPersonPortrait(button, person);
+        Text label = SelectCaption(buttonObject);
         if (label != null && IsRgbHelpButton(source))
         {
             int channel = RgbHelpChannel(source);
@@ -2539,12 +2764,16 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             outline.effectColor = new Color(0f, 0f, 0f, 0.9f);
             outline.effectDistance = new Vector2(1f, -1f);
         }
+        LayoutSelectPersonPortrait(buttonObject);
         FitSelectCaption(buttonObject);
         bool locked = IsPersonLockedOutOfProduction(personId, source);
-        if (locked)
+        ControllerProduction personHost = GetComponent<ControllerProduction>();
+        bool nursing = personHost != null && personHost.IsHospitalPerson((uint)personId);
+        bool sortie = PersonSortieCheck != null && PersonSortieCheck(personId);
+        if (locked && !(nursing && !sortie))
             GrayOutCharacterButton(buttonObject);
         if (!ControllerBattlePartyClass.IsPersonButton(source))
-            PaintPersonAssignment(buttonObject, personId, locked);
+            PaintPersonAssignment(buttonObject, personId, locked && !(nursing && !sortie));
         if (locked)
             return;
         int captured = personId;
@@ -2559,9 +2788,12 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         uint producedId;
         if (!TryPersonPlace(personId, out place, out pixel, out producedId))
             return;
-        if (!grayed && place != Place.Battle)
-            DarkenAssignedPortrait(buttonObject);
-        if (IsProductionPlace(place) || place == Place.Battle)
+        if (!grayed && place == Place.Battle)
+        {
+            GrayOutBattlePortrait(buttonObject);
+            GrayOutBattleCaption(buttonObject);
+        }
+        if (IsProductionPlace(place) || place == Place.Battle || place == Place.Hospital)
             AddPlaceIcon(buttonObject, place);
         if (place == Place.CreateR || place == Place.CreateG || place == Place.CreateB)
             AddRgbMark(buttonObject, place);
@@ -2569,7 +2801,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             AddPixelColorMark(buttonObject, pixel);
         else if (place == Place.CreateCharacter)
             AddProducedCharacterMark(buttonObject, producedId, true);
-        else if (place != Place.Battle)
+        else if (place != Place.Battle && place != Place.Hospital)
             AddFaintWarningMark(buttonObject, place);
         RaiseNewMark(buttonObject);
     }
@@ -2922,10 +3154,9 @@ public class ControllerCharacterSelectClass : MonoBehaviour
     {
         ControllerProduction production = GetComponent<ControllerProduction>();
         int colorSlot = production == null ? 1 : production.ActivePixelColorSlot();
-        string slot = CharacterSelectSortSave.SlotOf(source, colorSlot);
         if (production == null || production.SelectSort == null)
-            return CharacterSelectSortSave.DefaultOf(slot);
-        return production.SelectSort.Get(slot);
+            return CharacterSelectSortSave.DefaultOfSource(source);
+        return production.SelectSort.Get(source, colorSlot);
     }
 
     int CompareSelectCharacters(int leftId, int rightId, Button source, CharacterSelectSortChoice choice)
@@ -2956,6 +3187,10 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             return CreateSortValue(character, key);
         if (key == (int)CharacterSelectSortKey.PixelPerSec)
             return PixelPerSecSortValue(character, source);
+        if (key == (int)CharacterSelectSortKey.Owned)
+            return character.OwnedNumCur > (ulong)long.MaxValue ? long.MaxValue : (long)character.OwnedNumCur;
+        if (key == (int)CharacterSelectSortKey.Fusion)
+            return character.FusionCount > (ulong)long.MaxValue ? long.MaxValue : (long)character.FusionCount;
         if (character.Stats == null || character.Stats[0] == null)
             return key == (int)CharacterSelectSortKey.Id ? character.ID : 0;
         if (key == (int)CharacterSelectSortKey.Hp)
@@ -2969,6 +3204,79 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         if (key == (int)CharacterSelectSortKey.Spd)
             return character.Stats[0].SPD;
         return character.ID;
+    }
+
+    void AppendSortCaption(GameObject buttonObject, CharacterClass character, Button source)
+    {
+        if (buttonObject == null || character == null || source == null)
+            return;
+        CharacterSelectSortChoice choice = CurrentSortChoice(source);
+        int key = choice == null ? (int)CharacterSelectSortKey.Id : choice.Key;
+        if (SortCaptionAlreadyShown(source, key))
+            return;
+        Text label = SelectCaption(buttonObject);
+        if (label == null)
+            return;
+        string line = SortGenreName(key, source) + ": " + SortCaptionValue(character, source, key);
+        if (key == (int)CharacterSelectSortKey.Attribute && character.Whereabouts != Place.Battle)
+        {
+            string hex = ColorUtility.ToHtmlStringRGB(AttributeInk(character.CharacterType));
+            line = "<color=#" + hex + ">" + line + "</color>";
+        }
+        if (string.IsNullOrEmpty(label.text))
+            label.text = line;
+        else
+            label.text = label.text + "\n" + line;
+        label.supportRichText = true;
+    }
+
+    static bool SortCaptionAlreadyShown(Button source, int key)
+    {
+        if (source == null || string.IsNullOrEmpty(source.name))
+            return false;
+        string name = source.name;
+        if (name.StartsWith("ButtonRProductionHelpCharacter"))
+            return key == (int)CharacterSelectSortKey.CreateR;
+        if (name.StartsWith("ButtonGProductionHelpCharacter"))
+            return key == (int)CharacterSelectSortKey.CreateG;
+        if (name.StartsWith("ButtonBProductionHelpCharacter"))
+            return key == (int)CharacterSelectSortKey.CreateB;
+        if (name.Contains("ButtonPixelProductionCharacter") || name.Contains("ButtonCharacterProductionCharacter"))
+            return key == (int)CharacterSelectSortKey.PixelPerSec;
+        if (ControllerBattlePartyClass.IsCellButton(source))
+            return key == (int)CharacterSelectSortKey.Level
+                || key == (int)CharacterSelectSortKey.Hp
+                || key == (int)CharacterSelectSortKey.Atk;
+        return false;
+    }
+
+    static string SortGenreName(int key, Button source)
+    {
+        if (key == (int)CharacterSelectSortKey.Level)
+            return "Lv";
+        if (key == (int)CharacterSelectSortKey.Fusion)
+            return "合成";
+        if (key == (int)CharacterSelectSortKey.CreateR)
+            return "R";
+        if (key == (int)CharacterSelectSortKey.CreateG)
+            return "G";
+        if (key == (int)CharacterSelectSortKey.CreateB)
+            return "B";
+        if (key == (int)CharacterSelectSortKey.PixelPerSec)
+            return "px/s";
+        for (int i = 0; i < SortGenreKeys.Length; i++)
+        {
+            if (SortGenreKeys[i] == key)
+                return SortGenreLabels[i];
+        }
+        return "ID";
+    }
+
+    string SortCaptionValue(CharacterClass character, Button source, int key)
+    {
+        if (key == (int)CharacterSelectSortKey.Attribute)
+            return AttributeKanji(character.CharacterType);
+        return UiNumber.Format(SortValue(character, source, key));
     }
 
     static string AttributeRichText(CharacterType type)
@@ -3455,7 +3763,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             return;
         if (production.SelectSort == null)
             production.SelectSort = new CharacterSelectSortSave();
-        production.SelectSort.Set(CharacterSelectSortSave.SlotOf(_selectSource, production.ActivePixelColorSlot()), key, ascending);
+        production.SelectSort.Set(_selectSource, production.ActivePixelColorSlot(), key, ascending);
         production.SaveGame();
     }
 
@@ -3662,3 +3970,212 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         }
     }
 }
+
+// 何も担当していないキャラのオーラ。中心から拡大せず、外形の外側へ一回り広げて戻す。
+public class IdleAuraPulse : MonoBehaviour
+{
+    const float Period = 0.8f;
+
+    static readonly Dictionary<int, Sprite> WideRings = new Dictionary<int, Sprite>();
+
+    RectTransform _glow;
+    Image _glowImage;
+    RectTransform _ring;
+    Image _ringImage;
+    Color _ringColor = Color.white;
+
+    public static void ReleaseWide(Sprite rest)
+    {
+        if (rest == null)
+            return;
+        int key = rest.GetInstanceID();
+        Sprite wide;
+        if (!WideRings.TryGetValue(key, out wide))
+            return;
+        WideRings.Remove(key);
+        if (wide == null)
+            return;
+        Texture texture = wide.texture;
+        ControllerProduction.DestroyRuntime(wide);
+        if (texture != null)
+            ControllerProduction.DestroyRuntime(texture);
+    }
+
+    public void Bind(RectTransform glow)
+    {
+        _glow = glow;
+        _glowImage = glow != null ? glow.GetComponent<Image>() : null;
+        if (_glow != null)
+            _glow.localScale = Vector3.one;
+        EnsureRing();
+    }
+
+    void OnDisable()
+    {
+        if (_glow != null)
+            _glow.localScale = Vector3.one;
+        if (_ring != null)
+            _ring.gameObject.SetActive(false);
+    }
+
+    void Update()
+    {
+        if (_glow == null || _ringImage == null)
+            return;
+        float wave = Mathf.PingPong(Time.unscaledTime / (Period * 0.5f), 1f);
+        Color color = _ringColor;
+        color.a = _ringColor.a * wave;
+        _ringImage.color = color;
+        if (!_ring.gameObject.activeSelf)
+            _ring.gameObject.SetActive(true);
+    }
+
+    void EnsureRing()
+    {
+        if (_glow == null || _glowImage == null || _glowImage.sprite == null)
+            return;
+        Sprite ringSprite = WideRing(_glowImage.sprite);
+        if (ringSprite == null)
+            return;
+
+        Transform host = _glow.parent;
+        Transform existing = host != null ? host.Find("AttributeGlowWide") : null;
+        if (existing == null)
+        {
+            GameObject obj = new GameObject("AttributeGlowWide", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            obj.transform.SetParent(host, false);
+            existing = obj.transform;
+        }
+        _ring = existing as RectTransform;
+        _ringImage = existing.GetComponent<Image>();
+        if (_ring == null || _ringImage == null)
+            return;
+
+        _ringImage.raycastTarget = false;
+        _ringImage.type = Image.Type.Simple;
+        _ringImage.preserveAspect = false;
+        _ringImage.sprite = ringSprite;
+        _ringColor = _glowImage.color;
+        Color hidden = _ringColor;
+        hidden.a = 0f;
+        _ringImage.color = hidden;
+
+        float extraX = -_glow.anchorMin.x;
+        float extraY = -_glow.anchorMin.y;
+        if (extraX < 0f)
+            extraX = 0f;
+        if (extraY < 0f)
+            extraY = 0f;
+        float restW = _glowImage.sprite.rect.width;
+        float restH = _glowImage.sprite.rect.height;
+        float padX = restW > 0f ? (ringSprite.rect.width - restW) * 0.5f / restW * (1f + extraX * 2f) : 0f;
+        float padY = restH > 0f ? (ringSprite.rect.height - restH) * 0.5f / restH * (1f + extraY * 2f) : 0f;
+        _ring.anchorMin = new Vector2(-extraX - padX, -extraY - padY);
+        _ring.anchorMax = new Vector2(1f + extraX + padX, 1f + extraY + padY);
+        _ring.offsetMin = Vector2.zero;
+        _ring.offsetMax = Vector2.zero;
+        _ring.pivot = new Vector2(0.5f, 0.5f);
+        _ring.localScale = Vector3.one;
+        _ring.SetAsFirstSibling();
+        _glow.SetSiblingIndex(1);
+        _ring.gameObject.SetActive(true);
+    }
+
+    static Sprite WideRing(Sprite rest)
+    {
+        if (rest == null || rest.texture == null)
+            return null;
+        int key = rest.GetInstanceID();
+        Sprite cached;
+        if (WideRings.TryGetValue(key, out cached) && cached != null)
+            return cached;
+
+        Texture2D source = rest.texture as Texture2D;
+        if (source == null)
+            return null;
+        Color32[] pixels;
+        try
+        {
+            pixels = source.GetPixels32();
+        }
+        catch
+        {
+            return null;
+        }
+        int w = source.width;
+        int h = source.height;
+        if (pixels == null || w < 1 || h < 1 || pixels.Length < w * h)
+            return null;
+
+        int extra = Mathf.Clamp(Mathf.RoundToInt(Mathf.Min(w, h) * 0.14f), 8, 16);
+        int ow = w + extra * 2;
+        int oh = h + extra * 2;
+        Color32[] ring = new Color32[ow * oh];
+        for (int y = 0; y < oh; y++)
+        {
+            int sy = y - extra;
+            for (int x = 0; x < ow; x++)
+            {
+                int sx = x - extra;
+                if (sx >= 0 && sy >= 0 && sx < w && sy < h && pixels[sy * w + sx].a > 0)
+                    continue;
+                float best = extra + 1f;
+                int x0 = sx - extra;
+                if (x0 < 0)
+                    x0 = 0;
+                int x1 = sx + extra;
+                if (x1 > w - 1)
+                    x1 = w - 1;
+                int y0 = sy - extra;
+                if (y0 < 0)
+                    y0 = 0;
+                int y1 = sy + extra;
+                if (y1 > h - 1)
+                    y1 = h - 1;
+                for (int yy = y0; yy <= y1; yy++)
+                {
+                    int row = yy * w;
+                    int dy = yy - sy;
+                    if (dy < 0)
+                        dy = -dy;
+                    for (int xx = x0; xx <= x1; xx++)
+                    {
+                        if (pixels[row + xx].a == 0)
+                            continue;
+                        int dx = xx - sx;
+                        if (dx < 0)
+                            dx = -dx;
+                        float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                        if (dist < best)
+                            best = dist;
+                    }
+                }
+                if (best > extra || best <= 0f)
+                    continue;
+                float t = best / extra;
+                if (t > 1f)
+                    t = 1f;
+                float fade = 1f - t;
+                fade = fade * fade;
+                byte alpha = (byte)Mathf.RoundToInt(fade * 255f);
+                if (alpha == 0)
+                    continue;
+                ring[y * ow + x] = new Color32(255, 255, 255, alpha);
+            }
+        }
+
+        Texture2D texture = new Texture2D(ow, oh, TextureFormat.RGBA32, false);
+        texture.wrapMode = TextureWrapMode.Clamp;
+        texture.filterMode = FilterMode.Bilinear;
+        texture.hideFlags = HideFlags.HideAndDontSave;
+        texture.SetPixels32(ring);
+        texture.Apply(false, false);
+        Sprite sprite = Sprite.Create(texture, new Rect(0f, 0f, ow, oh), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
+        sprite.hideFlags = HideFlags.HideAndDontSave;
+        ControllerProduction.MarkRuntime(sprite);
+        ControllerProduction.MarkRuntime(texture);
+        WideRings[key] = sprite;
+        return sprite;
+    }
+}
+

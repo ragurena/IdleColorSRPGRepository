@@ -1412,6 +1412,8 @@ public class SaveClass// : MonoBehaviour
             slots.Clamp();
         if (dailyQuests != null)
             dailyQuests.RestoreTitlesFromTemplates();
+        if (selectSort != null)
+            selectSort.Settle();
         return true;
         }
         catch (Exception exception)

@@ -37,8 +37,8 @@ public static class GachaConfig
     // カテゴリ排出。合計100。
     public static readonly int[] CategoryWeights =
     {
-        15, // Still
-        45, // Rgb
+        10, // Still
+        50, // Rgb
         20, // Pixel
         20  // ExpOrb
     };
@@ -92,7 +92,7 @@ public static class GachaConfig
     public static readonly int[] MaterialFallbackWeights =
     {
         0,
-        45,
+        50,
         20,
         20
     };

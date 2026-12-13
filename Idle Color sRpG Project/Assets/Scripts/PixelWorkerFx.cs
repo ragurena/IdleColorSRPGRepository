@@ -493,10 +493,21 @@ public class PixelWorkerFx : MonoBehaviour
     // リスト表示用。真ん中は抜けた白い光で、色は呼び出し側が乗せる。
     public static Sprite CreateOutline(Sprite sprite, out float scaleX, out float scaleY)
     {
-        return BuildOutline(sprite, false, out scaleX, out scaleY);
+        return BuildOutline(sprite, false, false, out scaleX, out scaleY);
+    }
+
+    // キャラ一覧のオーラ。一覧で目立つよう、通常の輪郭より太くする。
+    public static Sprite CreateListOutline(Sprite sprite, out float scaleX, out float scaleY)
+    {
+        return BuildOutline(sprite, false, true, out scaleX, out scaleY);
     }
 
     static Sprite BuildOutline(Sprite sprite, bool dropEdgeBlack, out float scaleX, out float scaleY)
+    {
+        return BuildOutline(sprite, dropEdgeBlack, false, out scaleX, out scaleY);
+    }
+
+    static Sprite BuildOutline(Sprite sprite, bool dropEdgeBlack, bool thick, out float scaleX, out float scaleY)
     {
         scaleX = 1f;
         scaleY = 1f;
@@ -614,10 +625,11 @@ public class PixelWorkerFx : MonoBehaviour
             }
         }
 
-        // キャラの光は、細すぎず広すぎない幅にする。
-        float reach = dropEdgeBlack ? 0.18f : 0.1f;
-        int radiusMax = dropEdgeBlack ? 16 : 12;
-        int radius = Mathf.Clamp(Mathf.RoundToInt(Mathf.Max(sampleW, sampleH) * reach), 4, radiusMax);
+        // キャラの光は、細すぎず広すぎない幅にする。一覧はもう一段太くする。
+        float reach = dropEdgeBlack ? 0.18f : (thick ? 0.18f : 0.1f);
+        int radiusMax = dropEdgeBlack ? 16 : (thick ? 22 : 12);
+        int radiusMin = thick ? 7 : 4;
+        int radius = Mathf.Clamp(Mathf.RoundToInt(Mathf.Max(sampleW, sampleH) * reach), radiusMin, radiusMax);
         int ow = sampleW + radius * 2;
         int oh = sampleH + radius * 2;
         Color32[] outline = new Color32[ow * oh];
