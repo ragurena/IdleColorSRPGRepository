@@ -81,7 +81,9 @@ public static class BattleActionCount
 
 public static class BattleRewardCalculator
 {
-    public static long RgbGain(long obs, long opaquePixels, long attributeValue, BattleBalanceConfig config)
+    // 切り上げ(OBS * 不透明ピクセル * 属性値 * (0.9 + 敵レベル * 0.1) / 10)。
+    // レベル1は倍率1。そのあと 1 以上なら切り上げで 2 で割る。
+    public static long RgbGain(long obs, long opaquePixels, long attributeValue, int enemyLevel, BattleBalanceConfig config)
     {
         double divisor = config.RgbDivisor;
         if (divisor <= 0.0)
@@ -92,7 +94,10 @@ public static class BattleRewardCalculator
             opaquePixels = 0;
         if (attributeValue < 0)
             attributeValue = 0;
-        double raw = (obs * (double)opaquePixels * attributeValue) / divisor;
+        if (enemyLevel < 1)
+            enemyLevel = 1;
+        double levelScale = 0.9 + enemyLevel * 0.1;
+        double raw = (obs * (double)opaquePixels * attributeValue * levelScale) / divisor;
         long gain = BattleMath.CeilToLong(raw);
         if (gain > 0)
             gain = (gain + 1) / 2;
@@ -186,6 +191,39 @@ public static class BattleRewardCalculator
     public static long ExpReward(long totalExp)
     {
         return BattleMath.CeilDivPositive(totalExp, 2);
+    }
+
+    // HP/500、ATK/50、DEF/10。どれも切り上げで最低1。弱い敵でも3になるので3引く。
+    // 倒したあとの HP は 0 なので、最大HPを使う。
+    public static long ExpStatBonus(long hpMax, long atk, long def)
+    {
+        long bonus = ExpStatPart(hpMax, 500) + ExpStatPart(atk, 50) + ExpStatPart(def, 10) - 3;
+        if (bonus < 0)
+            return 0;
+        return bonus;
+    }
+
+    static long ExpStatPart(long stat, long divisor)
+    {
+        if (stat < 0)
+            stat = 0;
+        long part = BattleMath.CeilDivPositive(stat, divisor);
+        if (part < 1)
+            return 1;
+        return part;
+    }
+
+    // 2で割ったあとの経験値へ、敵の強さぶんを足す。経験値が0のときはそのまま。
+    public static long ExpGainForStats(long exp, long hpMax, long atk, long def)
+    {
+        if (exp <= 0)
+            return exp < 0 ? 0 : exp;
+        long bonus = ExpStatBonus(hpMax, atk, def);
+        if (bonus <= 0)
+            return exp;
+        if (exp > long.MaxValue - bonus)
+            return long.MaxValue;
+        return exp + bonus;
     }
 
     // 倒したときの経験値を、まだ受け取れる味方の人数で割る。端数は切り上げ。

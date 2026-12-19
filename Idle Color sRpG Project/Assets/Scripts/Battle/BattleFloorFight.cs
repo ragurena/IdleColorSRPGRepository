@@ -249,7 +249,7 @@ public static class BattleDefeatProcessor
 
         long attributeValue = AttributeColorValue.GetAttributeColorValue(
             enemy.Attribute, enemy.RepresentativeR, enemy.RepresentativeG, enemy.RepresentativeB);
-        long rgb = BattleRewardCalculator.RgbGain(killer.Obs, enemy.OpaquePixels, attributeValue, config);
+        long rgb = BattleRewardCalculator.RgbGain(killer.Obs, enemy.OpaquePixels, attributeValue, enemy.Level, config);
         sink.GrantRgb(enemy, enemy.Attribute, rgb);
 
         long pixels = killer.Luc;
@@ -263,6 +263,7 @@ public static class BattleDefeatProcessor
         exp = BattleRewardCalculator.ExpGainForLevel(exp, enemy.Level);
         exp = BattleRewardCalculator.ExpGainForFusion(exp, enemy.FusionCount);
         exp = BattleRewardCalculator.ExpReward(exp);
+        exp = BattleRewardCalculator.ExpGainForStats(exp, enemy.HpMax, enemy.Atk, enemy.Def);
         int recipients = 0;
         if (units != null)
         {

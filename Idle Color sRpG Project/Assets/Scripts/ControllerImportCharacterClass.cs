@@ -833,6 +833,11 @@ public class ControllerImportCharacterClass : MonoBehaviour
             return;
         if (ImportedCharacters.Find(id) == null)
             return;
+        if (_production.IsInRunningBattle(id))
+        {
+            SetMessage("バトル中は手直しできません", false);
+            return;
+        }
         _retouchPickId = id;
         _picking = true;
         PngFilePicker.Pick(OnPicked);
@@ -854,6 +859,11 @@ public class ControllerImportCharacterClass : MonoBehaviour
         if (character.AttributeChangeUsed)
         {
             SetMessage("このキャラの属性チェンジはもう使えません。1体につき1回だけです。", false);
+            return;
+        }
+        if (_production.IsInRunningBattle(id))
+        {
+            SetMessage("バトル中は属性チェンジできません", false);
             return;
         }
         _attributeId = id;
@@ -893,11 +903,23 @@ public class ControllerImportCharacterClass : MonoBehaviour
             return;
         if (_attributeSelected == CharacterType.None)
             return;
+        if (_production.IsInRunningBattle(_attributeId))
+        {
+            SetAttributeMessage("バトル中は属性チェンジできません", false);
+            return;
+        }
         _production.WatchAttributeChangeAd(ApplySelectedAttribute);
     }
 
     public void PushAttributeTicket()
     {
+        if (_production == null || _attributePanel == null || !_attributePanel.activeSelf)
+            return;
+        if (_production.IsInRunningBattle(_attributeId))
+        {
+            SetAttributeMessage("バトル中は属性チェンジできません", false);
+            return;
+        }
         // チケット消費は後で実装。今は所持0の枠だけ。
     }
 
@@ -1128,11 +1150,27 @@ public class ControllerImportCharacterClass : MonoBehaviour
     {
         if (_production == null || !_retouchPay || !_retouchPay.activeSelf)
             return;
+        CharacterClass target = _production.RetouchTargetCharacter();
+        if (target != null && _production.IsInRunningBattle(target.ID))
+        {
+            if (_retouchPayPrompt != null)
+                _retouchPayPrompt.text = "バトル中は手直しできません";
+            return;
+        }
         _production.WatchRetouchUnlockAd(OnRetouchPayUnlocked);
     }
 
     public void PushRetouchTicket()
     {
+        if (_production == null || !_retouchPay || !_retouchPay.activeSelf)
+            return;
+        CharacterClass target = _production.RetouchTargetCharacter();
+        if (target != null && _production.IsInRunningBattle(target.ID))
+        {
+            if (_retouchPayPrompt != null)
+                _retouchPayPrompt.text = "バトル中は手直しできません";
+            return;
+        }
         // チケット消費は後で実装。今は所持0の枠だけ。
     }
 

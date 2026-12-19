@@ -3572,7 +3572,7 @@ public class ControllerProduction : MonoBehaviour
     {
         if (IsInRunningBattle(targetId))
         {
-            message = "出撃中なので手直しできません。バトルを終えてからにしてください。";
+            message = "バトル中は手直しできません";
             return false;
         }
         return ImportedCharacters.TryPrepareRetouch(targetId, pngBytes, IsBattleStageCleared, BattleBalance, out message);
@@ -3655,7 +3655,7 @@ public class ControllerProduction : MonoBehaviour
     {
         if (IsInRunningBattle(id))
         {
-            message = "出撃中なので属性を変えられません。バトルを終えてからにしてください。";
+            message = "バトル中は属性チェンジできません";
             return false;
         }
         bool changed = ImportedCharacters.TryChangeAttribute(id, type, BattleBalance, out message);
@@ -3726,7 +3726,7 @@ public class ControllerProduction : MonoBehaviour
         }
         if (IsInRunningBattle(target.ID))
         {
-            message = "出撃中なので手直しできません。バトルを終えてからにしてください。";
+            message = "バトル中は手直しできません";
             return false;
         }
         if (!TrySpendImportRgb(preview, out message))
@@ -4050,7 +4050,7 @@ public class ControllerProduction : MonoBehaviour
         return true;
     }
 
-    bool IsInRunningBattle(uint characterId)
+    public bool IsInRunningBattle(uint characterId)
     {
         if (!IsBattleRunning() || ActiveBattlePartySet < 1)
             return false;

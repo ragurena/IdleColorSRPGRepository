@@ -12,11 +12,13 @@ public class BattleBalanceConfig
 
     public long MinimumDamage = 1;
 
-    // (OBS * 不透明ピクセル * 属性値) / RgbDivisor を切り上げ
+    // 切り上げ(OBS * 不透明ピクセル * 属性値 * (0.9 + 敵レベル * 0.1) / RgbDivisor)。
+    // レベル1は倍率1。そのあと 1 以上なら切り上げで 2 で割る。
     public double RgbDivisor = 10.0;
 
     // 経験値 = 切り上げ(不透明ピクセル * 属性値 * ExpMultiplier)。
     // そのあと一辺8を1として、2倍ごとに2.5倍し、小数第1位未満は切り捨てて割る。経験値の端数は切り上げ。
+    // レベルと合成のあと 2 で割り、敵の HP/500 + ATK/50 + DEF/10 を足す。どれも切り上げで最低1、合計から3引く。
     public double ExpMultiplier = 1.0;
 
     // 次のレベルまでに必要な経験値 = 非透過ピクセル数 × 属性値 × 切り上げ(今のレベル ^ 指数)。

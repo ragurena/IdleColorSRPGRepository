@@ -255,8 +255,11 @@ static class Program
 
     static void TestRewards(BattleBalanceConfig config)
     {
-        Check(BattleRewardCalculator.RgbGain(1, 1, 1, config) == 1, "rgb ceil");
-        Check(BattleRewardCalculator.RgbGain(2, 5, 3, config) == 3, "rgb exact");
+        Check(BattleRewardCalculator.RgbGain(1, 1, 1, 1, config) == 1, "rgb ceil");
+        Check(BattleRewardCalculator.RgbGain(2, 5, 3, 1, config) == 2, "rgb exact");
+        Check(BattleRewardCalculator.RgbGain(2, 5, 3, 2, config) == 2, "rgb level 2");
+        Check(BattleRewardCalculator.RgbGain(10, 10, 1, 1, config) == 5, "rgb level 1 scale");
+        Check(BattleRewardCalculator.RgbGain(10, 10, 1, 11, config) == 10, "rgb level 11 doubles");
         Check(BattleRewardCalculator.ExpGain(10, 10, config) == 100, "exp");
         Check(BattleRewardCalculator.ExpGain(43, 0, config) == 43, "exp black");
         Check(BattleRewardCalculator.ExpGain(0, 0, config) == 0, "exp empty");
@@ -274,6 +277,14 @@ static class Program
         Check(BattleRewardCalculator.ExpReward(20) == 10, "exp divided by 2");
         Check(BattleRewardCalculator.ExpReward(1) == 1, "exp divide keeps 1");
         Check(BattleRewardCalculator.ExpReward(0) == 0, "exp divide zero");
+        Check(BattleRewardCalculator.ExpStatBonus(500, 50, 10) == 0, "exp stats base");
+        Check(BattleRewardCalculator.ExpStatBonus(10, 0, 0) == 0, "exp stats weak");
+        Check(BattleRewardCalculator.ExpStatBonus(501, 50, 10) == 1, "exp stats hp ceil");
+        Check(BattleRewardCalculator.ExpStatBonus(1000, 100, 20) == 3, "exp stats strong");
+        Check(BattleRewardCalculator.ExpStatBonus(1, 51, 11) == 2, "exp stats mixed ceil");
+        Check(BattleRewardCalculator.ExpGainForStats(10, 500, 50, 10) == 10, "exp stats keep base");
+        Check(BattleRewardCalculator.ExpGainForStats(10, 1000, 100, 20) == 13, "exp stats add");
+        Check(BattleRewardCalculator.ExpGainForStats(0, 1000, 100, 20) == 0, "exp stats zero");
         Check(BattleRewardCalculator.ExpGainForFusion(100, 0) == 100, "exp fusion 0");
         Check(BattleRewardCalculator.ExpGainForFusion(100, 1) == 102, "exp fusion 1");
         Check(BattleRewardCalculator.ExpGainForFusion(50, 1) == 51, "exp fusion ceil");
@@ -383,6 +394,14 @@ static class Program
         sink.BlockExpUnitId = -1;
         BattleDefeatProcessor.Process(openA, enemy, units, config, rng, sink);
         Check(sink.ExpGrants.Count == 3 && sink.ExpGrants[0] == 2, "all three still share");
+
+        sink.ExpGrants.Clear();
+        sink.ExpUnitIds.Clear();
+        enemy.HpMax = 1000;
+        enemy.Atk = 100;
+        enemy.Def = 20;
+        BattleDefeatProcessor.Process(openA, enemy, units, config, rng, sink);
+        Check(sink.ExpGrants.Count == 3 && sink.ExpGrants[0] == 3, "strong enemy adds stat exp");
     }
 
     // 星は分配とレベル差のあと。1つで、出していた経験値の1%を切り上げて足し、さらに1足す。

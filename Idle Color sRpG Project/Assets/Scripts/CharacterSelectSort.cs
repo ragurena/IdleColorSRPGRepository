@@ -53,11 +53,15 @@ public sealed class CharacterSelectSortChoice
 }
 
 // 並びは機能ごとに1つ。カードごとには分けない。
+// RGB生産は R・G・B で別々に持つ。同じ色のカードは共有する。
 // キャラ生産の担当と対象、ピクセル生産の担当と色指定は別。看護師は病院全体で共有する。
-// 既定のままならセーブに書かない。RGB は保存が無いあいだ、開いた色の Create 降順を使う。
+// 既定のままならセーブに書かない。RGB は保存が無いあいだ、その色の Create 降順を使う。
 public sealed class CharacterSelectSortSave
 {
     public const string Rgb = "Rgb";
+    public const string RgbR = "RgbR";
+    public const string RgbG = "RgbG";
+    public const string RgbB = "RgbB";
     public const string Pixel = "Pixel";
     public const string Paint = "Paint";
     public const string Produced = "Produced";
@@ -140,15 +144,22 @@ public sealed class CharacterSelectSortSave
 
     public void Settle()
     {
-        if (_legacy.Count == 0)
+        if (_legacy.Count == 0 && !_choices.ContainsKey(Rgb))
             return;
-        CollapseLegacy(Rgb);
-        CollapseLegacy(Pixel);
-        CollapseLegacy(Paint);
-        CollapseLegacy(Produced);
-        CollapseLegacy(Color);
-        CollapseLegacy(Hospital);
-        _legacy.Clear();
+        ApplyLegacySharedRgb();
+        if (_legacy.Count > 0)
+        {
+            CollapseLegacy(RgbR);
+            CollapseLegacy(RgbG);
+            CollapseLegacy(RgbB);
+            CollapseLegacy(Pixel);
+            CollapseLegacy(Paint);
+            CollapseLegacy(Produced);
+            CollapseLegacy(Color);
+            CollapseLegacy(Hospital);
+            _legacy.Clear();
+        }
+        _choices.Remove(Rgb);
     }
 
     public void Write(StreamWriter sw)
@@ -204,6 +215,26 @@ public sealed class CharacterSelectSortSave
         return choice;
     }
 
+    // 以前は RGB 全体で1つの並びだった。色ごとの保存が無いあいだ、その並びを引き継ぐ。
+    void ApplyLegacySharedRgb()
+    {
+        CharacterSelectSortChoice shared;
+        if (!_choices.TryGetValue(Rgb, out shared) || shared == null)
+            return;
+        shared.Clamp();
+        CopySharedRgb(RgbR, shared);
+        CopySharedRgb(RgbG, shared);
+        CopySharedRgb(RgbB, shared);
+    }
+
+    void CopySharedRgb(string slot, CharacterSelectSortChoice shared)
+    {
+        if (_choices.ContainsKey(slot) || shared == null)
+            return;
+        CharacterSelectSortChoice copy = NewChoice(shared.Key, shared.Ascending);
+        _choices[slot] = copy;
+    }
+
     void CollapseLegacy(string canon)
     {
         if (_choices.ContainsKey(canon))
@@ -255,18 +286,22 @@ public sealed class CharacterSelectSortSave
 
     public static bool IsSharedProduction(string slot)
     {
-        return slot == Rgb || slot == Pixel || slot == Paint || slot == Produced || slot == Color || slot == Hospital;
+        return slot == Rgb || slot == RgbR || slot == RgbG || slot == RgbB
+            || slot == Pixel || slot == Paint || slot == Produced || slot == Color || slot == Hospital;
     }
 
     public static string CanonicalSlot(string slot)
     {
         if (string.IsNullOrEmpty(slot))
             return slot;
-        if (slot == Rgb
-            || slot.StartsWith("HelpR", System.StringComparison.Ordinal)
-            || slot.StartsWith("HelpG", System.StringComparison.Ordinal)
-            || slot.StartsWith("HelpB", System.StringComparison.Ordinal))
+        if (slot == Rgb)
             return Rgb;
+        if (slot == RgbR || slot.StartsWith("HelpR", System.StringComparison.Ordinal))
+            return RgbR;
+        if (slot == RgbG || slot.StartsWith("HelpG", System.StringComparison.Ordinal))
+            return RgbG;
+        if (slot == RgbB || slot.StartsWith("HelpB", System.StringComparison.Ordinal))
+            return RgbB;
         if (IsIndexed(slot, Pixel))
             return Pixel;
         if (IsIndexed(slot, Paint))
@@ -308,17 +343,17 @@ public sealed class CharacterSelectSortSave
         CharacterSelectSortChoice choice = IdAscending();
         if (string.IsNullOrEmpty(slot))
             return choice;
-        if (slot.StartsWith("HelpR", System.StringComparison.Ordinal))
+        if (slot == RgbR || slot.StartsWith("HelpR", System.StringComparison.Ordinal))
         {
             choice.Key = (int)CharacterSelectSortKey.CreateR;
             choice.Ascending = false;
         }
-        else if (slot.StartsWith("HelpG", System.StringComparison.Ordinal))
+        else if (slot == RgbG || slot.StartsWith("HelpG", System.StringComparison.Ordinal))
         {
             choice.Key = (int)CharacterSelectSortKey.CreateG;
             choice.Ascending = false;
         }
-        else if (slot.StartsWith("HelpB", System.StringComparison.Ordinal))
+        else if (slot == RgbB || slot.StartsWith("HelpB", System.StringComparison.Ordinal))
         {
             choice.Key = (int)CharacterSelectSortKey.CreateB;
             choice.Ascending = false;
@@ -356,10 +391,12 @@ public sealed class CharacterSelectSortSave
         if (source == null || string.IsNullOrEmpty(source.name))
             return "Other";
         string name = source.name;
-        if (name.StartsWith("ButtonRProductionHelpCharacter")
-            || name.StartsWith("ButtonGProductionHelpCharacter")
-            || name.StartsWith("ButtonBProductionHelpCharacter"))
-            return Rgb;
+        if (name.StartsWith("ButtonRProductionHelpCharacter"))
+            return RgbR;
+        if (name.StartsWith("ButtonGProductionHelpCharacter"))
+            return RgbG;
+        if (name.StartsWith("ButtonBProductionHelpCharacter"))
+            return RgbB;
         if (name.Contains("ButtonPixelProductionCharacter"))
             return Pixel;
         if (name.Contains("ButtonCharacterProductionCharacter"))
