@@ -553,9 +553,12 @@ public sealed class QuestBoard
         if (claimed)
             row.ClaimLabel.text = "受取済";
         row.Claim.interactable = claimable;
-        row.Claim.GetComponent<Image>().color = claimable
-            ? new Color(0.28f, 0.55f, 0.34f, 1f)
-            : new Color(0.35f, 0.35f, 0.38f, 1f);
+        Color claimColor = new Color(0.35f, 0.35f, 0.38f, 1f);
+        if (claimable)
+            claimColor = new Color(0.28f, 0.55f, 0.34f, 1f);
+        else if (claimed)
+            claimColor = new Color(0.14f, 0.14f, 0.16f, 1f);
+        row.Claim.GetComponent<Image>().color = claimColor;
         row.Claim.gameObject.SetActive(!choosing);
         row.Choices.SetActive(choosing);
         bool chainLocked = _production.IsQuestChainLocked(def);
@@ -1048,8 +1051,12 @@ public sealed class QuestBoard
         int slot = row.Slot;
         bool can = _production.DailyQuests.CanClaimSlot(slot);
         bool claimed = _production.DailyQuests.Slots[slot].RewardClaimed;
-        row.ClaimLabel.text = claimed ? "受取済み" : (can ? "チケットを受け取る" : "未達成");
-        Color color = can ? new Color(0.62f, 0.46f, 0.16f, 1f) : new Color(0.28f, 0.30f, 0.34f, 1f);
+        row.ClaimLabel.text = claimed ? "受取済み" : (can ? "報酬を受け取る" : "未達成");
+        Color color = new Color(0.28f, 0.30f, 0.34f, 1f);
+        if (can)
+            color = new Color(0.62f, 0.46f, 0.16f, 1f);
+        else if (claimed)
+            color = new Color(0.14f, 0.14f, 0.16f, 1f);
         Image image = row.Claim.GetComponent<Image>();
         if (image != null)
             image.color = color;
@@ -1092,9 +1099,9 @@ public sealed class QuestBoard
         Image plate = root.GetComponent<Image>();
         plate.color = new Color(0.14f, 0.18f, 0.28f, 1f);
         LayoutElement element = root.GetComponent<LayoutElement>();
-        element.preferredHeight = 64f;
-        Text label = CreateText("Text", root.transform, 30, TextAnchor.MiddleLeft);
-        label.text = title + "（3つクリアでチケット×1）";
+        element.preferredHeight = 80f;
+        Text label = CreateText("Text", root.transform, 26, TextAnchor.MiddleLeft);
+        label.text = title + "（3つクリアで" + DailyQuestCatalog.SlotRewardText(slot) + "）";
         Stretch(label.rectTransform);
         label.rectTransform.offsetMin = new Vector2(16f, 0f);
         DailyRow row = new DailyRow();

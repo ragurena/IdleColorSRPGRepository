@@ -39,7 +39,7 @@ public sealed class DailyQuestSlot
     }
 }
 
-// 午前・午後の日次クエスト。日付キーは ShopState と同じローカル yyyy-MM-dd。
+// RGBクエストとピクセルクエスト。日付キーは ShopState と同じローカル yyyy-MM-dd。
 public sealed class DailyQuestState
 {
     public string QuestDate = "";

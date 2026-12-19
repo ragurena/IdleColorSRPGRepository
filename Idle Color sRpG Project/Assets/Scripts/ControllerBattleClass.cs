@@ -351,11 +351,13 @@ public class ControllerBattleClass : MonoBehaviour
         {
             Debug.LogWarning("出撃できる味方がいません");
             _production.LeaveBattle();
+            _production.RefreshBattleStandby();
             return;
         }
 
         Show();
         ApplyStageBackground(stageIndex);
+        _production.RefreshBattleStandby();
         StartCoroutine(Run(stageIndex, floorFrom, floorTo));
     }
 
@@ -910,6 +912,7 @@ public class ControllerBattleClass : MonoBehaviour
         ShowIdle();
         Hide();
         _production.ReturnFromBattle();
+        _production.RefreshBattleStandby();
         ClearBattleFloats();
         ClearExpLevelMotions();
     }
@@ -2539,6 +2542,8 @@ public class ControllerBattleClass : MonoBehaviour
         DrawSide(_enemies, false);
         ShowIdle();
         Hide();
+        if (_production != null)
+            _production.RefreshBattleStandby();
     }
 
     void PushWithdraw()

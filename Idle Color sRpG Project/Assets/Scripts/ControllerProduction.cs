@@ -404,6 +404,7 @@ public class ControllerProduction : MonoBehaviour
         _nextStartScreenPaint = Time.realtimeSinceStartup + 0.05f;
         Debug.Log("==================== [LOG 1] Start 始まったよ！ ====================");
         EnsureScreenGradient();
+        EnsureBattleStandby();
         _messages = new MessageDirector(this);
 
 #if UNITY_EDITOR
@@ -728,6 +729,7 @@ public class ControllerProduction : MonoBehaviour
         }
         _bootReady = true;
         ResumeSortie();
+        RefreshBattleStandby();
     }
 
     // Update is called once per frame
@@ -1511,6 +1513,105 @@ public class ControllerProduction : MonoBehaviour
         ShowSaveNotice(message);
     }
 
+    Image _battleStandbyImage;
+
+    // バトルパネルと同じ大きさ。下の画面を切り替えても出したままにする。戦闘中は PanelBattle のステージ背景が上に乗る。
+    void EnsureBattleStandby()
+    {
+        GameObject canvas = GameObject.Find("CanvasProduction");
+        if (canvas == null)
+            return;
+        Transform existing = FindNamed(canvas.transform, "ImageBattleStandby");
+        if (existing == null)
+        {
+            GameObject obj = new GameObject("ImageBattleStandby", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            obj.transform.SetParent(canvas.transform, false);
+            _battleStandbyImage = obj.GetComponent<Image>();
+            _battleStandbyImage.raycastTarget = false;
+            _battleStandbyImage.type = Image.Type.Simple;
+            _battleStandbyImage.preserveAspect = false;
+            _battleStandbyImage.color = Color.white;
+            obj.SetActive(false);
+        }
+        else
+            _battleStandbyImage = existing.GetComponent<Image>();
+        FitBattleStandby();
+    }
+
+    // PanelBattle は待機中に非表示なので、非アクティブも含めて探す。
+    static Transform FindNamed(Transform root, string name)
+    {
+        if (root == null)
+            return null;
+        if (root.name == name)
+            return root;
+        for (int i = 0; i < root.childCount; i++)
+        {
+            Transform hit = FindNamed(root.GetChild(i), name);
+            if (hit != null)
+                return hit;
+        }
+        return null;
+    }
+
+    bool FitBattleStandby()
+    {
+        if (_battleStandbyImage == null)
+            return false;
+        GameObject canvas = GameObject.Find("CanvasProduction");
+        if (canvas == null)
+            return false;
+        Transform battle = FindNamed(canvas.transform, "PanelBattle");
+        RectTransform source = battle as RectTransform;
+        RectTransform rect = _battleStandbyImage.rectTransform;
+        if (source == null || battle.parent == null)
+            return false;
+
+        if (rect.parent != battle.parent)
+            rect.SetParent(battle.parent, false);
+        rect.anchorMin = source.anchorMin;
+        rect.anchorMax = source.anchorMax;
+        rect.pivot = source.pivot;
+        rect.anchoredPosition = source.anchoredPosition;
+        rect.sizeDelta = source.sizeDelta;
+        rect.offsetMin = source.offsetMin;
+        rect.offsetMax = source.offsetMax;
+        rect.localScale = source.localScale;
+        rect.localRotation = source.localRotation;
+
+        Transform parent = rect.parent;
+        Transform gradient = parent.Find("ScreenGradient");
+        int index = gradient != null ? gradient.GetSiblingIndex() + 1 : 0;
+        if (rect.GetSiblingIndex() != index)
+            rect.SetSiblingIndex(index);
+        return true;
+    }
+
+    public void RefreshBattleStandby()
+    {
+        if (_battleStandbyImage == null)
+            EnsureBattleStandby();
+        if (_battleStandbyImage == null)
+            return;
+
+        string resourceName = BattleStandbyCatalog.ResourceFor(IsMainQuestClaimed);
+        Sprite sprite = BattleStandbyCatalog.SpriteFor(resourceName);
+        if (sprite == null || !FitBattleStandby())
+        {
+            _battleStandbyImage.gameObject.SetActive(false);
+            return;
+        }
+
+        _battleStandbyImage.sprite = sprite;
+        _battleStandbyImage.color = Color.white;
+        _battleStandbyImage.gameObject.SetActive(true);
+    }
+
+    bool IsMainQuestClaimed(int questId)
+    {
+        return IsQuestClaimed(QuestCatalog.Find(questId));
+    }
+
     static Sprite ScreenGradientSprite;
 
     // 画面のいちばん後ろ。上から暗い赤、緑、青。
@@ -2042,6 +2143,7 @@ public class ControllerProduction : MonoBehaviour
         NotShowEnhancePanel();
         NotShowShopPanel();
         NotShowGachaPanel();
+        RefreshBattleStandby();
     }
 
     public void PushButtonSelectSceneCatalog()
@@ -2099,6 +2201,7 @@ public class ControllerProduction : MonoBehaviour
         NotShowShopPanel();
         NotShowGachaPanel();
         RefreshCatalogBadge();
+        RefreshBattleStandby();
     }
 
     void NotShowCatalogPanel()
@@ -4235,6 +4338,7 @@ public class ControllerProduction : MonoBehaviour
             ControllerBattleStage.ClearBattleEndedNote();
         if (PanelBattleStage != null)
             NotShowPanel(PanelBattleStage);
+        RefreshBattleStandby();
     }
 
     void NotShowBattleStagePanel()
@@ -15932,6 +16036,7 @@ public class ControllerProduction : MonoBehaviour
             ControllerBattle.RefreshQuestBoard();
         UpdateRGBProductionScene();
         RefreshProductionFigures();
+        RefreshBattleStandby();
         SaveGame();
         return true;
     }
@@ -17388,12 +17493,28 @@ public class ControllerProduction : MonoBehaviour
         if (!DailyQuests.TryClaimSlot(slotIndex))
             return false;
         Gacha.AddFreeTickets(1);
+        GrantDailyQuestReward(slotIndex);
         SaveGame();
+        UpdateRGBProductionScene();
         if (ControllerGacha != null)
             ControllerGacha.RefreshIfVisible();
         if (ControllerBattle != null)
             ControllerBattle.RefreshQuestBoard();
         return true;
+    }
+
+    // チケット1枚に加えて、RGBクエストはいまのタップ500回分を R・G・B それぞれ。ピクセルクエストは全ピクセル500個。
+    void GrantDailyQuestReward(int slotIndex)
+    {
+        if (slotIndex == DailyQuestCatalog.SlotAfternoon)
+        {
+            GrantGradationPixels(500);
+            return;
+        }
+        const int taps = 500;
+        GainRgb(ref CurR, MaxR, TapBundle(AddUlong(EffectiveRgbTap(IncreaseValueR), EnhanceRgbTapBonus()), taps), 0);
+        GainRgb(ref CurG, MaxG, TapBundle(AddUlong(EffectiveRgbTap(IncreaseValueG), EnhanceRgbTapBonus()), taps), 1);
+        GainRgb(ref CurB, MaxB, TapBundle(AddUlong(EffectiveRgbTap(IncreaseValueB), EnhanceRgbTapBonus()), taps), 2);
     }
 
     public GachaPullBatch TryGachaPull(int count)

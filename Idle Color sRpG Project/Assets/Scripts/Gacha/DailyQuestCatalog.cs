@@ -1,4 +1,4 @@
-// デイリークエストの候補。午前は軽め、午後は重め。既存メトリクスのみ。
+// デイリークエストの候補。RGBクエストは軽め、ピクセルクエストは重め。既存メトリクスのみ。
 public enum DailyQuestMetric
 {
     CharacterCompletions = 0,
@@ -59,7 +59,12 @@ public static class DailyQuestCatalog
 
     public static string SlotTitle(int slot)
     {
-        return slot == SlotAfternoon ? "午後クエスト" : "午前クエスト";
+        return slot == SlotAfternoon ? "ピクセルクエスト" : "RGBクエスト";
+    }
+
+    public static string SlotRewardText(int slot)
+    {
+        return slot == SlotAfternoon ? "チケット×1と全ピクセル500個" : "チケット×1とR・G・Bをタップ500回分";
     }
 
     public static string MetricLabel(DailyQuestMetric metric)
