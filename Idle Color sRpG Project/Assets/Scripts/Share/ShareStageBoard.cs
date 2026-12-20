@@ -121,7 +121,7 @@ public class ShareStageBoard : MonoBehaviour
         Image shade = _root.GetComponent<Image>();
         shade.sprite = WhiteSprite();
         shade.type = Image.Type.Simple;
-        shade.color = new Color(0.05f, 0.06f, 0.09f, 1f);
+        shade.color = Color.black;
         _title = CreateText(_root.transform, "共有ステージ", 40, TextAnchor.MiddleCenter);
         Place(_title.rectTransform, 12f, 72f, 24f, 24f);
 

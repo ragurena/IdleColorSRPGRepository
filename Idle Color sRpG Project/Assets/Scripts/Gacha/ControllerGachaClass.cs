@@ -122,39 +122,39 @@ public class ControllerGachaClass : MonoBehaviour
         group.blocksRaycasts = false;
 
         Text title = CreateText("TextGachaTitle", Panel.transform, 36, TextAnchor.MiddleCenter);
-        title.text = "ピクアガチャ";
-        Place(title.rectTransform, 0f, 0f, 360f, 48f);
+        title.text = "スチルガチャ";
+        Place(title.rectTransform, 0f, 100f, 360f, 48f);
 
         _ticketLine = CreateText("TextGachaTickets", Panel.transform, 26, TextAnchor.MiddleCenter);
         _ticketLine.color = new Color(0.86f, 0.88f, 0.92f, 1f);
-        Place(_ticketLine.rectTransform, 0f, 70f, 900f, 40f);
+        Place(_ticketLine.rectTransform, 0f, 170f, 900f, 40f);
 
         _pityLine = CreateText("TextGachaPity", Panel.transform, 24, TextAnchor.MiddleCenter);
         _pityLine.color = new Color(0.75f, 0.78f, 0.84f, 1f);
-        Place(_pityLine.rectTransform, 0f, 118f, 900f, 36f);
+        Place(_pityLine.rectTransform, 0f, 218f, 900f, 36f);
 
         _selectLine = CreateText("TextGachaSelect", Panel.transform, 24, TextAnchor.MiddleCenter);
         _selectLine.color = new Color(0.92f, 0.82f, 0.55f, 1f);
-        Place(_selectLine.rectTransform, 0f, 160f, 900f, 36f);
+        Place(_selectLine.rectTransform, 0f, 260f, 900f, 36f);
 
         _draw1 = CreateButton("ButtonGachaDraw1", Panel.transform, "1回引く", Accent);
-        Place(_draw1.GetComponent<RectTransform>(), -220f, 280f, 280f, 88f);
+        Place(_draw1.GetComponent<RectTransform>(), -220f, 380f, 280f, 88f);
         _draw1.onClick.AddListener(() => PushDraw(1));
 
         _draw10 = CreateButton("ButtonGachaDraw10", Panel.transform, "10枚で11連", Buy);
-        Place(_draw10.GetComponent<RectTransform>(), 220f, 280f, 280f, 88f);
+        Place(_draw10.GetComponent<RectTransform>(), 220f, 380f, 280f, 88f);
         _draw10.onClick.AddListener(() => PushDraw(10));
 
         _useSelect = CreateButton("ButtonGachaUseSelect", Panel.transform, "選択チケットを使う", Claim);
-        Place(_useSelect.GetComponent<RectTransform>(), 0f, 400f, 420f, 72f);
+        Place(_useSelect.GetComponent<RectTransform>(), 0f, 500f, 420f, 72f);
         _useSelect.onClick.AddListener(OpenSelectPanel);
 
         Button odds = CreateButton("ButtonGachaOdds", Panel.transform, "確率表", Dim);
-        Place(odds.GetComponent<RectTransform>(), -220f, 500f, 280f, 64f);
+        Place(odds.GetComponent<RectTransform>(), -220f, 600f, 280f, 64f);
         odds.onClick.AddListener(OpenOdds);
 
         Button gallery = CreateButton("ButtonGachaGallery", Panel.transform, "スチルギャラリー", Dim);
-        Place(gallery.GetComponent<RectTransform>(), 220f, 500f, 280f, 64f);
+        Place(gallery.GetComponent<RectTransform>(), 220f, 600f, 280f, 64f);
         gallery.onClick.AddListener(OpenGallery);
 
         BuildResultPanel();
