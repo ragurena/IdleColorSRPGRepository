@@ -321,11 +321,8 @@ public class IdleRewardBoard : MonoBehaviour
         for (int i = _offlineList.childCount - 1; i >= 0; i--)
             Destroy(_offlineList.GetChild(i).gameObject);
         List<RectTransform> tiles = new List<RectTransform>();
-        if (payout.OrbSizes != null)
-        {
-            for (int i = 0; i < payout.OrbSizes.Count; i++)
-                tiles.Add(CreateRewardTile(ItemIds.DisplayName(payout.OrbSizes[i]), payout.OrbEach, ItemImages.SpriteOf(payout.OrbSizes[i]), Color.white));
-        }
+        if (payout.OrbSizes != null && payout.OrbSizes.Count > 0)
+            tiles.Add(CreateOrbRewardTile(payout.OrbSizes, payout.OrbEach));
         Sprite rgb = ControllerProduction.ProductionPlaceIcon(Place.CreateR);
         Sprite pixel = ControllerProduction.ProductionPlaceIcon(Place.CreatePixel);
         tiles.Add(CreateRewardTile("R", payout.Red, rgb, rgb != null ? Color.white : new Color(0.95f, 0.28f, 0.24f, 1f)));
@@ -335,7 +332,48 @@ public class IdleRewardBoard : MonoBehaviour
         LayoutRewardTiles(tiles);
     }
 
+    RectTransform CreateOrbRewardTile(List<int> sizes, long count)
+    {
+        RectTransform rect = CreateRewardRow();
+        Transform cluster = rect.Find("Cluster");
+        GameObject icons = new GameObject("Icons", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(ContentSizeFitter));
+        icons.transform.SetParent(cluster, false);
+        HorizontalLayoutGroup iconsLayout = icons.GetComponent<HorizontalLayoutGroup>();
+        iconsLayout.childAlignment = TextAnchor.MiddleCenter;
+        iconsLayout.spacing = 10f;
+        iconsLayout.childControlWidth = false;
+        iconsLayout.childControlHeight = false;
+        iconsLayout.childForceExpandWidth = false;
+        iconsLayout.childForceExpandHeight = false;
+        ContentSizeFitter iconsFit = icons.GetComponent<ContentSizeFitter>();
+        iconsFit.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+        iconsFit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        for (int i = 0; i < sizes.Count; i++)
+        {
+            Image icon = CreateImage("Icon" + sizes[i].ToString(), icons.transform, Color.white);
+            icon.sprite = ItemImages.SpriteOf(sizes[i]);
+            icon.preserveAspect = true;
+            Prefer(icon.rectTransform, 72f, 72f);
+        }
+        RewardLine(cluster, "経験値玉", 36);
+        RewardLine(cluster, sizes.Count > 1 ? "各×" + UiNumber.Format(count) : "×" + UiNumber.Format(count), 36);
+        return rect;
+    }
+
     RectTransform CreateRewardTile(string label, long count, Sprite sprite, Color tint)
+    {
+        RectTransform rect = CreateRewardRow();
+        Transform cluster = rect.Find("Cluster");
+        Image icon = CreateImage("Icon", cluster, tint);
+        icon.sprite = sprite;
+        icon.preserveAspect = true;
+        Prefer(icon.rectTransform, 72f, 72f);
+        RewardLine(cluster, label, 36);
+        RewardLine(cluster, "×" + UiNumber.Format(count), 36);
+        return rect;
+    }
+
+    RectTransform CreateRewardRow()
     {
         GameObject row = new GameObject("Reward", typeof(RectTransform));
         row.transform.SetParent(_offlineList, false);
@@ -361,13 +399,6 @@ public class IdleRewardBoard : MonoBehaviour
         ContentSizeFitter fit = cluster.GetComponent<ContentSizeFitter>();
         fit.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
         fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-
-        Image icon = CreateImage("Icon", cluster.transform, tint);
-        icon.sprite = sprite;
-        icon.preserveAspect = true;
-        Prefer(icon.rectTransform, 72f, 72f);
-        RewardLine(cluster.transform, label, 36);
-        RewardLine(cluster.transform, "×" + UiNumber.Format(count), 36);
         return rect;
     }
 
@@ -423,22 +454,29 @@ public class IdleRewardBoard : MonoBehaviour
         {
             Transform child = cluster.GetChild(i);
             if (child.name == "Icon")
+                FitRewardIcon(child, icon);
+            else if (child.name == "Icons")
             {
-                RectTransform iconRect = child as RectTransform;
-                if (iconRect != null)
-                {
-                    iconRect.sizeDelta = new Vector2(icon, icon);
-                    LayoutElement element = iconRect.GetComponent<LayoutElement>();
-                    if (element != null)
-                    {
-                        element.preferredWidth = icon;
-                        element.preferredHeight = icon;
-                    }
-                }
+                for (int j = 0; j < child.childCount; j++)
+                    FitRewardIcon(child.GetChild(j), icon);
             }
             Text text = child.GetComponent<Text>();
             if (text != null)
                 text.fontSize = font;
+        }
+    }
+
+    static void FitRewardIcon(Transform child, float icon)
+    {
+        RectTransform iconRect = child as RectTransform;
+        if (iconRect == null)
+            return;
+        iconRect.sizeDelta = new Vector2(icon, icon);
+        LayoutElement element = iconRect.GetComponent<LayoutElement>();
+        if (element != null)
+        {
+            element.preferredWidth = icon;
+            element.preferredHeight = icon;
         }
     }
 
