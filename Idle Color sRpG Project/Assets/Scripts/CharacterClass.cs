@@ -80,6 +80,7 @@ public class CharacterClass //: MonoBehaviour
     //TODO:転生回数
     public ulong ReincarnationTimes;
     //残機合成の回数。1回につき、基礎＋レベル成長後の HP/ATK/DEF と RGB生産量が5%増える。
+    //ピクセル生産は合成1回ごとに1増え、キャラ生産は合成10回ごとに1増える。
     public ulong FusionCount;
     //TODO:レベル
     public ulong Level = 1;
@@ -1304,20 +1305,29 @@ public class CharacterClass //: MonoBehaviour
 
     public uint GetCreatePixels(ushort r, ushort g, ushort b)
     {
-        // 画像の一辺に、同じ色のピクセル数を足す。レベルが1上がるごとに、さらに1増える。レベル1は基礎のまま。
+        // 画像の一辺に、同じ色のピクセル数を足す。レベルが1上がるごと、合成が1回増えるごとに、さらに1増える。レベル1・合成0は基礎のまま。
         ulong amount = (ulong)Size + CountMatchingColors(r, g, b) + LevelSteps();
+        amount = AddCapped(amount, FusionCount);
         if (amount > uint.MaxValue)
             return uint.MaxValue;
         return (uint)amount;
     }
 
-    // キャラ生産の1秒で塗るピクセル数。色の種類数に、レベル10ごとに1を足す。
+    // キャラ生産の1秒で塗るピクセル数。色の種類数に、レベル10ごとと合成10回ごとに1を足す。
     public uint PixelsPerCycle()
     {
-        ulong amount = PaintPixels + Level / 10;
+        ulong amount = AddCapped(PaintPixels, Level / 10);
+        amount = AddCapped(amount, FusionCount / 10);
         if (amount > uint.MaxValue)
             return uint.MaxValue;
         return (uint)amount;
+    }
+
+    static ulong AddCapped(ulong a, ulong b)
+    {
+        if (a > ulong.MaxValue - b)
+            return ulong.MaxValue;
+        return a + b;
     }
 
     ulong LevelSteps()

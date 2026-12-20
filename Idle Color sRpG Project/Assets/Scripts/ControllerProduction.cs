@@ -4238,6 +4238,7 @@ public class ControllerProduction : MonoBehaviour
         if (ControllerBattle != null)
             ControllerBattle.ApplyAllyFusion(character);
         ShowCharacterOwnedNum();
+        RefreshProductionFigures();
         SaveGame();
         return true;
     }
