@@ -878,7 +878,8 @@ public class ControllerProduction : MonoBehaviour
                         continue;
                     }
                     bool author = producedNow.AuthorPersonId == painter.Id;
-                    long amount = painter.CharacterAmount(author, PersonBalance);
+                    bool specialty = painter.HasSpecialty(BattleCharacterFactory.ToAttribute(producedNow.CharacterType));
+                    long amount = painter.CharacterAmount(author, specialty, PersonBalance);
                     if (amount < 1)
                         amount = 1;
                     if (amount > int.MaxValue)
@@ -9894,7 +9895,10 @@ public class ControllerProduction : MonoBehaviour
             return 0;
         if (pixelPerson != null)
         {
-            int personSpd = PersonBalance != null ? PersonBalance.PixelSpd : 50;
+            int pixelR = ColorByte(ColorProductionPixel[argIndex].r);
+            int pixelG = ColorByte(ColorProductionPixel[argIndex].g);
+            int pixelB = ColorByte(ColorProductionPixel[argIndex].b);
+            int personSpd = pixelPerson.PixelSpd(pixelR, pixelG, pixelB, PersonBalance);
             if (personSpd < 1)
                 personSpd = 1;
             if (personSpd > ushort.MaxValue)

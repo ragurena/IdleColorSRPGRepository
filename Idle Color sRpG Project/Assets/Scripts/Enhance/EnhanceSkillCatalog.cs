@@ -86,7 +86,7 @@ public static class EnhanceSkillCatalog
             CostBase = 20,
             CostKind = EnhanceCostKind.Pow12,
             CapKind = EnhanceCapKind.LevelCap,
-            Icon = EnhanceIconKind.ChipR
+            Icon = EnhanceIconKind.Rgb
         },
         new EnhanceSkillDef
         {
@@ -97,7 +97,7 @@ public static class EnhanceSkillCatalog
             CostBase = 20,
             CostKind = EnhanceCostKind.Pow12,
             CapKind = EnhanceCapKind.LevelCap,
-            Icon = EnhanceIconKind.ChipG
+            Icon = EnhanceIconKind.Rgb
         },
         new EnhanceSkillDef
         {
@@ -108,7 +108,7 @@ public static class EnhanceSkillCatalog
             CostBase = 20,
             CostKind = EnhanceCostKind.Pow12,
             CapKind = EnhanceCapKind.LevelCap,
-            Icon = EnhanceIconKind.ChipB
+            Icon = EnhanceIconKind.Rgb
         },
         new EnhanceSkillDef
         {

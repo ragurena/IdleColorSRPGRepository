@@ -51,9 +51,19 @@ public sealed class PersonClass
         return PersonFormulas.AmountAtLevel(PersonFormulas.PixelInitial(SpecialtyArray(), r, g, b, config), level, config, divisor);
     }
 
+    public int PixelSpd(int r, int g, int b, PersonBalanceConfig config)
+    {
+        return PersonFormulas.PixelSpd(SpecialtyArray(), r, g, b, config);
+    }
+
     public long CharacterAmount(bool isAuthor, PersonBalanceConfig config)
     {
-        return PersonFormulas.AmountAtLevel(PersonFormulas.CharacterInitial(isAuthor, config), CharacterLevel, config);
+        return CharacterAmount(isAuthor, false, config);
+    }
+
+    public long CharacterAmount(bool isAuthor, bool specialty, PersonBalanceConfig config)
+    {
+        return PersonFormulas.AmountAtLevel(PersonFormulas.CharacterInitial(isAuthor, specialty, config), CharacterLevel, config);
     }
 
     public void AddRgbProduced(int channel, long produced, PersonBalanceConfig config)

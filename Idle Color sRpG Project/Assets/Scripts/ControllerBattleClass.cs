@@ -4237,6 +4237,8 @@ public class ControllerBattleClass : MonoBehaviour
             if (def != null && _production.IsQuestClaimable(def))
                 claimable++;
         }
+        if (_production.DailyQuests != null)
+            claimable += _production.DailyQuests.ClaimableCount();
         QuestDef shown = _production.DisplayQuest(_questCandidates);
         RefreshQuestBadge(claimable);
         // ロックした系統を優先し、なければ出ている未受取の最小番号。

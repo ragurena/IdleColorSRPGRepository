@@ -119,7 +119,29 @@ public static class PersonFormulas
         return config.PixelBase;
     }
 
+    public static int PixelSpd(CharacterAttribute[] specialties, int r, int g, int b, PersonBalanceConfig config)
+    {
+        if (config == null)
+            config = PersonBalanceConfig.CreateDefault();
+        int spd = config.PixelSpd;
+        if (spd < 1)
+            spd = 1;
+        if (!HasSpecialty(specialties, ColorAttribute(r, g, b)))
+            return spd;
+        int multiplier = config.PixelSpecialtySpdMultiplier;
+        if (multiplier < 1)
+            multiplier = 1;
+        if (spd > int.MaxValue / multiplier)
+            return int.MaxValue;
+        return spd * multiplier;
+    }
+
     public static long CharacterInitial(bool isAuthor, PersonBalanceConfig config)
+    {
+        return CharacterInitial(isAuthor, false, config);
+    }
+
+    public static long CharacterInitial(bool isAuthor, bool specialty, PersonBalanceConfig config)
     {
         if (config == null)
             config = PersonBalanceConfig.CreateDefault();
@@ -127,13 +149,19 @@ public static class PersonFormulas
         if (initial < 1)
             initial = 1;
         if (isAuthor)
-        {
-            int multiplier = config.AuthorCharacterMultiplier;
-            if (multiplier < 1)
-                multiplier = 1;
-            initial *= multiplier;
-        }
+            initial = ScaleMultiplier(initial, config.AuthorCharacterMultiplier);
+        if (specialty)
+            initial = ScaleMultiplier(initial, config.CharacterSpecialtyMultiplier);
         return initial;
+    }
+
+    static long ScaleMultiplier(long value, int multiplier)
+    {
+        if (multiplier < 1)
+            multiplier = 1;
+        if (value > long.MaxValue / multiplier)
+            return long.MaxValue;
+        return value * multiplier;
     }
 
     public static long AmountAtLevel(long initial, int level, PersonBalanceConfig config, int growthDivisor = 0)

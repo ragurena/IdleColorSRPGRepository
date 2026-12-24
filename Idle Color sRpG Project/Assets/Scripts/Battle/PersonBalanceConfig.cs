@@ -6,8 +6,12 @@ public class PersonBalanceConfig
     public int PixelBase = 10;
     public int PixelSpecialtyBase = 25;
     public int PixelSpd = 50;
+    // 得意属性のピクセルを生産するとき、スピードをこの倍にする。
+    public int PixelSpecialtySpdMultiplier = 2;
     public int CharacterBase = 1;
     public int AuthorCharacterMultiplier = 2;
+    // 得意属性のキャラを生産するとき、進むピクセルをこの倍にする。作者ボーナスとは重ねる。
+    public int CharacterSpecialtyMultiplier = 2;
     public int ExpSpecialtyMultiplier = 3;
     // ピクセル生産の完成経験値。作った色が得意属性なら、この倍にする。
     public int PixelExpSpecialtyMultiplier = 2;

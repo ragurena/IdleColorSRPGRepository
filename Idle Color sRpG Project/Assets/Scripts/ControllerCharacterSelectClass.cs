@@ -2081,7 +2081,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
 
     void ShowPersonPixelStats(PersonClass person, Button source)
     {
-        int spd = PersonPixelSpd();
+        int spd = PersonPixelSpd(person, source);
         long create = 0;
         long perSecond = 0;
         Color color;
@@ -2097,12 +2097,24 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         ShowPixelStats(spd, create, perSecond);
     }
 
-    int PersonPixelSpd()
+    int PersonPixelSpd(PersonClass person, Button source)
     {
-        int spd = PersonBalance != null ? PersonBalance.PixelSpd : 50;
-        if (spd < 1)
-            spd = 1;
-        return spd;
+        Color color;
+        if (person != null && PersonPixelColor(source, out color))
+        {
+            int spd = person.PixelSpd(
+                CharacterClass.ColorByte(color.r),
+                CharacterClass.ColorByte(color.g),
+                CharacterClass.ColorByte(color.b),
+                PersonBalance);
+            if (spd < 1)
+                spd = 1;
+            return spd;
+        }
+        int fallback = PersonBalance != null ? PersonBalance.PixelSpd : 50;
+        if (fallback < 1)
+            fallback = 1;
+        return fallback;
     }
 
     bool PersonPixelColor(Button source, out Color color)
@@ -2127,7 +2139,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             CharacterClass.ColorByte(color.g),
             CharacterClass.ColorByte(color.b),
             PersonBalance);
-        return PixelOutput(color, PersonPixelSpd(), create);
+        return PixelOutput(color, PersonPixelSpd(person, source), create);
     }
 
     void ShowPixelStats(int spd, long createPixels, long perSecond)
@@ -2360,20 +2372,25 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         return (tenths / 10).ToString() + "." + (tenths % 10).ToString() + "秒";
     }
 
-    // その枠で今作っているキャラの作者なら、作者の生産量を出す。
+    // その枠で今作っているキャラの作者なら作者の生産量、得意属性なら得意の生産量を出す。
     long PersonPaintPerSecond(PersonClass person, Button source)
     {
         if (person == null)
             return 0;
         bool author = false;
+        bool specialty = false;
         int index = source == null ? -1 : ControllerProduction.ProductionSlotIndex(source.name);
         if (index >= 0 && CharactersIDProducedCharacter != null && index < CharactersIDProducedCharacter.Length)
         {
             uint producedId = CharactersIDProducedCharacter[index];
             CharacterClass produced = producedId == 0 ? null : ImportedCharacters.FindAny(CharactersAll, producedId);
-            author = produced != null && produced.ID == producedId && produced.AuthorPersonId == person.Id;
+            if (produced != null && produced.ID == producedId)
+            {
+                author = produced.AuthorPersonId == person.Id;
+                specialty = person.HasSpecialty(BattleCharacterFactory.ToAttribute(produced.CharacterType));
+            }
         }
-        long amount = person.CharacterAmount(author, PersonBalance);
+        long amount = person.CharacterAmount(author, specialty, PersonBalance);
         if (amount < 1)
             amount = 1;
         if (amount > int.MaxValue)
@@ -2922,6 +2939,8 @@ public class ControllerCharacterSelectClass : MonoBehaviour
                 ImageSelectCharacter.color = ControllerProduction.PersonColor(person.Id);
             }
             CatalogNewMark.Apply(ImageSelectCharacter.transform, null);
+            ControllerProduction.RemoveAttributeGlow(ImageSelectCharacter.transform);
+            SetIdleAuraPulse(ImageSelectCharacter.transform, false);
         }
         if (IsRgbHelpButton(source))
         {
@@ -3044,7 +3063,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             return UiNumber.Format(person.PixelAmount(r, g, b, PersonBalance)) + " px";
         }
         if (source != null && source.name.Contains("ButtonCharacterProductionCharacter"))
-            return UiNumber.Format(person.CharacterAmount(false, PersonBalance)) + "\u3000" + ProducedStatNumber(source, true, 0, person.Id);
+            return UiNumber.Format(PersonPaintPerSecond(person, source)) + "\u3000" + ProducedStatNumber(source, true, 0, person.Id);
         if (source != null && ControllerProduction.IsHospitalNurseButton(source))
         {
             ControllerProduction production = GetComponent<ControllerProduction>();

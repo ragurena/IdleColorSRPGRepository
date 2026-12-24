@@ -894,7 +894,11 @@ public class ControllerCatalogClass : MonoBehaviour
         PaintPersonRow(_personRows[3], pixelLevel, pixelExp, config.PixelExpExponent, config, config.PixelExpBaseMultiplier, pixelValue);
         long plain = person.CharacterAmount(false, config);
         long authored = person.CharacterAmount(true, config);
-        PaintPersonRow(_personRows[4], person.CharacterLevel, person.CharacterExp, config.CharacterExpExponent, config, config.CharacterExpBaseMultiplier, plain.ToString() + "/秒（作者 " + authored.ToString() + "/秒）");
+        long specialty = person.CharacterAmount(false, true, config);
+        string characterValue = plain.ToString() + "/秒（作者 " + authored.ToString() + "/秒）";
+        if (person.Specialties.Count > 0 && specialty != plain)
+            characterValue += "（得意 " + specialty.ToString() + "/秒）";
+        PaintPersonRow(_personRows[4], person.CharacterLevel, person.CharacterExp, config.CharacterExpExponent, config, config.CharacterExpBaseMultiplier, characterValue);
         int battleLevel = person.BattleLevel < 1 ? 1 : person.BattleLevel;
         double battlePercent = battleLevel * config.BattleLevelBonus * 100.0;
         long battlePoints = (long)System.Math.Round(battlePercent);

@@ -26,7 +26,10 @@ static class PersonTests
         failures += Check(PersonFormulas.PixelCompletionExp(255, 255, 255) == 9, "pixel exp 255");
         failures += Check(PersonFormulas.CharacterInitial(false, config) == 1, "char base");
         failures += Check(PersonFormulas.CharacterInitial(true, config) == 2, "char author");
+        failures += Check(PersonFormulas.CharacterInitial(false, true, config) == 2, "char specialty");
+        failures += Check(PersonFormulas.CharacterInitial(true, true, config) == 4, "char author specialty");
         failures += Check(PersonFormulas.AmountAtLevel(2, 3, config) == 4, "author lv3");
+        failures += Check(PersonFormulas.AmountAtLevel(4, 3, config) == 7, "author specialty lv3");
 
         CharacterAttribute[] fire = { CharacterAttribute.Fire };
         CharacterAttribute[] light = { CharacterAttribute.Light };
@@ -46,6 +49,10 @@ static class PersonTests
         failures += Check(PersonFormulas.PixelInitial(fire, 200, 100, 100, config) == 25, "pixel fire");
         failures += Check(PersonFormulas.PixelInitial(fire, 128, 128, 128, config) == 10, "pixel plain");
         failures += Check(PersonFormulas.PixelInitial(dark, 128, 128, 128, config) == 25, "pixel dark");
+        failures += Check(PersonFormulas.PixelSpd(fire, 200, 100, 100, config) == 100, "pixel spd fire");
+        failures += Check(PersonFormulas.PixelSpd(fire, 128, 128, 128, config) == 50, "pixel spd plain");
+        failures += Check(PersonFormulas.PixelSpd(dark, 128, 128, 128, config) == 100, "pixel spd dark");
+        failures += Check(PersonFormulas.PixelSpd(null, 200, 100, 100, config) == 50, "pixel spd none");
         failures += Check(PersonFormulas.IsPosterizedColor(224, 32, 255, 8), "posterized");
         failures += Check(!PersonFormulas.IsPosterizedColor(1, 0, 0, 8), "not posterized");
 
