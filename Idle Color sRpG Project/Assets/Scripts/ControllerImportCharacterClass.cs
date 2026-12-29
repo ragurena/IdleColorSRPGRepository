@@ -1408,7 +1408,8 @@ public class ControllerImportCharacterClass : MonoBehaviour
     static string RetouchDiffText(ImportRetouchDiff diff)
     {
         int percent = Mathf.RoundToInt(diff.ChangedRatio * 100f);
-        return "修正 " + UiNumber.Format(diff.ChangedPixels) + " ドット (" + percent.ToString() + "%)\n"
+        string compare = diff.ComparedFlipped ? "左右反転と比べて、" : "";
+        return compare + "修正 " + UiNumber.Format(diff.ChangedPixels) + " ドット (" + percent.ToString() + "%)\n"
             + "RGB合計 " + UiNumber.Format(diff.OldRgbSum) + " → " + UiNumber.Format(diff.NewRgbSum) + "\n"
             + "不透明 " + UiNumber.Format(diff.OldOpaque) + " → " + UiNumber.Format(diff.NewOpaque) + "\n"
             + "LUC " + UiNumber.Format(diff.OldLuc) + " → " + UiNumber.Format(diff.NewLuc);

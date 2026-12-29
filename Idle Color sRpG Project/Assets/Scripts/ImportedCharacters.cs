@@ -233,7 +233,7 @@ public class ImportedCharacterEntry
     public string SourceHash;
 }
 
-// 手直し前後の比較。どれか1つでも超えたら広告かチケットが必要。
+// 手直し前後の比較。そのままと左右反転のうち安い方を使う。どれか1つでも超えたら広告かチケットが必要。
 public struct ImportRetouchDiff
 {
     public int Size;
@@ -246,6 +246,7 @@ public struct ImportRetouchDiff
     public ulong OldLuc;
     public ulong NewLuc;
     public bool RequiresPay;
+    public bool ComparedFlipped;
 }
 
 // 自作キャラ。CharactersAll の添字にはしない。ID は 10001 から。
@@ -707,8 +708,8 @@ public static class ImportedCharacters
         }
         preview.RecalculateBaseStatsKeepingType(balance, target.CharacterType);
 
-        ImportRetouchDiff diff = EvaluateRetouch(target, preview);
-        if (diff.ChangedPixels <= 0)
+        // 同じ絵かは反転前の向きで見る。左右反転だけの差し替えは手直しとして通す。
+        if (CountChangedPixels(target.ImageTexture2D, preview.ImageTexture2D) <= 0)
         {
             if (preview.ImageTexture2D != null)
                 UnityEngine.Object.Destroy(preview.ImageTexture2D);
@@ -716,6 +717,8 @@ public static class ImportedCharacters
             message = "絵が変わっていません。";
             return false;
         }
+
+        ImportRetouchDiff diff = EvaluateRetouch(target, preview);
 
         Retouch = new PreparedRetouch
         {
@@ -792,6 +795,23 @@ public static class ImportedCharacters
 
     static ImportRetouchDiff EvaluateRetouch(CharacterClass oldCharacter, CharacterClass newCharacter)
     {
+        ImportRetouchDiff asIs = EvaluateRetouchAgainst(oldCharacter, newCharacter, false);
+        ImportRetouchDiff flipped = EvaluateRetouchAgainst(oldCharacter, newCharacter, true);
+        return CheaperRetouchDiff(asIs, flipped);
+    }
+
+    // 広告・チケットが要らない方を安いとする。同じなら修正ドットが少ない方。
+    static ImportRetouchDiff CheaperRetouchDiff(ImportRetouchDiff asIs, ImportRetouchDiff flipped)
+    {
+        if (flipped.RequiresPay != asIs.RequiresPay)
+            return flipped.RequiresPay ? asIs : flipped;
+        if (flipped.ChangedPixels < asIs.ChangedPixels)
+            return flipped;
+        return asIs;
+    }
+
+    static ImportRetouchDiff EvaluateRetouchAgainst(CharacterClass oldCharacter, CharacterClass newCharacter, bool flipOld)
+    {
         ImportRetouchDiff diff = new ImportRetouchDiff();
         if (oldCharacter == null || newCharacter == null)
             return diff;
@@ -804,7 +824,7 @@ public static class ImportedCharacters
         if (area < 1)
             area = 1;
 
-        diff.ChangedPixels = CountChangedPixels(oldCharacter.ImageTexture2D, newCharacter.ImageTexture2D);
+        diff.ChangedPixels = CountChangedPixels(oldCharacter.ImageTexture2D, newCharacter.ImageTexture2D, flipOld);
         diff.ChangedRatio = (float)diff.ChangedPixels / area;
         diff.OldRgbSum = oldCharacter.SumPixelR + oldCharacter.SumPixelG + oldCharacter.SumPixelB;
         diff.NewRgbSum = newCharacter.SumPixelR + newCharacter.SumPixelG + newCharacter.SumPixelB;
@@ -812,6 +832,7 @@ public static class ImportedCharacters
         diff.NewOpaque = RawOpaqueCount(newCharacter);
         diff.OldLuc = oldCharacter.Stats != null && oldCharacter.Stats[1] != null ? oldCharacter.Stats[1].LUC : 0;
         diff.NewLuc = newCharacter.Stats != null && newCharacter.Stats[1] != null ? newCharacter.Stats[1].LUC : 0;
+        diff.ComparedFlipped = flipOld;
 
         bool changedMuch = diff.ChangedRatio >= 0.15f;
         bool rgbUp = RgbIncreased(diff.OldRgbSum, diff.NewRgbSum, 6, 5);
@@ -869,6 +890,11 @@ public static class ImportedCharacters
 
     static int CountChangedPixels(Texture2D oldTex, Texture2D newTex)
     {
+        return CountChangedPixels(oldTex, newTex, false);
+    }
+
+    static int CountChangedPixels(Texture2D oldTex, Texture2D newTex, bool flipOld)
+    {
         if (oldTex == null || newTex == null)
             return 0;
         if (oldTex.width != newTex.width || oldTex.height != newTex.height)
@@ -877,14 +903,23 @@ public static class ImportedCharacters
         Color32[] newPixels = newTex.GetPixels32();
         if (oldPixels == null || newPixels == null)
             return 0;
-        int count = Mathf.Min(oldPixels.Length, newPixels.Length);
+        int width = oldTex.width;
+        int height = oldTex.height;
+        int area = width * height;
+        if (oldPixels.Length < area || newPixels.Length < area)
+            return 0;
         int changed = 0;
-        for (int i = 0; i < count; i++)
+        for (int y = 0; y < height; y++)
         {
-            Color32 a = oldPixels[i];
-            Color32 b = newPixels[i];
-            if (a.r != b.r || a.g != b.g || a.b != b.b || a.a != b.a)
-                changed++;
+            int row = y * width;
+            for (int x = 0; x < width; x++)
+            {
+                int oldX = flipOld ? (width - 1 - x) : x;
+                Color32 a = oldPixels[row + oldX];
+                Color32 b = newPixels[row + x];
+                if (a.r != b.r || a.g != b.g || a.b != b.b || a.a != b.a)
+                    changed++;
+            }
         }
         return changed;
     }

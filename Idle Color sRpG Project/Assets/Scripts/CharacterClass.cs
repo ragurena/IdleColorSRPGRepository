@@ -686,6 +686,11 @@ public class CharacterClass //: MonoBehaviour
         uint RPixels = 0;
         uint GPixels = 0;
         uint BPixels = 0;
+        uint firePixels = 0;
+        uint grassPixels = 0;
+        uint waterPixels = 0;
+        uint lightPixels = 0;
+        uint darkPixels = 0;
         long hpSteps = 0;
         long atkFire = 0;
         long atkGrass = 0;
@@ -742,20 +747,27 @@ public class CharacterClass //: MonoBehaviour
                 {
                     RPixels++;
                     atkFire += stepR;
+                    firePixels++;
                 }
                 else if (source.g > source.r && source.g > source.b)
                 {
                     GPixels++;
                     atkGrass += stepG;
+                    grassPixels++;
                 }
                 else if (source.b > source.r && source.b > source.g)
                 {
                     BPixels++;
                     atkWater += stepB;
+                    waterPixels++;
                 }
                 else
                 {
                     NoneRGBPixels++;
+                    if (brightness > 128f)
+                        lightPixels++;
+                    else
+                        darkPixels++;
                 }
 
                 if (brightness > 128f)
@@ -784,39 +796,12 @@ public class CharacterClass //: MonoBehaviour
         ListExistsColors = tmpList;
 
 
-        //属性決め。最大の島の色だけで比べる。手直しでは今までの属性を残す。
+        // 属性決め。最大の島の各ピクセルを火草水光闇に分け、いちばん多い属性にする。
+        // 同数なら、その島の RGB 総量で決める。手直しでは今までの属性を残す。
         if (keepAttribute)
-        {
             CharacterType = attribute;
-        }
-        else if (bodyR > bodyG && bodyR > bodyB)
-        {
-            CharacterType = CharacterType.Fire;
-        }
-        else if (bodyG > bodyR && bodyG > bodyB)
-        {
-            CharacterType = CharacterType.Grass;
-        }
-        else if (bodyB > bodyR && bodyB > bodyG)
-        {
-            CharacterType = CharacterType.Water;
-        }
         else
-        {
-            uint opaquePixels = RPixels + GPixels + BPixels + NoneRGBPixels;
-            if (opaquePixels == 0)
-            {
-                CharacterType = CharacterType.None;
-            }
-            else
-            {
-                float averageBrightness =
-                    (bodyR + bodyG + bodyB) / (float)(opaquePixels * 3);
-                CharacterType = averageBrightness > 128f
-                    ? CharacterType.Light
-                    : CharacterType.Dark;
-            }
-        }
+            CharacterType = DecideAttribute(firePixels, grassPixels, waterPixels, lightPixels, darkPixels, bodyR, bodyG, bodyB);
 
         uint opaqueCount = RPixels + GPixels + BPixels + NoneRGBPixels;
         int side = ImageTexture2D.width;
@@ -919,6 +904,67 @@ public class CharacterClass //: MonoBehaviour
     static uint AtLeastOne(uint value)
     {
         return value < 1 ? 1u : value;
+    }
+
+    // 画素は1つにつき1属性。R・G・B のどれか1色が最大なら火・草・水。どれも最大でなければ、明るさで光か闇。
+    static CharacterType DecideAttribute(uint fire, uint grass, uint water, uint light, uint dark, uint bodyR, uint bodyG, uint bodyB)
+    {
+        uint best = fire;
+        if (grass > best)
+            best = grass;
+        if (water > best)
+            best = water;
+        if (light > best)
+            best = light;
+        if (dark > best)
+            best = dark;
+
+        int winners = 0;
+        CharacterType winner = CharacterType.None;
+        if (best > 0 && fire == best)
+        {
+            winners++;
+            winner = CharacterType.Fire;
+        }
+        if (best > 0 && grass == best)
+        {
+            winners++;
+            winner = CharacterType.Grass;
+        }
+        if (best > 0 && water == best)
+        {
+            winners++;
+            winner = CharacterType.Water;
+        }
+        if (best > 0 && dark == best)
+        {
+            winners++;
+            winner = CharacterType.Dark;
+        }
+        if (best > 0 && light == best)
+        {
+            winners++;
+            winner = CharacterType.Light;
+        }
+        if (winners == 1)
+            return winner;
+
+        uint opaque = fire + grass + water + light + dark;
+        return AttributeFromRgbTotals(bodyR, bodyG, bodyB, opaque);
+    }
+
+    static CharacterType AttributeFromRgbTotals(uint bodyR, uint bodyG, uint bodyB, uint opaquePixels)
+    {
+        if (bodyR > bodyG && bodyR > bodyB)
+            return CharacterType.Fire;
+        if (bodyG > bodyR && bodyG > bodyB)
+            return CharacterType.Grass;
+        if (bodyB > bodyR && bodyB > bodyG)
+            return CharacterType.Water;
+        if (opaquePixels == 0)
+            return CharacterType.None;
+        float averageBrightness = (bodyR + bodyG + bodyB) / (float)(opaquePixels * 3);
+        return averageBrightness > 128f ? CharacterType.Light : CharacterType.Dark;
     }
 
     void SetRepresentativeColors(List<ExistColor> colors)
