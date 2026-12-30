@@ -30,6 +30,7 @@ static class HospitalTests
         failures += SaveRoundTrip();
         failures += OldSave();
         failures += GrantOnce();
+        failures += GrantPair();
         failures += PendingUntilRoom();
         failures += ZeroPixelsReturn();
         failures += CareDoesNotHitNewcomer();
@@ -375,6 +376,22 @@ static class HospitalTests
         failures += Check(!hospital.TryGrantBed("quest-a", 0, null), "duplicate grant");
         failures += Check(hospital.UnlockedBeds == 3, "bed stays 3");
         failures += Check(hospital.TryGrantBed("quest-b", 0, null) && hospital.UnlockedBeds == 4, "another source");
+        return failures;
+    }
+
+    static int GrantPair()
+    {
+        int failures = 0;
+        HospitalState hospital = new HospitalState();
+        failures += Check(hospital.TryGrantBeds(2, 0, null) && hospital.UnlockedBeds == 4, "first pair");
+        failures += Check(hospital.TryGrantBeds(2, 0, null) && hospital.UnlockedBeds == 6, "second pair");
+        failures += Check(hospital.TryGrantBeds(2, 0, null) && hospital.UnlockedBeds == 8, "third pair reaches max");
+        failures += Check(!hospital.TryGrantBeds(2, 0, null) && hospital.UnlockedBeds == 8, "pair past max");
+        HospitalState restored = new HospitalState();
+        restored.EnsureBedsAtLeast(6);
+        failures += Check(restored.UnlockedBeds == 6, "restore purchased beds");
+        restored.EnsureBedsAtLeast(4);
+        failures += Check(restored.UnlockedBeds == 6, "restore does not shrink");
         return failures;
     }
 

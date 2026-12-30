@@ -9215,7 +9215,7 @@ public class ControllerProduction : MonoBehaviour
         Idle.SeedPurchases(
             Slots.IapPlus1, Slots.IapPlus3, Slots.IapPlus5, Slots.IapPlus10,
             Shop.IapSpeed16, Shop.IapPixelPlus1, Shop.IapCharacterPlus1,
-            Shop.IapImportPlus1, Shop.IapBundlePlus1, Shop.IapBundlePlus3); // 枠商品は購入回数を足す
+            Shop.IapImportPlus1, Shop.IapBundlePlus1, Shop.IapBundlePlus3, Shop.IapHospitalPlus2); // 枠商品は購入回数を足す
         Idle.SeedOrbs(ItemCounts);
         if (Idle.LastInputUnixMs <= 0)
             Idle.LastInputUnixMs = HospitalState.NowUnixMs();
@@ -17707,6 +17707,13 @@ public class ControllerProduction : MonoBehaviour
         return CanBuyShopPixelSlots(amount) && CanBuyShopCharacterSlots(amount) && CanBuyShopImportSlots(amount);
     }
 
+    public bool CanBuyShopHospitalSlots()
+    {
+        return Hospital != null && Shop != null
+            && !ShopState.HospitalPlus2SoldOut(Shop.IapHospitalPlus2)
+            && Hospital.UnlockedBeds + ShopState.HospitalPlus2Beds <= HospitalState.MaxBeds;
+    }
+
     public bool TryBuyShopPixelSlots(int amount)
     {
         if (Shop == null || amount != 1 || ShopState.SlotProductSoldOut(Shop.IapPixelPlus1) || !CanBuyShopPixelSlots(1))
@@ -17769,6 +17776,31 @@ public class ControllerProduction : MonoBehaviour
             SaveGame();
             if (ControllerShop != null)
                 ControllerShop.RefreshIfVisible();
+        });
+        return true;
+    }
+
+    public bool TryBuyShopHospitalSlots()
+    {
+        if (!CanBuyShopHospitalSlots())
+            return false;
+        int bought = Shop.IapHospitalPlus2;
+        ShowConfirm(
+            "回復枠＋2\nを ¥500 で購入しますか？\n\n" + ShopState.HospitalPlus2LimitNote(bought),
+            () =>
+        {
+            if (!CanBuyShopHospitalSlots())
+                return;
+            if (!Hospital.TryGrantBeds(ShopState.HospitalPlus2Beds, HospitalState.NowUnixMs(), TryReturnHospitalSpirit))
+                return;
+            Shop.IapHospitalPlus2++;
+            Idle.NotePurchase();
+            ShowCharacterOwnedNum();
+            SaveGame();
+            if (ControllerShop != null)
+                ControllerShop.RefreshIfVisible();
+            if (ControllerHospital != null)
+                ControllerHospital.RefreshIfVisible();
         });
         return true;
     }

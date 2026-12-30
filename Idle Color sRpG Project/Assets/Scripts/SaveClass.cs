@@ -1407,6 +1407,8 @@ public class SaveClass// : MonoBehaviour
         {
             hospital.RemapCharacterIds(id => ShiftCharacterId(id, savedVersion));
             hospital.Repair();
+            if (shop != null)
+                hospital.EnsureBedsAtLeast(HospitalState.InitialBeds + shop.IapHospitalPlus2 * ShopState.HospitalPlus2Beds);
         }
         if (slots != null)
             slots.Clamp();

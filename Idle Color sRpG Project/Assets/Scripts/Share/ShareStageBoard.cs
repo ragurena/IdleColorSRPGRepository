@@ -1060,7 +1060,7 @@ public class ShareStageBoard : MonoBehaviour
         if (cell == null)
             return;
         Image image = cell.GetComponent<Image>();
-        Text label = cell.GetComponentInChildren<Text>();
+        Text label = CellPlusLabel(cell);
         uint id = _cellIds[x, y];
         if (id == 0 || !IsOwnCharacter(ImportedCharacters.Find(id)))
         {
@@ -1072,6 +1072,7 @@ public class ShareStageBoard : MonoBehaviour
                 label.text = "+";
                 label.transform.SetAsLastSibling();
             }
+            ApplyCellStatus(cell, null);
             return;
         }
         CharacterClass character = ImportedCharacters.Find(id);
@@ -1081,6 +1082,96 @@ public class ShareStageBoard : MonoBehaviour
         image.preserveAspect = true;
         if (label != null)
             label.text = "";
+        ApplyCellStatus(cell, character);
+    }
+
+    static Text CellPlusLabel(Button cell)
+    {
+        if (cell == null)
+            return null;
+        Text[] labels = cell.GetComponentsInChildren<Text>(true);
+        for (int i = 0; i < labels.Length; i++)
+        {
+            if (labels[i] != null && labels[i].gameObject.name != "ShareStageStatus" && labels[i].transform.parent == cell.transform)
+                return labels[i];
+        }
+        return null;
+    }
+
+    // 作成マスのキャラ画像の下に、レベルと合成回数を1行で出す。上限は赤字。
+    void ApplyCellStatus(Button cell, CharacterClass character)
+    {
+        if (cell == null)
+            return;
+        Transform existing = cell.transform.Find("ShareStageStatus");
+        if (character == null)
+        {
+            if (existing != null)
+                existing.gameObject.SetActive(false);
+            return;
+        }
+
+        Text label;
+        if (existing == null)
+        {
+            GameObject plate = new GameObject("ShareStageStatus", typeof(RectTransform), typeof(Image));
+            plate.transform.SetParent(cell.transform, false);
+            Image plateImage = plate.GetComponent<Image>();
+            plateImage.sprite = WhiteSprite();
+            plateImage.type = Image.Type.Simple;
+            plateImage.color = new Color(0f, 0f, 0f, 0.62f);
+            plateImage.raycastTarget = false;
+            label = CreateText(plate.transform, "", 26, TextAnchor.MiddleCenter);
+            label.supportRichText = true;
+            label.fontStyle = FontStyle.Bold;
+            existing = plate.transform;
+        }
+        else
+            label = existing.GetComponentInChildren<Text>();
+
+        RectTransform plateRect = existing.GetComponent<RectTransform>();
+        plateRect.anchorMin = new Vector2(0f, 0f);
+        plateRect.anchorMax = new Vector2(1f, 0.16f);
+        plateRect.offsetMin = Vector2.zero;
+        plateRect.offsetMax = Vector2.zero;
+        if (label != null)
+        {
+            Stretch(label.rectTransform);
+            label.rectTransform.offsetMin = new Vector2(4f, 1f);
+            label.rectTransform.offsetMax = new Vector2(-4f, -1f);
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            label.verticalOverflow = VerticalWrapMode.Truncate;
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = 14;
+            label.resizeTextMaxSize = 26;
+            label.text = CellStatusText(character);
+        }
+
+        existing.gameObject.SetActive(true);
+        existing.SetAsLastSibling();
+    }
+
+    string CellStatusText(CharacterClass character)
+    {
+        long level = ToLong(character.Level);
+        if (level < 1)
+            level = 1;
+        long levelCap = 0;
+        BattleBalanceConfig config = _production != null ? _production.GetBattleBalance() : null;
+        if (config != null)
+            levelCap = config.MaxLevel;
+        long fusion = ToLong(character.FusionCount);
+        long fusionCap = FusionBonus.MaxCount;
+        string levelText = UiNumber.LevelText("Lv " + UiNumber.Format(level), level, levelCap);
+        string fusionText = UiNumber.LevelText("合成 " + UiNumber.Format(fusion) + "回", fusion, fusionCap);
+        return levelText + " / " + fusionText;
+    }
+
+    static long ToLong(ulong value)
+    {
+        if (value > (ulong)long.MaxValue)
+            return long.MaxValue;
+        return (long)value;
     }
 
     void CycleBackground()

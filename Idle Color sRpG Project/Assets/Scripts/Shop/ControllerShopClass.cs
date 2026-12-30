@@ -398,7 +398,7 @@ public class ControllerShopClass : MonoBehaviour
     void BuildPaidSection()
     {
         // 見出しと商品は欄の中心基準。高さを足しても上端からの余白が変わらないようにする。
-        const int paidRows = 15;
+        const int paidRows = 16;
         float height = 200f + paidRows * RowHeight + 120f;
         float half = height * 0.5f;
         GameObject section = CreateSection("SectionPaid", height);
@@ -436,6 +436,10 @@ public class ControllerShopClass : MonoBehaviour
             () => _production != null && ShopState.SlotProductSoldOut(_production.Shop.IapBundlePlus3),
             () => _production != null && _production.CanBuyShopBundleSlots(3),
             () => _production != null && _production.TryBuyShopBundleSlots(3));
+        AddPaid(section, ref y, "回復枠＋2", ShopState.HospitalPlus2Yen, FeatureSprite("回復_1024x1024.png"),
+            () => _production != null && ShopState.HospitalPlus2SoldOut(_production.Shop.IapHospitalPlus2),
+            () => _production != null && _production.CanBuyShopHospitalSlots(),
+            () => _production != null && _production.TryBuyShopHospitalSlots());
 
         int[] orbs = { ItemIds.ExpOrb8, ItemIds.ExpOrb16, ItemIds.ExpOrb32, ItemIds.ExpOrb64, ItemIds.ExpOrb128 };
         for (int i = 0; i < orbs.Length; i++)

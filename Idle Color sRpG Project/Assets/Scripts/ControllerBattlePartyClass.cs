@@ -9,6 +9,7 @@ public class ControllerBattlePartyClass : MonoBehaviour
     //マスのボタン名は「ButtonBattlePartyCell」+ x + y (例: ButtonBattlePartyCell13 は x=1, y=3)
     public const string CELL_BUTTON_PREFIX = "ButtonBattlePartyCell";
     public const string PERSON_BUTTON_PREFIX = "ButtonBattlePartyPerson";
+    const string CellStatusName = "PartyStatus";
 
     CharacterClass[] CharactersAll;
     ControllerProduction ControllerProduction;
@@ -324,6 +325,7 @@ public class ControllerBattlePartyClass : MonoBehaviour
                         cellText.text = "+";
                     CatalogNewMark.Apply(cellButton.transform, null);
                     ControllerProduction.RemoveAttributeGlow(cellButton.transform);
+                    ApplyCellStatus(cellButton, null);
                     continue;
                 }
 
@@ -338,6 +340,7 @@ public class ControllerBattlePartyClass : MonoBehaviour
                     ControllerProduction.EnsureOwnedAttributeGlow(cellButton.transform, member);
                 else
                     ControllerProduction.RemoveAttributeGlow(cellButton.transform);
+                ApplyCellStatus(cellButton, member);
                 if (member == null || member.Stats == null || member.Stats[0] == null)
                     continue;
                 memberNum++;
@@ -463,13 +466,107 @@ public class ControllerBattlePartyClass : MonoBehaviour
     {
         if (cellButton == null)
             return null;
-        Text[] labels = cellButton.GetComponentsInChildren<Text>();
+        Text[] labels = cellButton.GetComponentsInChildren<Text>(true);
         for (int i = 0; i < labels.Length; i++)
         {
-            if (labels[i].gameObject.name != "CatalogNewMark")
-                return labels[i];
+            if (labels[i] == null)
+                continue;
+            if (labels[i].gameObject.name == "CatalogNewMark")
+                continue;
+            if (labels[i].transform.parent != null && labels[i].transform.parent.name == CellStatusName)
+                continue;
+            return labels[i];
         }
         return null;
+    }
+
+    // キャラ画像の下に、レベルと合成回数を1行で出す。上限は赤字。
+    void ApplyCellStatus(Button cellButton, CharacterClass character)
+    {
+        if (cellButton == null)
+            return;
+        Transform existing = cellButton.transform.Find(CellStatusName);
+        if (character == null)
+        {
+            if (existing != null)
+                existing.gameObject.SetActive(false);
+            return;
+        }
+
+        Text label;
+        if (existing == null)
+        {
+            GameObject plate = new GameObject(CellStatusName, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            plate.transform.SetParent(cellButton.transform, false);
+            Image plateImage = plate.GetComponent<Image>();
+            plateImage.sprite = WhitePoint();
+            plateImage.type = Image.Type.Simple;
+            plateImage.color = new Color(0f, 0f, 0f, 0.62f);
+            plateImage.raycastTarget = false;
+
+            GameObject textObject = new GameObject("Text", typeof(RectTransform));
+            textObject.transform.SetParent(plate.transform, false);
+            label = textObject.AddComponent<Text>();
+            Text sample = CellLabel(cellButton);
+            label.font = sample != null && sample.font != null ? sample.font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (label.font == null)
+                label.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            label.fontStyle = FontStyle.Bold;
+            label.alignment = TextAnchor.MiddleCenter;
+            label.color = Color.white;
+            label.raycastTarget = false;
+            label.supportRichText = true;
+            existing = plate.transform;
+        }
+        else
+            label = existing.GetComponentInChildren<Text>();
+
+        RectTransform plateRect = existing.GetComponent<RectTransform>();
+        plateRect.anchorMin = new Vector2(0f, 0f);
+        plateRect.anchorMax = new Vector2(1f, 0.16f);
+        plateRect.offsetMin = Vector2.zero;
+        plateRect.offsetMax = Vector2.zero;
+        if (label != null)
+        {
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            label.verticalOverflow = VerticalWrapMode.Truncate;
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = 14;
+            label.resizeTextMaxSize = 26;
+            label.fontSize = 26;
+            RectTransform textRect = label.rectTransform;
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+            textRect.offsetMin = new Vector2(4f, 1f);
+            textRect.offsetMax = new Vector2(-4f, -1f);
+            label.text = CellStatusText(character);
+        }
+
+        existing.gameObject.SetActive(true);
+        existing.SetAsLastSibling();
+    }
+
+    string CellStatusText(CharacterClass character)
+    {
+        long level = ToLong(character.Level);
+        if (level < 1)
+            level = 1;
+        long levelCap = 0;
+        BattleBalanceConfig config = ControllerProduction != null ? ControllerProduction.GetBattleBalance() : null;
+        if (config != null)
+            levelCap = config.MaxLevel;
+        long fusion = ToLong(character.FusionCount);
+        long fusionCap = FusionBonus.MaxCount;
+        string levelText = UiNumber.LevelText("Lv " + UiNumber.Format(level), level, levelCap);
+        string fusionText = UiNumber.LevelText("合成 " + UiNumber.Format(fusion) + "回", fusion, fusionCap);
+        return levelText + " / " + fusionText;
+    }
+
+    static long ToLong(ulong value)
+    {
+        if (value > (ulong)long.MaxValue)
+            return long.MaxValue;
+        return (long)value;
     }
 
     Sprite CreateCharacterSprite(uint argCharacterId)

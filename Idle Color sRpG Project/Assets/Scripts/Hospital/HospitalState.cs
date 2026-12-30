@@ -585,6 +585,32 @@ public sealed class HospitalState
         return true;
     }
 
+    public bool TryGrantBeds(int amount, long nowMs, Func<uint, bool> tryReturn)
+    {
+        if (amount < 1)
+            return false;
+        if (UnlockedBeds > MaxBeds - amount)
+            return false;
+        UnlockedBeds += amount;
+        if (nowMs < 0)
+            nowMs = 0;
+        FillEmptyBeds(nowMs);
+        CatchUp(nowMs, tryReturn);
+        return true;
+    }
+
+    public void EnsureBedsAtLeast(int beds)
+    {
+        if (beds < UnlockedBeds)
+            return;
+        if (beds > MaxBeds)
+            beds = MaxBeds;
+        if (beds <= UnlockedBeds)
+            return;
+        UnlockedBeds = beds;
+        FillEmptyBeds(NowUnixMs());
+    }
+
     public void RemapCharacterIds(Func<uint, uint> map)
     {
         if (map == null)

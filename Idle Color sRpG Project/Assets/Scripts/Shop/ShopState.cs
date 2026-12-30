@@ -7,6 +7,9 @@ public sealed class ShopState
 {
     public const int DailyCycleDays = 7;
     public const int SlotProductBuyMax = 10;
+    public const int HospitalPlus2BuyMax = 2;
+    public const int HospitalPlus2Beds = 2;
+    public const int HospitalPlus2Yen = 500;
     public const int GachaTicket1Yen = 100;
     public const int GachaTicket6Yen = 500;
     public const int GachaTicket15Yen = 1000;
@@ -35,6 +38,7 @@ public sealed class ShopState
     public int IapImportPlus1;
     public int IapBundlePlus1;
     public int IapBundlePlus3;
+    public int IapHospitalPlus2;
 
     public static bool SlotProductSoldOut(int bought)
     {
@@ -50,6 +54,20 @@ public sealed class ShopState
         return "※この商品は10回まで購入可能です（" + bought.ToString() + " / " + SlotProductBuyMax.ToString() + "）";
     }
 
+    public static bool HospitalPlus2SoldOut(int bought)
+    {
+        return bought >= HospitalPlus2BuyMax;
+    }
+
+    public static string HospitalPlus2LimitNote(int bought)
+    {
+        if (bought < 0)
+            bought = 0;
+        if (bought > HospitalPlus2BuyMax)
+            bought = HospitalPlus2BuyMax;
+        return "※この商品は2回まで購入可能です（" + bought.ToString() + " / " + HospitalPlus2BuyMax.ToString() + "）";
+    }
+
     public void Clear()
     {
         LoginTotalDays = 0;
@@ -63,6 +81,7 @@ public sealed class ShopState
         IapImportPlus1 = 0;
         IapBundlePlus1 = 0;
         IapBundlePlus3 = 0;
+        IapHospitalPlus2 = 0;
     }
 
     public static string Today()
@@ -248,6 +267,7 @@ public sealed class ShopState
         sw.WriteLine("ShopIapImportPlus1," + IapImportPlus1.ToString(CultureInfo.InvariantCulture));
         sw.WriteLine("ShopIapBundlePlus1," + IapBundlePlus1.ToString(CultureInfo.InvariantCulture));
         sw.WriteLine("ShopIapBundlePlus3," + IapBundlePlus3.ToString(CultureInfo.InvariantCulture));
+        sw.WriteLine("ShopIapHospitalPlus2," + IapHospitalPlus2.ToString(CultureInfo.InvariantCulture));
     }
 
     public bool TryRead(string key, string value)
@@ -313,6 +333,11 @@ public sealed class ShopState
             IapBundlePlus3 = ReadSlotBuyCount(value);
             return true;
         }
+        if (key == "ShopIapHospitalPlus2")
+        {
+            IapHospitalPlus2 = ReadHospitalBuyCount(value);
+            return true;
+        }
         return false;
     }
 
@@ -327,6 +352,14 @@ public sealed class ShopState
             return 0;
         if (count > SlotProductBuyMax)
             return SlotProductBuyMax;
+        return count;
+    }
+
+    static int ReadHospitalBuyCount(string value)
+    {
+        int count = ReadSlotBuyCount(value);
+        if (count > HospitalPlus2BuyMax)
+            return HospitalPlus2BuyMax;
         return count;
     }
 

@@ -259,7 +259,7 @@ public sealed class IdleRewardState
     public int SeedPurchases(
         bool plus1, bool plus3, bool plus5, bool plus10,
         bool speed16 = false, int pixel1 = 0, int character1 = 0,
-        int import1 = 0, int bundle1 = 0, int bundle3 = 0)
+        int import1 = 0, int bundle1 = 0, int bundle3 = 0, int hospital2 = 0)
     {
         if (HasPurchaseCount)
             return PurchaseSuccessCount > int.MaxValue ? int.MaxValue : (int)PurchaseSuccessCount;
@@ -279,6 +279,7 @@ public sealed class IdleRewardState
         count = AddPurchaseSeed(count, import1);
         count = AddPurchaseSeed(count, bundle1);
         count = AddPurchaseSeed(count, bundle3);
+        count = AddPurchaseSeed(count, hospital2);
         PurchaseSuccessCount = count;
         HasPurchaseCount = true;
         return count;
