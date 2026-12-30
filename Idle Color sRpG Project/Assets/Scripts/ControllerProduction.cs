@@ -11,6 +11,7 @@ using UnityEngine.UI;
 using System.IO;
 
 using UnityEngine.Networking;
+using UnityEngine.SceneManagement;
 
 public enum Trigger {User, Update};
 
@@ -139,6 +140,34 @@ public class ControllerProduction : MonoBehaviour
     CanvasGroup AdFailNoticeGroup;
     Text _adFailNoticeText;
     float _adFailNoticeLeft;
+
+    static ControllerProduction _productionUiOwner;
+    bool _productionUiCacheValid;
+    bool _productionUiCacheHasPixelList;
+    bool _productionUiCacheHasCharacterList;
+    readonly GameObject[] _pixelProductionRows = new GameObject[Constants.PRODUCTION_SLOT_MAX + 1];
+    readonly Button[] _pixelWorkerButtons = new Button[Constants.PRODUCTION_SLOT_MAX + 1];
+    readonly Button[] _pixelSkillBarButtons = new Button[Constants.PRODUCTION_SLOT_MAX + 1];
+    readonly List<GameObject>[] _pixelProductionRowMatches = new List<GameObject>[Constants.PRODUCTION_SLOT_MAX + 1];
+    readonly Button[] _characterWorkerButtons = new Button[Constants.PRODUCTION_SLOT_MAX + 1];
+    readonly int[] _characterViewIndices = new int[Constants.PRODUCTION_SLOT_MAX + 1];
+    readonly RawImage[] _characterProgressImages = new RawImage[Constants.PRODUCTION_SLOT_MAX + 1];
+    readonly Transform[] _characterConsumeContents = new Transform[Constants.PRODUCTION_SLOT_MAX + 1];
+    readonly Transform[] _characterConsumeScrollViews = new Transform[Constants.PRODUCTION_SLOT_MAX + 1];
+    readonly Transform[] _characterSpeedUpButtons = new Transform[Constants.PRODUCTION_SLOT_MAX + 1];
+    readonly Transform[] _characterSpeedDownButtons = new Transform[Constants.PRODUCTION_SLOT_MAX + 1];
+    readonly bool[] _characterConsumeTapWired = new bool[Constants.PRODUCTION_SLOT_MAX + 1];
+    int _characterViewCount;
+    readonly Dictionary<string, List<Button>> _namedButtons = new Dictionary<string, List<Button>>();
+    readonly Dictionary<int, Text[]> _consumePixelRowTexts = new Dictionary<int, Text[]>();
+    readonly Dictionary<int, PixelListCardStyle> _pixelListCardStyles = new Dictionary<int, PixelListCardStyle>();
+
+    struct PixelListCardStyle
+    {
+        public GameObject Card;
+        public Image Chip;
+        public Color Color;
+    }
 
     CharacterClass[] CharactersAll = new CharacterClass[Constants.CHARACTERS_ALL_NUM + 1];
 
@@ -354,12 +383,19 @@ public class ControllerProduction : MonoBehaviour
 
     void Awake()
     {
+        _productionUiOwner = this;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         LogCurPixelsAllocation();
 #endif
         if (StartBackground == null)
             StartBackground = Resources.Load<Sprite>("StartBackground");
         _startScreen = StartScreen.Open(StartBackground);
+    }
+
+    void OnDestroy()
+    {
+        if (_productionUiOwner == this)
+            _productionUiOwner = null;
     }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -11646,19 +11682,10 @@ public class ControllerProduction : MonoBehaviour
 
     Button CharacterWorkerButton(int index)
     {
-        GameObject list = GameObject.Find("ContentCharacterProductionList");
-        if (list == null)
+        if (index < 1 || index > Constants.PRODUCTION_SLOT_MAX)
             return null;
-        Transform row = list.transform.Find("PrefabOneCharacterProduction" + index.ToString("00"));
-        if (row == null)
-            return null;
-        Button[] buttons = row.GetComponentsInChildren<Button>(true);
-        for (int i = 0; i < buttons.Length; i++)
-        {
-            if (buttons[i].name.Contains("ButtonCharacterProductionCharacter"))
-                return buttons[i];
-        }
-        return null;
+        EnsureProductionUiCache();
+        return _characterWorkerButtons[index];
     }
 
     bool PixelWorkerBodyMoves(int index)
@@ -11668,16 +11695,10 @@ public class ControllerProduction : MonoBehaviour
 
     Button PixelWorkerButton(int index)
     {
-        GameObject row = PixelProductionRow(index);
-        if (row == null)
+        if (index < 1 || index > Constants.PRODUCTION_SLOT_MAX)
             return null;
-        Button[] buttons = row.GetComponentsInChildren<Button>(true);
-        for (int i = 0; i < buttons.Length; i++)
-        {
-            if (buttons[i].name.Contains("ButtonPixelProductionCharacter"))
-                return buttons[i];
-        }
-        return null;
+        EnsureProductionUiCache();
+        return _pixelWorkerButtons[index];
     }
 
     bool PixelWorkerAssigned(int index)
@@ -11748,18 +11769,15 @@ public class ControllerProduction : MonoBehaviour
         SyncNamedPersonSkillBar("ButtonBProductionHelpCharacter1");
         SyncNamedPersonSkillBar("ButtonBProductionHelpCharacter2");
         SyncNamedPersonSkillBar("ButtonBProductionHelpCharacter3");
-        GameObject pixelList = GameObject.Find("ContentPixelProductionList");
-        if (pixelList != null)
+        EnsureProductionUiCache();
+        for (int i = 1; i <= Slots.PixelSlots; i++)
         {
-            for (int i = 1; i <= Slots.PixelSlots; i++)
-            {
-                Transform row = pixelList.transform.Find("PrefabOnePixelProduction" + i.ToString("00"));
-                if (row == null)
-                    continue;
-                Button[] buttons = row.GetComponentsInChildren<Button>();
-                if (buttons.Length > 0)
-                    SyncPersonSkillBar(buttons[0]);
-            }
+            if (i > Constants.PRODUCTION_SLOT_MAX)
+                break;
+            Button button = _pixelSkillBarButtons[i];
+            if (button == null)
+                continue;
+            SyncPersonSkillBar(button);
         }
         for (int i = 1; i <= Slots.CharacterSlots; i++)
             SyncNamedPersonSkillBar("ButtonCharacterProductionCharacter" + i.ToString("00"));
@@ -12190,6 +12208,20 @@ public class ControllerProduction : MonoBehaviour
     {
         if (card == null)
             return;
+
+        int id = card.GetInstanceID();
+        PixelListCardStyle cached;
+        if (_pixelListCardStyles.TryGetValue(id, out cached) && cached.Card == card && cached.Chip != null)
+        {
+            if (cached.Color == cached.Chip.color)
+                return;
+            ShowPixelColorHalo(cached.Chip.transform);
+            ApplyPixelColorInkFrame(cached.Chip.transform, PixelColorInk(cached.Chip.color));
+            cached.Color = cached.Chip.color;
+            _pixelListCardStyles[id] = cached;
+            return;
+        }
+
         PaintPixelListPlate(card);
         Transform swatch = card.transform.Find("ImagePixelColor");
         if (swatch == null)
@@ -12209,6 +12241,31 @@ public class ControllerProduction : MonoBehaviour
         StylePixelListNumber(FindPixelListText(card.transform, "TextPixelNumG"), 1);
         StylePixelListNumber(FindPixelListText(card.transform, "TextPixelNumB"), 2);
         StylePixelListNumber(FindPixelListText(card.transform, "TextPixelNum"), -1);
+
+        PrunePixelListCardStyles();
+        cached.Card = card;
+        cached.Chip = chip;
+        cached.Color = chip.color;
+        _pixelListCardStyles[id] = cached;
+    }
+
+    void PrunePixelListCardStyles()
+    {
+        if (_pixelListCardStyles.Count == 0)
+            return;
+        List<int> dead = null;
+        foreach (KeyValuePair<int, PixelListCardStyle> pair in _pixelListCardStyles)
+        {
+            if (pair.Value.Card != null && pair.Value.Chip != null)
+                continue;
+            if (dead == null)
+                dead = new List<int>();
+            dead.Add(pair.Key);
+        }
+        if (dead == null)
+            return;
+        for (int i = 0; i < dead.Count; i++)
+            _pixelListCardStyles.Remove(dead[i]);
     }
 
     static Text FindPixelListText(Transform card, string name)
@@ -12252,23 +12309,24 @@ public class ControllerProduction : MonoBehaviour
     }
     GameObject PixelProductionRow(int argIndex)
     {
-        GameObject list = GameObject.Find("ContentPixelProductionList");
-        if (list == null)
+        if (argIndex < 1 || argIndex > Constants.PRODUCTION_SLOT_MAX)
             return null;
-        Transform row = list.transform.Find("PrefabOnePixelProduction" + argIndex.ToString("00"));
-        return row != null ? row.gameObject : null;
+        EnsureProductionUiCache();
+        return _pixelProductionRows[argIndex];
     }
 
     public void UpdateCharacterPixelProduction(int argIndex)
     {
-        string rowName = "PrefabOnePixelProduction" + argIndex.ToString("00");
-        GameObject[] objects = Resources.FindObjectsOfTypeAll<GameObject>();
-        for (int i = 0; i < objects.Length; i++)
+        if (argIndex < 1 || argIndex > Constants.PRODUCTION_SLOT_MAX)
+            return;
+        EnsureProductionUiCache();
+        List<GameObject> rows = _pixelProductionRowMatches[argIndex];
+        if (rows == null)
+            return;
+        for (int i = 0; i < rows.Count; i++)
         {
-            GameObject content = objects[i];
-            if (content == null || !content.scene.IsValid())
-                continue;
-            if (content.name != rowName && !content.name.StartsWith(rowName + " ", System.StringComparison.Ordinal))
+            GameObject content = rows[i];
+            if (content == null)
                 continue;
             PaintPixelProductionCharacter(content, argIndex);
         }
@@ -13814,41 +13872,16 @@ public class ControllerProduction : MonoBehaviour
 
     void ForEachProductionCharacterView(Action<int, RawImage, Transform> visit)
     {
-        GameObject productionList = null;
-        GameObject[] taggedObjects = GameObject.FindGameObjectsWithTag("CharacterProduction");
-        foreach (GameObject taggedObject in taggedObjects)
-        {
-            if (taggedObject.name.Equals("ContentCharacterProductionList"))
-            {
-                productionList = taggedObject;
-                break;
-            }
-        }
-        if (productionList == null)
+        if (visit == null)
             return;
-
-        foreach (Transform slot in productionList.transform)
+        EnsureProductionUiCache();
+        for (int i = 0; i < _characterViewCount; i++)
         {
-            RawImage progressImage = null;
-            Transform consumeContent = null;
-            int productionIndex = -1;
-            foreach (Transform child in slot)
-            {
-                if (child.name.Contains("RawImageCharacterProduction"))
-                {
-                    productionIndex = ProductionSlotIndex(child.name);
-                    progressImage = child.GetComponent<RawImage>();
-                }
-                if (child.name.Contains("ScrollViewConsumePixel"))
-                {
-                    if (productionIndex < 0)
-                        productionIndex = ProductionSlotIndex(child.name);
-                    consumeContent = FindConsumePixelContent(child);
-                }
-            }
-            if (productionIndex < 0)
+            RawImage progressImage = _characterProgressImages[i];
+            Transform consumeContent = _characterConsumeContents[i];
+            if (progressImage == null && consumeContent == null)
                 continue;
-            visit(productionIndex, progressImage, consumeContent);
+            visit(_characterViewIndices[i], progressImage, consumeContent);
         }
     }
 
@@ -13942,6 +13975,7 @@ public class ControllerProduction : MonoBehaviour
         if (pixels == null)
             return;
         SortConsumePixelList(pixels);
+        bool rowsRebuilt = false;
         if (content.childCount != pixels.Count)
         {
             for (int i = content.childCount - 1; i >= 0; i--)
@@ -13959,6 +13993,7 @@ public class ControllerProduction : MonoBehaviour
                 GameObject row = Instantiate(prefab, content);
                 ApplyConsumePixelRow(row, pixels[i]);
             }
+            rowsRebuilt = true;
         }
         else
         {
@@ -13971,20 +14006,63 @@ public class ControllerProduction : MonoBehaviour
             }
         }
 
-        Transform scrollView = content;
+        int viewIndex = FindCharacterConsumeViewIndex(content);
+        Transform scrollView = null;
+        Transform left = null;
+        Transform right = null;
+        if (viewIndex >= 0)
+        {
+            scrollView = _characterConsumeScrollViews[viewIndex];
+            left = _characterSpeedUpButtons[viewIndex];
+            right = _characterSpeedDownButtons[viewIndex];
+            if (scrollView == null || (left == null && right == null))
+            {
+                ResolveConsumeSpeedUi(content, out scrollView, out left, out right);
+                _characterConsumeScrollViews[viewIndex] = scrollView;
+                _characterSpeedUpButtons[viewIndex] = left;
+                _characterSpeedDownButtons[viewIndex] = right;
+                _characterConsumeTapWired[viewIndex] = false;
+            }
+            if (!rowsRebuilt && _characterConsumeTapWired[viewIndex] && scrollView != null)
+                return;
+        }
+        else
+            ResolveConsumeSpeedUi(content, out scrollView, out left, out right);
+
+        if (scrollView == null)
+            return;
+        Button source = left != null ? left.GetComponent<Button>() : right != null ? right.GetComponent<Button>() : null;
+        EnsureCharacterSpeedScrollTap(scrollView, source);
+        if (viewIndex >= 0 && source != null)
+            _characterConsumeTapWired[viewIndex] = true;
+    }
+
+    int FindCharacterConsumeViewIndex(Transform content)
+    {
+        if (content == null)
+            return -1;
+        for (int i = 0; i < _characterViewCount; i++)
+        {
+            if (_characterConsumeContents[i] == content)
+                return i;
+        }
+        return -1;
+    }
+
+    static void ResolveConsumeSpeedUi(Transform content, out Transform scrollView, out Transform left, out Transform right)
+    {
+        scrollView = content;
         while (scrollView != null && !scrollView.name.Contains("ScrollViewConsumePixel"))
             scrollView = scrollView.parent;
+        left = null;
+        right = null;
         if (scrollView == null)
             return;
         Transform productionRow = scrollView.parent;
-        Button source = null;
-        if (productionRow != null)
-        {
-            Transform left = FindPixelSpeedButton(productionRow, "ButtonSpeedUpCharacterProductionLeft");
-            Transform right = FindPixelSpeedButton(productionRow, "ButtonSpeedUpCharacterProductionRight");
-            source = left != null ? left.GetComponent<Button>() : right != null ? right.GetComponent<Button>() : null;
-        }
-        EnsureCharacterSpeedScrollTap(scrollView, source);
+        if (productionRow == null)
+            return;
+        left = FindPixelSpeedButton(productionRow, "ButtonSpeedUpCharacterProductionLeft");
+        right = FindPixelSpeedButton(productionRow, "ButtonSpeedUpCharacterProductionRight");
     }
 
     List<ConsumePixelClass> EnsureConsumePixelList(int productionIndex)
@@ -14003,7 +14081,19 @@ public class ControllerProduction : MonoBehaviour
     {
         if (pixels == null || pixels.Count < 2)
             return;
+        if (ConsumePixelListIsSorted(pixels))
+            return;
         pixels.Sort(CompareConsumePixelOrder);
+    }
+
+    static bool ConsumePixelListIsSorted(List<ConsumePixelClass> pixels)
+    {
+        for (int i = 1; i < pixels.Count; i++)
+        {
+            if (CompareConsumePixelOrder(pixels[i - 1], pixels[i]) > 0)
+                return false;
+        }
+        return true;
     }
 
     static int CompareConsumePixelOrder(ConsumePixelClass a, ConsumePixelClass b)
@@ -14042,7 +14132,7 @@ public class ControllerProduction : MonoBehaviour
         Image swatch = swatchTransform != null ? swatchTransform.GetComponent<Image>() : null;
         if (swatch != null && swatch.color != consumePixel.PixelColor)
             swatch.color = consumePixel.PixelColor;
-        Text[] texts = row.GetComponentsInChildren<Text>();
+        Text[] texts = ConsumePixelRowTexts(row);
         string rText = ColorByte(consumePixel.PixelColor.r).ToString();
         string gText = ColorByte(consumePixel.PixelColor.g).ToString();
         string bText = ColorByte(consumePixel.PixelColor.b).ToString();
@@ -14069,6 +14159,45 @@ public class ControllerProduction : MonoBehaviour
         }
         else
             StylePixelListNumber(progressText, -1);
+    }
+
+    Text[] ConsumePixelRowTexts(GameObject row)
+    {
+        int id = row.GetInstanceID();
+        Text[] texts;
+        if (_consumePixelRowTexts.TryGetValue(id, out texts) && ConsumePixelRowTextsAlive(texts))
+            return texts;
+
+        texts = row.GetComponentsInChildren<Text>();
+        PruneConsumePixelRowTexts();
+        _consumePixelRowTexts[id] = texts;
+        return texts;
+    }
+
+    static bool ConsumePixelRowTextsAlive(Text[] texts)
+    {
+        if (texts == null || texts.Length < 6)
+            return false;
+        return texts[0] != null && texts[2] != null && texts[4] != null && texts[5] != null;
+    }
+
+    void PruneConsumePixelRowTexts()
+    {
+        if (_consumePixelRowTexts.Count == 0)
+            return;
+        List<int> dead = null;
+        foreach (KeyValuePair<int, Text[]> pair in _consumePixelRowTexts)
+        {
+            if (ConsumePixelRowTextsAlive(pair.Value))
+                continue;
+            if (dead == null)
+                dead = new List<int>();
+            dead.Add(pair.Key);
+        }
+        if (dead == null)
+            return;
+        for (int i = 0; i < dead.Count; i++)
+            _consumePixelRowTexts.Remove(dead[i]);
     }
 
     // 所持一覧の顔に、生産の透かしと、作っている対象を乗せる。
@@ -15159,17 +15288,288 @@ public class ControllerProduction : MonoBehaviour
     {
         if (string.IsNullOrEmpty(buttonName) || action == null)
             return;
+        ControllerProduction owner = _productionUiOwner;
+        if (owner != null)
+        {
+            owner.EnsureProductionUiCache();
+            owner.VisitNamedButtons(buttonName, action);
+            return;
+        }
         Button[] buttons = Resources.FindObjectsOfTypeAll<Button>();
         for (int i = 0; i < buttons.Length; i++)
         {
             Button button = buttons[i];
             if (button == null || !button.gameObject.scene.IsValid())
                 continue;
-            string name = button.name;
-            if (name != buttonName && !name.StartsWith(buttonName + " ", System.StringComparison.Ordinal))
+            if (!NamedButtonMatches(button.name, buttonName))
                 continue;
             action(button);
         }
+    }
+
+    void VisitNamedButtons(string buttonName, System.Action<Button> action)
+    {
+        List<Button> buttons;
+        if (!_namedButtons.TryGetValue(buttonName, out buttons) || buttons == null)
+            return;
+        for (int i = 0; i < buttons.Count; i++)
+        {
+            Button button = buttons[i];
+            if (button == null)
+                continue;
+            action(button);
+        }
+    }
+
+    static bool NamedButtonMatches(string name, string buttonName)
+    {
+        return name == buttonName || name.StartsWith(buttonName + " ", System.StringComparison.Ordinal);
+    }
+
+    void InvalidateProductionUiCache()
+    {
+        _productionUiCacheValid = false;
+    }
+
+    void EnsureProductionUiCache()
+    {
+        if (_productionUiCacheValid)
+            return;
+        RebuildProductionUiCache();
+    }
+
+    void RebuildProductionUiCache()
+    {
+        _productionUiCacheValid = false;
+        for (int i = 0; i <= Constants.PRODUCTION_SLOT_MAX; i++)
+        {
+            _pixelProductionRows[i] = null;
+            _pixelWorkerButtons[i] = null;
+            _pixelSkillBarButtons[i] = null;
+            _characterWorkerButtons[i] = null;
+            _characterConsumeScrollViews[i] = null;
+            _characterSpeedUpButtons[i] = null;
+            _characterSpeedDownButtons[i] = null;
+            _characterConsumeTapWired[i] = false;
+            if (_pixelProductionRowMatches[i] != null)
+                _pixelProductionRowMatches[i].Clear();
+        }
+        _characterViewCount = 0;
+        _namedButtons.Clear();
+
+        GameObject pixelListObject = GameObject.Find("ContentPixelProductionList");
+        Transform pixelList = pixelListObject != null ? pixelListObject.transform : null;
+        _productionUiCacheHasPixelList = pixelList != null;
+        if (pixelList != null)
+            CachePixelProductionRows(pixelList);
+
+        GameObject characterListObject = GameObject.Find("ContentCharacterProductionList");
+        Transform characterList = characterListObject != null ? characterListObject.transform : null;
+        _productionUiCacheHasCharacterList = characterList != null;
+        if (characterList != null)
+            CacheCharacterProductionRows(characterList);
+
+        CacheNamedButtons();
+        _productionUiCacheValid = true;
+    }
+
+    void CachePixelProductionRows(Transform pixelList)
+    {
+        for (int i = 0; i < pixelList.childCount; i++)
+        {
+            Transform child = pixelList.GetChild(i);
+            if (child == null)
+                continue;
+            string rowName = child.name;
+            if (!rowName.StartsWith("PrefabOnePixelProduction", System.StringComparison.Ordinal))
+                continue;
+            int index = CachedProductionRowIndex(rowName);
+            if (index < 1 || index > Constants.PRODUCTION_SLOT_MAX)
+                continue;
+            if (_pixelProductionRows[index] == null && rowName == "PrefabOnePixelProduction" + index.ToString("00"))
+            {
+                _pixelProductionRows[index] = child.gameObject;
+                _pixelSkillBarButtons[index] = FirstButtonInChildren(child);
+            }
+            if (_pixelWorkerButtons[index] == null)
+                _pixelWorkerButtons[index] = FindNamedWorkerButton(child, "ButtonPixelProductionCharacter");
+            AddPixelProductionRowMatch(index, child.gameObject);
+        }
+
+        Scene scene = gameObject.scene;
+        if (!scene.IsValid())
+            return;
+        GameObject[] roots = scene.GetRootGameObjects();
+        for (int r = 0; r < roots.Length; r++)
+        {
+            Transform[] nodes = roots[r].GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                Transform node = nodes[i];
+                if (node == null)
+                    continue;
+                string rowName = node.name;
+                if (!rowName.StartsWith("PrefabOnePixelProduction", System.StringComparison.Ordinal))
+                    continue;
+                int index = CachedProductionRowIndex(rowName);
+                if (index < 1 || index > Constants.PRODUCTION_SLOT_MAX)
+                    continue;
+                string exact = "PrefabOnePixelProduction" + index.ToString("00");
+                if (rowName != exact && !rowName.StartsWith(exact + " ", System.StringComparison.Ordinal))
+                    continue;
+                if (_pixelProductionRows[index] == null && rowName == exact)
+                    _pixelProductionRows[index] = node.gameObject;
+                AddPixelProductionRowMatch(index, node.gameObject);
+            }
+        }
+    }
+
+    void AddPixelProductionRowMatch(int index, GameObject row)
+    {
+        if (row == null)
+            return;
+        List<GameObject> matches = _pixelProductionRowMatches[index];
+        if (matches == null)
+        {
+            matches = new List<GameObject>();
+            _pixelProductionRowMatches[index] = matches;
+        }
+        for (int i = 0; i < matches.Count; i++)
+        {
+            if (matches[i] == row)
+                return;
+        }
+        matches.Add(row);
+    }
+
+    void CacheCharacterProductionRows(Transform characterList)
+    {
+        foreach (Transform slot in characterList)
+        {
+            if (slot == null)
+                continue;
+            if (slot.name.StartsWith("PrefabOneCharacterProduction", System.StringComparison.Ordinal))
+            {
+                int slotIndex = CachedProductionRowIndex(slot.name);
+                if (slotIndex >= 1 && slotIndex <= Constants.PRODUCTION_SLOT_MAX && _characterWorkerButtons[slotIndex] == null)
+                    _characterWorkerButtons[slotIndex] = FindNamedWorkerButton(slot, "ButtonCharacterProductionCharacter");
+            }
+            RawImage progressImage = null;
+            Transform consumeContent = null;
+            Transform consumeScrollView = null;
+            int productionIndex = -1;
+            foreach (Transform child in slot)
+            {
+                if (child.name.Contains("RawImageCharacterProduction"))
+                {
+                    productionIndex = ProductionSlotIndex(child.name);
+                    progressImage = child.GetComponent<RawImage>();
+                }
+                if (child.name.Contains("ScrollViewConsumePixel"))
+                {
+                    if (productionIndex < 0)
+                        productionIndex = ProductionSlotIndex(child.name);
+                    consumeScrollView = child;
+                    consumeContent = FindConsumePixelContent(child);
+                }
+            }
+            if (productionIndex >= 1 && productionIndex <= Constants.PRODUCTION_SLOT_MAX)
+            {
+                if (_characterWorkerButtons[productionIndex] == null)
+                    _characterWorkerButtons[productionIndex] = FindNamedWorkerButton(slot, "ButtonCharacterProductionCharacter");
+            }
+            if (productionIndex < 0)
+                continue;
+            if (_characterViewCount >= _characterViewIndices.Length)
+                continue;
+            _characterViewIndices[_characterViewCount] = productionIndex;
+            _characterProgressImages[_characterViewCount] = progressImage;
+            _characterConsumeContents[_characterViewCount] = consumeContent;
+            _characterConsumeScrollViews[_characterViewCount] = consumeScrollView;
+            _characterSpeedUpButtons[_characterViewCount] = FindPixelSpeedButton(slot, "ButtonSpeedUpCharacterProductionLeft");
+            _characterSpeedDownButtons[_characterViewCount] = FindPixelSpeedButton(slot, "ButtonSpeedUpCharacterProductionRight");
+            _characterConsumeTapWired[_characterViewCount] = false;
+            _characterViewCount++;
+        }
+    }
+
+    static int CachedProductionRowIndex(string name)
+    {
+        if (string.IsNullOrEmpty(name))
+            return -1;
+        int space = name.IndexOf(' ');
+        if (space > 0)
+            name = name.Substring(0, space);
+        return ProductionSlotIndex(name);
+    }
+
+    static Button FirstButtonInChildren(Transform row)
+    {
+        if (row == null)
+            return null;
+        Button[] buttons = row.GetComponentsInChildren<Button>();
+        if (buttons == null || buttons.Length == 0)
+            return null;
+        return buttons[0];
+    }
+
+    static Button FindNamedWorkerButton(Transform row, string namePart)
+    {
+        if (row == null)
+            return null;
+        Button[] buttons = row.GetComponentsInChildren<Button>(true);
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            if (buttons[i] != null && buttons[i].name.Contains(namePart))
+                return buttons[i];
+        }
+        return null;
+    }
+
+    void CacheNamedButtons()
+    {
+        Scene scene = gameObject.scene;
+        if (!scene.IsValid())
+            return;
+        GameObject[] roots = scene.GetRootGameObjects();
+        for (int r = 0; r < roots.Length; r++)
+        {
+            Button[] buttons = roots[r].GetComponentsInChildren<Button>(true);
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                Button button = buttons[i];
+                if (button == null || !button.gameObject.scene.IsValid())
+                    continue;
+                RememberNamedButton(button);
+            }
+        }
+    }
+
+    void RememberNamedButton(Button button)
+    {
+        string name = button.name;
+        AddNamedButton(name, button);
+        int space = name.IndexOf(' ');
+        if (space > 0)
+            AddNamedButton(name.Substring(0, space), button);
+    }
+
+    void AddNamedButton(string key, Button button)
+    {
+        if (string.IsNullOrEmpty(key) || button == null)
+            return;
+        List<Button> list;
+        if (!_namedButtons.TryGetValue(key, out list) || list == null)
+        {
+            list = new List<Button>();
+            _namedButtons[key] = list;
+        }
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list[i] == button)
+                return;
+        }
+        list.Add(button);
     }
 
     public static void PaintPerson(Button button, PersonClass person)
@@ -18064,6 +18464,7 @@ public class ControllerProduction : MonoBehaviour
             ApplySlotRowVisibility(characterList, "PrefabOneCharacterProduction", Slots.CharacterSlots);
             EnsureAdSlotButton(characterList, "ButtonAdUnlockCharacterSlot", false);
         }
+        RefreshProductionUiCacheIfRowsMissing(pixelList, characterList);
     }
 
     static void ApplySlotRowVisibility(Transform list, string rowPrefix, int count)
@@ -18097,7 +18498,21 @@ public class ControllerProduction : MonoBehaviour
             RenameSlotTree(clone.transform, "01", suffix);
             RetargetSlotButtons(clone.transform);
             StripCopiedSlotRuntime(clone.transform);
+            InvalidateProductionUiCache();
         }
+    }
+
+    void RefreshProductionUiCacheIfRowsMissing(Transform pixelList, Transform characterList)
+    {
+        if (!_productionUiCacheValid)
+            return;
+        if (pixelList != null && !_productionUiCacheHasPixelList)
+        {
+            InvalidateProductionUiCache();
+            return;
+        }
+        if (characterList != null && !_productionUiCacheHasCharacterList)
+            InvalidateProductionUiCache();
     }
 
     // 1行目を複製すると、今ついている担当の絵とオーラまで付いてくる。新しい枠は空なので外す。
@@ -18235,6 +18650,7 @@ public class ControllerProduction : MonoBehaviour
             else
                 button.onClick.AddListener(PushButtonAdCharacterSlot);
             GameAudio.BindUi(button);
+            InvalidateProductionUiCache();
 
             GameObject textObject = new GameObject("Text", typeof(RectTransform));
             textObject.transform.SetParent(buttonObject.transform, false);
