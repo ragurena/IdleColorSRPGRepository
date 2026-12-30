@@ -9,6 +9,8 @@
   <ItemGroup>
     <Compile Include="..\Idle Color sRpG Project\Assets\Scripts\Share\ShareStageRules.cs" />
     <Compile Include="..\Idle Color sRpG Project\Assets\Scripts\Share\PiquaCodec.cs" />
+    <Compile Include="..\Idle Color sRpG Project\Assets\Scripts\Share\PiquaPng.cs" />
     <Compile Include="Program.cs" />
+    <Compile Include="Stubs.cs" />
   </ItemGroup>
 </Project>

@@ -23,7 +23,11 @@ public static class ShareStageRules
     public const int MaxAuthorChars = 16;
     public const int MaxCommentChars = 80;
     public const int LevelMin = 1;
+    // BattleBalanceConfig.LevelCapCeiling と同じ。正規のレベル上限の天井。
     public const int LevelMax = 9999;
+    // FusionBonus.CapCeiling と同じ。正規の合成回数上限の天井。
+    public const int FusionMax = 9999;
+    public const int MaxPixels = 64 * 64;
     public const long StatMax = 1000000000000L;
 
     public static readonly int[] Sizes = { 8, 16, 32, 64 };
@@ -293,23 +297,45 @@ public static class ShareStageRules
             return false;
         if (totalLoads < 0)
             totalLoads = 0;
-        string key = authorId + "|" + stageId;
-        string previous;
-        if (!seen.TryGetValue(key, out previous) || string.IsNullOrEmpty(previous))
+        // 新しい記録は投稿者 ID。古いセーブの「投稿者|ステージ」も同じ投稿者として読む。
+        string previous = SeenDate(seen, authorId, stageId);
+        if (string.IsNullOrEmpty(previous))
         {
-            seen[key] = date;
+            seen[authorId] = date;
             if (totalLoads < int.MaxValue)
                 totalLoads++;
             return true;
         }
         if (string.CompareOrdinal(date, previous) > 0)
         {
-            seen[key] = date;
+            seen[authorId] = date;
             if (totalLoads < int.MaxValue)
                 totalLoads++;
             return true;
         }
+        if (!seen.ContainsKey(authorId))
+            seen[authorId] = previous;
         return true;
+    }
+
+    static string SeenDate(Dictionary<string, string> seen, string authorId, string stageId)
+    {
+        string previous;
+        if (seen.TryGetValue(authorId, out previous) && !string.IsNullOrEmpty(previous))
+            return previous;
+        string legacy = authorId + "|" + stageId;
+        if (seen.TryGetValue(legacy, out previous) && !string.IsNullOrEmpty(previous))
+            return previous;
+        string prefix = authorId + "|";
+        string newest = null;
+        foreach (KeyValuePair<string, string> pair in seen)
+        {
+            if (pair.Key == null || !pair.Key.StartsWith(prefix, StringComparison.Ordinal) || string.IsNullOrEmpty(pair.Value))
+                continue;
+            if (newest == null || string.CompareOrdinal(pair.Value, newest) > 0)
+                newest = pair.Value;
+        }
+        return newest;
     }
 
     public static bool Increased(int before, int after)

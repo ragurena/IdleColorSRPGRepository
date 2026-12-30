@@ -14,7 +14,7 @@ public class ShareStageBoard : MonoBehaviour
     const int MaxSelect = 9;
     const float FormationCell = 200f;
     const float FormationGap = 12f;
-    const float FormationTop = 430f;
+    const float FormationTop = 490f;
 
     static ShareStageBoard _board;
 
@@ -52,7 +52,14 @@ public class ShareStageBoard : MonoBehaviour
     string _mineStageId = "";
     PiquaDocument _draft;
     byte[] _draftZip;
+    PiquaDocument _pendingAccept;
+    string _reportShareUrl = "";
+    string _shareText = "";
+    string _shareImage = "";
     bool _awaitReward;
+    bool _rewardReady;
+    int _rewardWait;
+    Button _rewardButton;
     bool _busy;
     int _listRows = -1;
     float _contentHeight = -1f;
@@ -156,6 +163,9 @@ public class ShareStageBoard : MonoBehaviour
         if (_root != null)
             _root.SetActive(false);
         _busy = false;
+        _rewardWait++;
+        _rewardReady = false;
+        _rewardButton = null;
     }
 
     public static void ShowList(Transform content, string selectedKey, string activeKey, bool scrollTop)
@@ -862,12 +872,18 @@ public class ShareStageBoard : MonoBehaviour
         AddButton("背景  " + ShareStageRules.BackgroundLabel(ShareStageRules.Backgrounds[_background]), CycleBackground);
         AddButton("一覧へ戻る", ReturnToList);
         ResizeList();
-        _status.text = "";
+        _status.text = "共有すると、URLを知っている人が取得できます。URLはパスワードではありません。投稿者名、コメント、キャラクター名、レベル、合成回数、画像がファイルに入ります。本名などは書かないでください。";
         LayoutCreateForm();
     }
 
     void LayoutCreateForm()
     {
+        if (_status != null)
+            Place(_status.rectTransform, 210f, 130f, 24f, 24f);
+        if (_author != null)
+            Place(_author.GetComponent<RectTransform>(), 352f, 72f, 24f, 24f);
+        if (_countLabel != null)
+            Place(_countLabel.rectTransform, 434f, 36f, 24f, 24f);
         const float buttonBottom = 156f;
         const float buttonHeight = 112f;
         const float gap = 56f;
@@ -1210,15 +1226,39 @@ public class ShareStageBoard : MonoBehaviour
         {
             _title.text = "ステージを作る";
             _body.text = "自分が作者のキャラを、マスに入れます。1〜9体。";
-            _status.text = "";
+            _status.text = "共有すると、URLを知っている人が取得できます。URLはパスワードではありません。投稿者名、コメント、キャラクター名、レベル、合成回数、画像がファイルに入ります。本名などは書かないでください。";
             ShowFields();
             RebuildCreateList();
         });
         ResizeList();
+        LayoutPreviewList();
         ScrollRect previewScroll = _list != null && _list.parent != null ? _list.parent.GetComponent<ScrollRect>() : null;
         if (previewScroll != null)
             previewScroll.verticalNormalizedPosition = 1f;
         _status.text = "この内容は、今のキャラのコピーです。あとから育てても、出したファイルは変わりません。";
+    }
+
+    void LayoutPreviewList()
+    {
+        if (_list == null || _list.childCount < 2)
+            return;
+        RectTransform copy = _list.GetChild(0) as RectTransform;
+        RectTransform firstButton = _list.GetChild(1) as RectTransform;
+        if (copy == null || firstButton == null)
+            return;
+        const float gap = 24f;
+        float copyBottom = -copy.anchoredPosition.y + copy.sizeDelta.y;
+        float buttonTop = -firstButton.anchoredPosition.y;
+        float lift = copyBottom + gap - buttonTop;
+        if (lift > 0f)
+            copy.anchoredPosition = new Vector2(0f, copy.anchoredPosition.y + lift);
+
+        RectTransform back = _list.GetChild(_list.childCount - 1) as RectTransform;
+        if (back == null || back == firstButton)
+            return;
+        const float backDrop = 48f;
+        back.anchoredPosition = new Vector2(0f, back.anchoredPosition.y - backDrop);
+        _list.sizeDelta = new Vector2(0f, _list.sizeDelta.y + backDrop);
     }
 
     void EnsurePreviewFormation()
@@ -1280,12 +1320,14 @@ public class ShareStageBoard : MonoBehaviour
                 {
                     image.sprite = WhiteSprite();
                     image.color = new Color(0.2f, 0.2f, 0.2f, 1f);
+                    image.rectTransform.localScale = Vector3.one;
                     continue;
                 }
                 Sprite sprite = SpriteFor(character);
                 image.sprite = sprite != null ? sprite : WhiteSprite();
                 image.color = Color.white;
                 image.preserveAspect = true;
+                image.rectTransform.localScale = new Vector3(character.NoEnemyFlip ? 1f : -1f, 1f, 1f);
             }
         }
     }
@@ -1362,33 +1404,94 @@ public class ShareStageBoard : MonoBehaviour
             _busy = false;
             if (request.result != UnityWebRequest.Result.Success)
             {
-                _status.text = UploadFailure(request);
+                _status.text = ShareFailure(request, true);
                 yield break;
             }
             KeepSavedMine();
-            string download = ShareStageConfig.FileUrl(_draft.FileId);
-            _status.text = "アップロードしました。共有シートを開きます。";
+            string download = ShareStageConfig.ShareUrl(_draft.FileId);
+            _status.text = "アップロードしました。";
             yield return CaptureAndShare(download);
         }
     }
 
     IEnumerator CaptureAndShare(string download)
     {
-        string text = ShareText(_draft, download);
-        string image = ShareStageFiles.CacheFile("card.png");
-        yield return DrawCard(_draft, download, image);
-        ShareStageFiles.Share(text, image);
+        _shareText = ShareText(_draft, download);
+        _reportShareUrl = download;
+        _shareImage = ShareStageFiles.CacheFile("card.png");
+        yield return DrawCard(_draft, download, _shareImage);
+        ShowSharePost();
+    }
+
+    void ShowSharePost()
+    {
         _awaitReward = true;
-        _status.text = "投稿できたら、ゲームに戻って報酬を押してください。投稿したかどうかは、アプリからは確認できません。報酬は1日1回です。";
+        _rewardReady = false;
+        _rewardWait++;
+        _title.text = "Xで共有";
+        _body.text = "";
+        _status.text = "下のボタンでXの投稿画面を開きます。画像と本文が入ります。Xが入っていないときはGoogle Playを開きます。報酬ボタンは「Xで共有」の1秒後に押せます。投稿したかどうかは、アプリからは確認できません。報酬は1日1回です。";
         ClearList();
-        AddButton("共有したので報酬を受け取る", ClaimReward);
+        AddCopy(_shareText, Color.white);
+        AddButton("Xで共有", OpenXShare);
+        _rewardButton = AddButton("共有報酬（全ピクセル500個）を受け取る", ClaimReward);
+        SetRewardButtonEnabled(false);
+        AddReportButton();
+        AddGap(36f);
         AddButton("一覧へ戻る", ReturnToList);
         ResizeList();
     }
 
+    void OpenXShare()
+    {
+        if (string.IsNullOrEmpty(_shareText))
+            return;
+        bool saved = ShareStageFiles.SaveShareImage(_shareImage);
+        int opened = ShareStageFiles.ShareToX(_shareText, _shareImage);
+        if (opened == ShareStageFiles.ShareOpenedX)
+            _status.text = saved
+                ? "紹介画像をダウンロードに保存し、Xの投稿画面を開きました。1秒後に報酬ボタンを押せます。"
+                : "Xの投稿画面を開きました。紹介画像は保存できませんでした。1秒後に報酬ボタンを押せます。";
+        else if (opened == ShareStageFiles.ShareOpenedStore)
+            _status.text = saved
+                ? "紹介画像をダウンロードに保存しました。Xが入っていないので、Google Playを開きました。"
+                : "Xが入っていないので、Google Playを開きました。紹介画像は保存できませんでした。";
+        else
+            _status.text = saved
+                ? "紹介画像をダウンロードに保存しました。XもGoogle Playも開けませんでした。"
+                : "Xの投稿画面を開けませんでした。紹介画像も保存できませんでした。";
+        if (!_rewardReady)
+            StartCoroutine(UnlockRewardButton(_rewardWait));
+    }
+
+    IEnumerator UnlockRewardButton(int wait)
+    {
+        yield return new WaitForSecondsRealtime(1f);
+        if (wait != _rewardWait || !_awaitReward)
+            yield break;
+        _rewardReady = true;
+        SetRewardButtonEnabled(true);
+    }
+
+    void SetRewardButtonEnabled(bool enabled)
+    {
+        if (_rewardButton == null)
+            return;
+        if (_production != null)
+            _production.StyleRepresentativeButton(_rewardButton, Color.white, enabled);
+        else
+            _rewardButton.interactable = enabled;
+        Text labelText = _rewardButton.GetComponentInChildren<Text>();
+        if (labelText != null)
+        {
+            labelText.color = enabled ? Color.white : new Color(0.62f, 0.64f, 0.68f, 1f);
+            labelText.transform.SetAsLastSibling();
+        }
+    }
+
     void ClaimReward()
     {
-        if (_production == null || _draft == null)
+        if (!_rewardReady || _production == null || _draft == null)
             return;
         _status.text = _production.GrantShareReward(_draft);
         _awaitReward = false;
@@ -1405,7 +1508,7 @@ public class ShareStageBoard : MonoBehaviour
         _url.gameObject.SetActive(true);
         _url.text = "";
         _title.text = "ステージを読み込む";
-        _body.text = "ダウンロードした .piqua を選ぶか、共有された URL を貼ります。";
+        _body.text = "ダウンロードした .piqua を選ぶか、共有された URL を貼ります。URLを知っている人は取得できます。URLはパスワードではありません。";
         if (_body != null)
             Place(_body.rectTransform, 96f, 44f, 24f, 24f);
         _status.text = "";
@@ -1524,8 +1627,8 @@ public class ShareStageBoard : MonoBehaviour
     {
         if (_busy || _url == null)
             return;
-        string url = (_url.text ?? "").Trim();
-        if (!url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        string url = ShareStageConfig.DownloadUrl((_url.text ?? "").Trim());
+        if (string.IsNullOrEmpty(url) || !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
         {
             _status.text = "URLが正しくありません。";
             return;
@@ -1547,14 +1650,9 @@ public class ShareStageBoard : MonoBehaviour
             request.timeout = 60;
             yield return request.SendWebRequest();
             _busy = false;
-            if (request.responseCode == 404)
-            {
-                _status.text = "ファイルが見つかりません。";
-                yield break;
-            }
             if (request.result != UnityWebRequest.Result.Success)
             {
-                _status.text = request.responseCode == 0 ? "ダウンロードに失敗しました。" : ServerError(request, "ダウンロードに失敗しました。");
+                _status.text = ShareFailure(request, false);
                 yield break;
             }
             byte[] body = request.downloadHandler.data;
@@ -1581,16 +1679,67 @@ public class ShareStageBoard : MonoBehaviour
             _status.text = error;
             return;
         }
-        if (!ShareStageLibrary.TryAccept(document, _production != null ? _production.BattleBalancePublic() : null, out error))
+        if (ShareStageLibrary.HasImportedAuthor(document.AuthorId))
         {
-            _status.text = error;
+            _pendingAccept = document;
+            ShowReplaceConfirm();
             return;
         }
-        if (_production != null)
+        FinishAccept(document);
+    }
+
+    void ShowReplaceConfirm()
+    {
+        HideLoadButtons();
+        if (_url != null)
+            _url.gameObject.SetActive(false);
+        ClearList();
+        SetScrollActive(true);
+        _title.text = "ステージを更新";
+        _body.text = "この投稿者のステージは、すでに読み込んでいます。";
+        _status.text = "更新すると、ステージの中身が入れ替わります。クリア階と星は残ります。投稿者IDは本人確認ではありません。";
+        AddButton("更新する", ConfirmReplace);
+        AddButton("やめる", CancelReplace);
+        ResizeList();
+    }
+
+    void ConfirmReplace()
+    {
+        PiquaDocument document = _pendingAccept;
+        _pendingAccept = null;
+        if (document == null)
         {
-            _production.SaveGame();
-            _production.NoteSharedPicturesReplaced();
+            ShowLoad();
+            return;
         }
+        FinishAccept(document);
+    }
+
+    void CancelReplace()
+    {
+        _pendingAccept = null;
+        ShowLoad();
+        if (_status != null)
+            _status.text = "読み込みをやめました。";
+    }
+
+    void FinishAccept(PiquaDocument document)
+    {
+        string error;
+        if (!ShareStageLibrary.TryAccept(document, _production != null ? _production.BattleBalancePublic() : null, out error))
+        {
+            _status.text = string.IsNullOrEmpty(error) ? "ファイルが破損しています。" : error;
+            return;
+        }
+        if (_production != null && !_production.SaveGame())
+        {
+            ShareStageLibrary.RevertLastAccept();
+            _status.text = "保存に失敗したため、読み込みを取り消しました。";
+            return;
+        }
+        ShareStageLibrary.CommitAccept();
+        if (_production != null)
+            _production.NoteSharedPicturesReplaced();
         ShowLoaded(document);
     }
 
@@ -1615,6 +1764,28 @@ public class ShareStageBoard : MonoBehaviour
             _loadedOk.gameObject.SetActive(true);
             _loadedOk.transform.SetAsLastSibling();
         }
+        _reportShareUrl = document != null && ShareStageRules.IsUuid(document.FileId) ? ShareStageConfig.ShareUrl(document.FileId) : "";
+        ShowLoadedReport();
+    }
+
+    void ShowLoadedReport()
+    {
+        if (!ShareStageConfig.HasReportForm || string.IsNullOrEmpty(_reportShareUrl) || _root == null)
+            return;
+        Transform old = _root.transform.Find("ButtonShareReport");
+        if (old != null)
+            Destroy(old.gameObject);
+        Button report = CreateButton("ButtonShareReport", _root.transform, "通報", new Color(0.16f, 0.18f, 0.24f, 1f));
+        RectTransform rect = report.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0f, 0f);
+        rect.anchorMax = new Vector2(1f, 0f);
+        rect.pivot = new Vector2(0.5f, 0f);
+        rect.offsetMin = new Vector2(24f, 120f);
+        rect.offsetMax = new Vector2(-24f, 200f);
+        report.onClick.AddListener(OpenReport);
+        report.transform.SetAsLastSibling();
+        if (_loadedOk != null)
+            _loadedOk.transform.SetAsLastSibling();
     }
 
     void EnsureLoadedOk()
@@ -1727,7 +1898,8 @@ public class ShareStageBoard : MonoBehaviour
         Sprite sprite = SpriteFromPng(character.Png);
         face.sprite = sprite != null ? sprite : WhiteSprite();
         face.color = Color.white;
-        face.rectTransform.localScale = new Vector3(character.NoEnemyFlip ? 1f : -1f, 1f, 1f);
+        float flipX = character.NoEnemyFlip ? 1f : -1f;
+        face.rectTransform.localScale = new Vector3(flipX, 1f, 1f);
         face.enabled = false;
         GameObject plate = new GameObject("Info", typeof(RectTransform), typeof(Image));
         plate.transform.SetParent(cell.transform, false);
@@ -1759,6 +1931,7 @@ public class ShareStageBoard : MonoBehaviour
         arrival.Slot = slot;
         arrival.Attribute = character.Attribute;
         arrival.Size = size;
+        arrival.FlipX = flipX;
         _arrivals.Add(arrival);
     }
 
@@ -1863,6 +2036,7 @@ public class ShareStageBoard : MonoBehaviour
         picture = pictureObject.GetComponent<RawImage>();
         picture.texture = canvas;
         picture.raycastTarget = false;
+        picture.rectTransform.localScale = new Vector3(arrival.FlipX < 0f ? -1f : 1f, 1f, 1f);
         float body = arrival.Size;
         float cellX = body / width;
         float cellY = body / height;
@@ -1898,6 +2072,8 @@ public class ShareStageBoard : MonoBehaviour
                 grain.Start = rowStart + UnityEngine.Random.Range(0f, 0.18f);
                 grain.Land = grain.Start + fallTime;
                 grain.ToX = -body * 0.5f + (x + 0.5f) * cellX;
+                if (arrival.FlipX < 0f)
+                    grain.ToX = -grain.ToX;
                 grain.ToY = -body * 0.5f + (y + 0.5f) * cellY;
                 grain.FromX = grain.ToX + UnityEngine.Random.Range(-sway * 1.5f, sway * 1.5f);
                 grain.FromY = body * 0.5f + UnityEngine.Random.Range(0f, sway * 3f);
@@ -2212,6 +2388,7 @@ public class ShareStageBoard : MonoBehaviour
         public int Slot;
         public string Attribute;
         public float Size;
+        public float FlipX;
     }
 
     sealed class ArrivalGrain
@@ -2257,6 +2434,9 @@ public class ShareStageBoard : MonoBehaviour
         HideLoadedFormation();
         if (_loadedOk != null)
             _loadedOk.gameObject.SetActive(false);
+        Transform report = _root != null ? _root.transform.Find("ButtonShareReport") : null;
+        if (report != null)
+            Destroy(report.gameObject);
         SetScrollActive(true);
     }
 
@@ -2290,15 +2470,51 @@ public class ShareStageBoard : MonoBehaviour
         _list.parent.gameObject.SetActive(active);
     }
 
-    static string UploadFailure(UnityWebRequest request)
+    void AddReportButton()
     {
-        if (request.responseCode == 0)
-            return "アップロードに失敗しました。";
+        if (!ShareStageConfig.HasReportForm || string.IsNullOrEmpty(_reportShareUrl))
+            return;
+        AddButton("通報", OpenReport);
+    }
+
+    void OpenReport()
+    {
+        ShareStageLibrary.EnsureUser();
+        string url = ShareStageConfig.ReportUrl(_reportShareUrl, ShareStageLibrary.UserId);
+        if (string.IsNullOrEmpty(url))
+        {
+            _status.text = "通報フォームはまだ用意されていません。";
+            return;
+        }
+        Application.OpenURL(url);
+        _status.text = "フォームを開きました。送信しても、すぐには削除されません。ゲーム内IDは本人確認ではありません。";
+    }
+
+    static string ShareFailure(UnityWebRequest request, bool upload)
+    {
+        if (request == null)
+            return "現在、共有サービスを利用できません。時間をおいて再度お試しください。";
+        string body = request.downloadHandler != null ? request.downloadHandler.text : "";
+        if (!string.IsNullOrEmpty(body) && body.IndexOf("1027", StringComparison.Ordinal) >= 0)
+            return "現在、共有サービスを利用できません。時間をおいて再度お試しください。";
+        if (request.responseCode == 404)
+            return "ファイルが見つかりません。";
+        if (request.responseCode == 410)
+            return "この共有の期限が切れています。";
+        if (request.responseCode == 429)
+            return "アクセスが集中しています。時間をおいて再度お試しください。";
         if (request.responseCode == 413)
             return "ファイル容量が上限を超えています。";
-        if (request.responseCode == 429)
-            return "きょうのアップロード回数を超えています。";
-        return ServerError(request, "サーバーで受け付けられませんでした。");
+        if (request.responseCode == 503 || request.responseCode >= 500 || request.responseCode == 0)
+            return "現在、共有サービスを利用できません。時間をおいて再度お試しください。";
+        if (request.result == UnityWebRequest.Result.ConnectionError)
+            return "現在、共有サービスを利用できません。時間をおいて再度お試しください。";
+        return ServerError(request, upload ? "サーバーで受け付けられませんでした。" : "ファイルが破損しています。");
+    }
+
+    static string UploadFailure(UnityWebRequest request)
+    {
+        return ShareFailure(request, true);
     }
 
     static string ServerError(UnityWebRequest request, string fallback)
@@ -2317,6 +2533,9 @@ public class ShareStageBoard : MonoBehaviour
 
     IEnumerator DrawCard(PiquaDocument document, string download, string path)
     {
+        const float cardWidth = 1200f;
+        const float cardHeight = 900f;
+        const float side = 80f;
         GameObject root = new GameObject("ShareCardCanvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
         Canvas canvas = root.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceCamera;
@@ -2324,9 +2543,10 @@ public class ShareStageBoard : MonoBehaviour
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
         Camera camera = new GameObject("ShareCardCamera").AddComponent<Camera>();
         camera.clearFlags = CameraClearFlags.SolidColor;
-        camera.backgroundColor = new Color(document.MainR / 255f, document.MainG / 255f, document.MainB / 255f, 1f);
+        camera.backgroundColor = Color.black;
         camera.orthographic = true;
-        camera.orthographicSize = 540f;
+        camera.orthographicSize = cardHeight * 0.5f;
+        camera.aspect = cardWidth / cardHeight;
         camera.nearClipPlane = 0.1f;
         camera.farClipPlane = 20f;
         camera.transform.position = new Vector3(0f, 0f, -10f);
@@ -2334,7 +2554,13 @@ public class ShareStageBoard : MonoBehaviour
         canvas.worldCamera = camera;
         canvas.planeDistance = 10f;
         RectTransform canvasRect = root.GetComponent<RectTransform>();
-        canvasRect.sizeDelta = new Vector2(1080f, 1080f);
+        canvasRect.sizeDelta = new Vector2(cardWidth, cardHeight);
+        Texture2D backdrop = CreateToneGradient((int)cardWidth, (int)cardHeight);
+        RawImage backdropImage = new GameObject("CardBackdrop", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+        backdropImage.transform.SetParent(root.transform, false);
+        backdropImage.texture = backdrop;
+        backdropImage.raycastTarget = false;
+        PlaceCardRect(backdropImage.rectTransform, 0f, 0f, cardWidth, cardHeight);
         Texture2D logo = LoadLogoTexture();
         if (logo == null)
         {
@@ -2353,54 +2579,90 @@ public class ShareStageBoard : MonoBehaviour
             RawImage mark = new GameObject("CardLogo", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
             mark.transform.SetParent(root.transform, false);
             mark.texture = logo;
-            mark.rectTransform.anchorMin = new Vector2(0.5f, 1f);
-            mark.rectTransform.anchorMax = new Vector2(0.5f, 1f);
-            mark.rectTransform.pivot = new Vector2(0.5f, 1f);
-            mark.rectTransform.sizeDelta = new Vector2(320f, 72f);
-            mark.rectTransform.anchoredPosition = new Vector2(0f, -12f);
+            Rect logoUv;
+            float logoAspect;
+            FitLogoCrop(logo, out logoUv, out logoAspect);
+            mark.uvRect = logoUv;
+            float logoWidth = 396f;
+            float logoHeight = logoWidth / logoAspect;
+            if (logoHeight > 132f)
+            {
+                logoHeight = 132f;
+                logoWidth = logoHeight * logoAspect;
+            }
+            float logoLeft = cardWidth * 0.25f - logoWidth * 0.5f;
+            PlaceCardRect(mark.rectTransform, logoLeft, side, logoWidth, logoHeight);
         }
-        Text title = CreateText(root.transform, ShownName(document.StageName, document.AuthorName), 64, TextAnchor.MiddleCenter);
-        Place(title.rectTransform, 92f, 64f, 40f, 40f);
-        Text by = CreateText(root.transform, document.AuthorName, 36, TextAnchor.MiddleCenter);
-        Place(by.rectTransform, 160f, 44f, 40f, 40f);
-        int count = document.Characters.Count;
-        int columns = count <= 1 ? 1 : count <= 3 ? count : 3;
-        int rows = count <= 3 ? 1 : count <= 6 ? 2 : 3;
-        float cell = rows == 1 ? (count == 1 ? 460f : 250f) : rows == 2 ? 240f : 180f;
-        float gap = 16f;
-        float block = rows * cell + (rows - 1) * gap;
-        for (int i = 0; i < count; i++)
+        Text title = CreateText(root.transform, ShownName(document.StageName, document.AuthorName), 52, TextAnchor.MiddleCenter);
+        title.color = CardInk();
+        PlaceCardRect(title.rectTransform, 0f, 228f, cardWidth * 0.5f, 64f);
+
+        Texture2D qr = string.IsNullOrEmpty(download) ? null : ShareQr.CreateTexture(download, 8);
+        if (qr != null)
         {
-            int column = i % columns;
-            int row = i / columns;
-            float x = (column - (columns - 1) * 0.5f) * (cell + gap);
-            float y = (block - cell) * 0.5f - row * (cell + gap) - 20f;
-            RawImage picture = new GameObject("CardFace", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
-            picture.transform.SetParent(root.transform, false);
-            Texture source = _picked.Count > i && _picked[i].ImageTexture2D != null ? _picked[i].ImageTexture2D : Texture2D.whiteTexture;
-            if (source != Texture2D.whiteTexture)
-                source.filterMode = FilterMode.Point;
-            picture.texture = source;
-            picture.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
-            picture.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            picture.rectTransform.sizeDelta = new Vector2(cell, cell);
-            picture.rectTransform.anchoredPosition = new Vector2(x, y);
+            const float qrSize = 286f;
+            float qrLeft = cardWidth * 0.25f - qrSize * 0.5f;
+            RawImage qrImage = new GameObject("CardQr", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+            qrImage.transform.SetParent(root.transform, false);
+            qrImage.texture = qr;
+            PlaceCardRect(qrImage.rectTransform, qrLeft, 332f, qrSize, qrSize);
+            Text qrNote = CreateText(root.transform, "読み取ると案内ページが開きます", 22, TextAnchor.MiddleCenter);
+            qrNote.color = CardInk();
+            PlaceCardRect(qrNote.rectTransform, 40f, 630f, cardWidth * 0.5f - 80f, 32f);
         }
-        Text footer = CreateText(root.transform, count.ToString() + "体  ピクあ！で遊べます", 32, TextAnchor.MiddleCenter);
-        Place(footer.rectTransform, 900f, 50f, 40f, 40f);
-        string shortUrl = string.IsNullOrEmpty(download) ? "" : download;
-        if (shortUrl.Length > 48)
-            shortUrl = shortUrl.Substring(0, 48) + "…";
-        Text link = CreateText(root.transform, shortUrl, 22, TextAnchor.MiddleCenter);
-        Place(link.rectTransform, 960f, 40f, 24f, 24f);
+
+        List<Texture2D> faces = new List<Texture2D>();
+        const float cell = 148f;
+        const float gap = 12f;
+        float gridWidth = cell * 3f + gap * 2f;
+        float gridLeft = cardWidth - side - gridWidth;
+        const float gridTop = 168f;
+        for (int y = 3; y >= 1; y--)
+        {
+            for (int x = 1; x <= 3; x++)
+            {
+                int cellIndex = ShareStageRules.CellIndex(x, y);
+                PiquaCharacter character = FindCardCharacter(document, cellIndex);
+                RawImage picture = new GameObject("CardFace", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+                picture.transform.SetParent(root.transform, false);
+                float left = gridLeft + (x - 1) * (cell + gap);
+                float top = gridTop + (3 - y) * (cell + gap);
+                PlaceCardRect(picture.rectTransform, left, top, cell, cell);
+                if (character == null || character.Png == null)
+                {
+                    picture.texture = Texture2D.whiteTexture;
+                    picture.color = new Color(0.2f, 0.2f, 0.2f, 1f);
+                    continue;
+                }
+                Texture2D face = TextureFromPng(character.Png);
+                if (face == null)
+                {
+                    picture.texture = Texture2D.whiteTexture;
+                    picture.color = new Color(0.2f, 0.2f, 0.2f, 1f);
+                    continue;
+                }
+                face.filterMode = FilterMode.Point;
+                faces.Add(face);
+                picture.texture = face;
+                picture.color = Color.white;
+                picture.uvRect = character.NoEnemyFlip ? new Rect(0f, 0f, 1f, 1f) : new Rect(1f, 0f, -1f, 1f);
+            }
+        }
+
+        Text link = CreateText(root.transform, string.IsNullOrEmpty(download) ? "" : download, 22, TextAnchor.MiddleLeft);
+        link.color = CardInk();
+        PlaceCardRect(link.rectTransform, side, 760f, cardWidth - side * 2f, 56f);
+        Text trademark = CreateText(root.transform, "QRコードは株式会社デンソーウェーブの登録商標です", 20, TextAnchor.MiddleLeft);
+        trademark.color = CardInk();
+        PlaceCardRect(trademark.rectTransform, side, 828f, cardWidth - side * 2f, 32f);
         yield return null;
-        RenderTexture target = new RenderTexture(1080, 1080, 24);
+        RenderTexture target = new RenderTexture((int)cardWidth, (int)cardHeight, 24);
         camera.targetTexture = target;
         camera.Render();
         RenderTexture previous = RenderTexture.active;
         RenderTexture.active = target;
-        Texture2D image = new Texture2D(1080, 1080, TextureFormat.RGB24, false);
-        image.ReadPixels(new Rect(0f, 0f, 1080f, 1080f), 0, 0);
+        Texture2D image = new Texture2D((int)cardWidth, (int)cardHeight, TextureFormat.RGB24, false);
+        image.ReadPixels(new Rect(0f, 0f, cardWidth, cardHeight), 0, 0);
         image.Apply();
         RenderTexture.active = previous;
         try
@@ -2416,9 +2678,148 @@ public class ShareStageBoard : MonoBehaviour
         Destroy(target);
         if (logo != null)
             Destroy(logo);
+        if (backdrop != null)
+            Destroy(backdrop);
+        if (qr != null)
+            Destroy(qr);
+        for (int i = 0; i < faces.Count; i++)
+            Destroy(faces[i]);
         Destroy(camera.gameObject);
         Destroy(root);
         yield return null;
+    }
+
+    static Color CardInk()
+    {
+        return new Color(0.18f, 0.16f, 0.22f, 1f);
+    }
+
+    static Texture2D CreateToneGradient(int width, int height)
+    {
+        const int block = 4;
+        int columns = (width + block - 1) / block;
+        int rows = (height + block - 1) / block;
+        Texture2D texture = new Texture2D(width, height, TextureFormat.RGB24, false);
+        texture.filterMode = FilterMode.Point;
+        texture.wrapMode = TextureWrapMode.Clamp;
+        Color32[] pixels = new Color32[width * height];
+        int[] bayer =
+        {
+            0, 8, 2, 10,
+            12, 4, 14, 6,
+            3, 11, 1, 9,
+            15, 7, 13, 5
+        };
+        Color from = new Color(0.96f, 0.62f, 0.70f, 1f);
+        Color mid = new Color(0.58f, 0.86f, 0.66f, 1f);
+        Color to = new Color(0.58f, 0.74f, 0.96f, 1f);
+        for (int row = 0; row < rows; row++)
+        {
+            for (int column = 0; column < columns; column++)
+            {
+                float u = columns <= 1 ? 0f : column / (float)(columns - 1);
+                float v = rows <= 1 ? 0f : row / (float)(rows - 1);
+                float t = (u + (1f - v)) * 0.5f;
+                Color color = t < 0.5f
+                    ? Color.Lerp(from, mid, t * 2f)
+                    : Color.Lerp(mid, to, (t - 0.5f) * 2f);
+                int threshold = bayer[(row & 3) * 4 + (column & 3)];
+                float dither = (threshold / 15f - 0.5f) * 0.06f;
+                color.r = Mathf.Clamp01(color.r + dither);
+                color.g = Mathf.Clamp01(color.g + dither);
+                color.b = Mathf.Clamp01(color.b + dither);
+                Color32 packed = color;
+                int x0 = column * block;
+                int y0 = row * block;
+                for (int y = 0; y < block; y++)
+                {
+                    int py = y0 + y;
+                    if (py >= height)
+                        break;
+                    int line = py * width;
+                    for (int x = 0; x < block; x++)
+                    {
+                        int px = x0 + x;
+                        if (px >= width)
+                            break;
+                        pixels[line + px] = packed;
+                    }
+                }
+            }
+        }
+        texture.SetPixels32(pixels);
+        texture.Apply(false, false);
+        return texture;
+    }
+
+    static PiquaCharacter FindCardCharacter(PiquaDocument document, int cell)
+    {
+        if (document == null)
+            return null;
+        for (int i = 0; i < document.Characters.Count; i++)
+        {
+            if (document.Characters[i] != null && document.Characters[i].Cell == cell)
+                return document.Characters[i];
+        }
+        return null;
+    }
+
+    static void FitLogoCrop(Texture2D logo, out Rect uv, out float aspect)
+    {
+        uv = new Rect(0f, 0f, 1f, 1f);
+        aspect = logo != null && logo.height > 0 ? logo.width / (float)logo.height : 1f;
+        if (logo == null)
+            return;
+        Color32[] pixels;
+        try
+        {
+            pixels = logo.GetPixels32();
+        }
+        catch (Exception)
+        {
+            return;
+        }
+        int minX = logo.width;
+        int minY = logo.height;
+        int maxX = -1;
+        int maxY = -1;
+        for (int y = 0; y < logo.height; y++)
+        {
+            int row = y * logo.width;
+            for (int x = 0; x < logo.width; x++)
+            {
+                if (pixels[row + x].a <= 8)
+                    continue;
+                if (x < minX)
+                    minX = x;
+                if (y < minY)
+                    minY = y;
+                if (x > maxX)
+                    maxX = x;
+                if (y > maxY)
+                    maxY = y;
+            }
+        }
+        if (maxX < minX || maxY < minY)
+            return;
+        int pad = 4;
+        minX = Mathf.Max(0, minX - pad);
+        minY = Mathf.Max(0, minY - pad);
+        maxX = Mathf.Min(logo.width - 1, maxX + pad);
+        maxY = Mathf.Min(logo.height - 1, maxY + pad);
+        float cropW = maxX - minX + 1;
+        float cropH = maxY - minY + 1;
+        uv = new Rect(minX / (float)logo.width, minY / (float)logo.height, cropW / logo.width, cropH / logo.height);
+        aspect = cropW / cropH;
+    }
+
+    static void PlaceCardRect(RectTransform rect, float left, float top, float width, float height)
+    {
+        rect.anchorMin = new Vector2(0f, 1f);
+        rect.anchorMax = new Vector2(0f, 1f);
+        rect.pivot = new Vector2(0f, 1f);
+        rect.sizeDelta = new Vector2(width, height);
+        rect.anchoredPosition = new Vector2(left, -top);
     }
 
     static Texture2D LoadLogoTexture()
@@ -2450,15 +2851,22 @@ public class ShareStageBoard : MonoBehaviour
 
     static string ShareText(PiquaDocument document, string download)
     {
+        int maxLevel = 1;
+        int count = document != null ? document.Characters.Count : 0;
+        if (document != null)
+        {
+            for (int i = 0; i < document.Characters.Count; i++)
+            {
+                if (document.Characters[i] != null && document.Characters[i].Level > maxLevel)
+                    maxLevel = document.Characters[i].Level;
+            }
+        }
         StringBuilder text = new StringBuilder();
-        text.Append("ピクあ！の共有ステージ「").Append(ShownName(document.StageName, document.AuthorName)).Append("」\n");
-        text.Append("投稿者: ").Append(document.AuthorName).Append("\n");
-        if (!string.IsNullOrEmpty(document.Comment))
-            text.Append(document.Comment).Append("\n");
-        text.Append("キャラ ").Append(document.Characters.Count.ToString()).Append("体 / 300階\n");
+        text.Append(DateTime.Now.ToString("yyyy/MM/dd")).Append("\n");
+        text.Append("最大レベル ").Append(maxLevel.ToString()).Append("  ").Append(count.ToString()).Append("匹\n");
         if (!string.IsNullOrEmpty(download))
             text.Append(download).Append("\n");
-        text.Append("#ピクあ");
+        text.Append("#ピクアステージ共有");
         return text.ToString();
     }
 
@@ -2590,7 +2998,19 @@ public class ShareStageBoard : MonoBehaviour
         text.rectTransform.offsetMax = new Vector2(-8f, 0f);
     }
 
-    void AddButton(string label, Action onClick)
+    void AddGap(float height)
+    {
+        GameObject row = new GameObject("ShareGap", typeof(RectTransform));
+        row.transform.SetParent(_list, false);
+        RectTransform rect = row.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0f, 1f);
+        rect.anchorMax = new Vector2(1f, 1f);
+        rect.pivot = new Vector2(0.5f, 1f);
+        rect.sizeDelta = new Vector2(-16f, height);
+        rect.anchoredPosition = new Vector2(0f, -ListHeight());
+    }
+
+    Button AddButton(string label, Action onClick)
     {
         Button button = CreateButton("ShareRow" + _list.childCount.ToString(), _list, label, new Color(0.16f, 0.18f, 0.24f, 1f));
         RectTransform rect = button.GetComponent<RectTransform>();
@@ -2609,6 +3029,7 @@ public class ShareStageBoard : MonoBehaviour
             labelText.color = Color.white;
             labelText.transform.SetAsLastSibling();
         }
+        return button;
     }
 
     float ListHeight()
@@ -2745,6 +3166,9 @@ public class ShareStageBoard : MonoBehaviour
     {
         if (!_awaitReward || _root == null || !_root.activeSelf)
             return;
-        _status.text = "Xへの投稿完了は確認できません。投稿したあとに、下のボタンを押すと報酬です。1日1回までです。";
+        if (!_rewardReady)
+            _status.text = "「Xで共有」の1秒後に、報酬ボタンを押せます。";
+        else
+            _status.text = "Xへの投稿完了は確認できません。投稿したあとに、下のボタンを押すと報酬です。1日1回までです。";
     }
 }

@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="sharestage" path="sharestage/" />
+    <external-cache-path name="sharestage_external" path="sharestage/" />
+    <files-path name="sharestage_files" path="sharestage/" />
+    <external-files-path name="sharestage_external_files" path="sharestage/" />
 </paths>

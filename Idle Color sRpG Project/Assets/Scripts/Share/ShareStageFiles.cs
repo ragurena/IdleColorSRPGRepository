@@ -99,6 +99,55 @@ public class ShareStageFiles : MonoBehaviour
 #endif
     }
 
+    public const int ShareFailed = 0;
+    public const int ShareOpenedX = 1;
+    public const int ShareOpenedStore = 2;
+
+    public static bool SaveShareImage(string imagePath)
+    {
+        if (string.IsNullOrEmpty(imagePath) || !File.Exists(imagePath))
+            return false;
+#if UNITY_EDITOR
+        UnityEditor.EditorUtility.RevealInFinder(imagePath);
+        return true;
+#elif UNITY_ANDROID
+        try
+        {
+            using (AndroidJavaClass plugin = new AndroidJavaClass("com.idlecolorsrpg.sharestage.ShareStagePlugin"))
+                return plugin.CallStatic<bool>("saveShareImage", imagePath);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("紹介画像を保存できませんでした。 " + exception.Message);
+            return false;
+        }
+#else
+        return false;
+#endif
+    }
+
+    public static int ShareToX(string text, string imagePath)
+    {
+        GUIUtility.systemCopyBuffer = text ?? "";
+#if UNITY_EDITOR
+        Share(text, imagePath);
+        return ShareOpenedX;
+#elif UNITY_ANDROID
+        try
+        {
+            using (AndroidJavaClass plugin = new AndroidJavaClass("com.idlecolorsrpg.sharestage.ShareStagePlugin"))
+                return plugin.CallStatic<int>("shareToX", text ?? "", imagePath ?? "");
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("Xの投稿画面を開けませんでした。 " + exception.Message);
+            return ShareFailed;
+        }
+#else
+        return ShareFailed;
+#endif
+    }
+
     public static void Share(string text, string imagePath)
     {
 #if UNITY_EDITOR

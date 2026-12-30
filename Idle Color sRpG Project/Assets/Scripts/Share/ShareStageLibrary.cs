@@ -99,6 +99,17 @@ public static class ShareStageLibrary
     static string _draftBackground = "";
     static readonly List<uint> DraftIds = new List<uint>();
     static readonly List<int> DraftCells = new List<int>();
+    static bool _acceptUndo;
+    static bool _acceptAdded;
+    static SharedStageRecord _acceptStage;
+    static SharedStageRecord _acceptBefore;
+    static string _acceptAuthor = "";
+    static int _acceptAuthorsBefore;
+    static int _acceptHashesBefore;
+    static int _acceptCompanionsBefore;
+    static int _acceptLoadsBefore;
+    static Dictionary<string, string> _acceptSeenBefore;
+    static List<string> _acceptWritten;
 
     sealed class SharedCompanion
     {
@@ -481,10 +492,16 @@ public static class ShareStageLibrary
         built.MainB = Mathf.Clamp(mainB, 0, 255);
         built.Background = background ?? "";
         built.FloorCount = ShareStageRules.FloorCount;
+        // 新しい投稿はステージ ID を投稿者 ID と同じにする。ファイル ID は毎回新しくする。
+        // 古い下書きは、以前のステージ ID の記録から更新番号だけ引き継ぐ。
+        built.StageId = _userId;
         SharedStageRecord previous = FindMine(existingStageId);
         if (previous == null)
+            previous = FindMine(_userId);
+        if (previous == null)
+            previous = FindMineByAuthor(_userId);
+        if (previous == null)
         {
-            built.StageId = ShareStageRules.NewId();
             built.Revision = 1;
             string now = ShareStageRules.FormatInstant(DateTime.UtcNow);
             built.CreatedAt = now;
@@ -492,9 +509,8 @@ public static class ShareStageLibrary
         }
         else
         {
-            built.StageId = previous.StageId;
             built.Revision = previous.Revision < int.MaxValue ? previous.Revision + 1 : previous.Revision;
-            built.CreatedAt = previous.CreatedAt;
+            built.CreatedAt = string.IsNullOrEmpty(previous.CreatedAt) ? ShareStageRules.FormatInstant(DateTime.UtcNow) : previous.CreatedAt;
             built.UpdatedAt = ShareStageRules.FormatInstant(DateTime.UtcNow);
         }
         for (int i = 0; i < selected.Count; i++)
@@ -661,10 +677,16 @@ public static class ShareStageLibrary
         }
     }
 
+    public static bool HasImportedAuthor(string authorId)
+    {
+        return FindPlayableByAuthor(authorId) != null;
+    }
+
     public static bool TryAccept(PiquaDocument document, BattleBalanceConfig balance, out string error)
     {
         error = null;
         ReplacedPictures.Clear();
+        ClearAcceptUndo();
         EnsureUser();
         if (document == null)
         {
@@ -730,11 +752,17 @@ public static class ShareStageLibrary
         }
         int authorsBefore = CharacterIds.AuthorCount;
         int hashesBefore = CharacterIds.OpenCount(document.AuthorId);
+        int companionsBefore = Companions.Count;
+        int loadsBefore = _loadCount;
+        Dictionary<string, string> seenBefore = CopySeen();
+        SharedStageRecord stageBefore = existing == null ? null : CloneStage(existing);
+        List<string> written = new List<string>();
         if (!CharacterIds.TryAdd(document.AuthorId, addHashes, addSources, out error))
             return false;
         if (!ShareStageRules.NoteLoad(ref _loadCount, SeenDates, document.AuthorId, document.StageId, document.UpdatedAt))
         {
             CharacterIds.Revert(document.AuthorId, authorsBefore, hashesBefore);
+            RestoreSeen(seenBefore, loadsBefore);
             error = "ファイルが破損しています。";
             return false;
         }
@@ -744,6 +772,7 @@ public static class ShareStageLibrary
             if (CharacterIds.TryBindSource(document.AuthorId, document.Characters[index].SourceId, hashes[index]))
                 continue;
             CharacterIds.Revert(document.AuthorId, authorsBefore, hashesBefore);
+            RestoreSeen(seenBefore, loadsBefore);
             error = "不正なキャラクターデータです。";
             return false;
         }
@@ -756,6 +785,7 @@ public static class ShareStageLibrary
                 if (!Directory.Exists(directory))
                     Directory.CreateDirectory(directory);
                 File.WriteAllBytes(path, document.Characters[i].Png);
+                written.Add(path);
             }
         }
         for (int i = 0; i < document.Characters.Count; i++)
@@ -767,6 +797,8 @@ public static class ShareStageLibrary
             if (localId != 0)
                 continue;
             CharacterIds.Revert(document.AuthorId, authorsBefore, hashesBefore);
+            RestoreSeen(seenBefore, loadsBefore);
+            DeleteWritten(written);
             error = "不正なキャラクターデータです。";
             return false;
         }
@@ -827,10 +859,176 @@ public static class ShareStageLibrary
         if (existing == null)
             Stages.Add(stage);
         EnsureCatalogCharacters(balance);
+        RememberAcceptUndo(existing == null, stage, stageBefore, document.AuthorId, authorsBefore, hashesBefore, companionsBefore, loadsBefore, seenBefore, written);
         error = stronger
             ? "読み込みました。敵が少し強くなります。"
             : "読み込みました。";
         return true;
+    }
+
+    public static void CommitAccept()
+    {
+        ClearAcceptUndo();
+    }
+
+    public static void RevertLastAccept()
+    {
+        if (!_acceptUndo)
+            return;
+        if (_acceptAdded && _acceptStage != null)
+            Stages.Remove(_acceptStage);
+        else if (_acceptStage != null && _acceptBefore != null)
+            RestoreStage(_acceptStage, _acceptBefore);
+        CharacterIds.Revert(_acceptAuthor, _acceptAuthorsBefore, _acceptHashesBefore);
+        DropCompanionsAfter(_acceptCompanionsBefore);
+        RestoreSeen(_acceptSeenBefore, _acceptLoadsBefore);
+        DeleteWritten(_acceptWritten);
+        ClearAcceptUndo();
+    }
+
+    static bool DecodedSize(byte[] png, int size)
+    {
+        if (!PiquaPng.TryDecode(png, size))
+            return false;
+        Texture2D texture = new Texture2D(2, 2);
+        bool loaded = texture.LoadImage(png);
+        int width = texture.width;
+        int height = texture.height;
+        UnityEngine.Object.Destroy(texture);
+        return loaded && width == size && height == size && width * height <= ShareStageRules.MaxPixels;
+    }
+
+    static void RememberAcceptUndo(bool added, SharedStageRecord stage, SharedStageRecord before, string authorId, int authorsBefore, int hashesBefore, int companionsBefore, int loadsBefore, Dictionary<string, string> seenBefore, List<string> written)
+    {
+        _acceptUndo = true;
+        _acceptAdded = added;
+        _acceptStage = stage;
+        _acceptBefore = before;
+        _acceptAuthor = authorId ?? "";
+        _acceptAuthorsBefore = authorsBefore;
+        _acceptHashesBefore = hashesBefore;
+        _acceptCompanionsBefore = companionsBefore;
+        _acceptLoadsBefore = loadsBefore;
+        _acceptSeenBefore = seenBefore;
+        _acceptWritten = written;
+    }
+
+    static void ClearAcceptUndo()
+    {
+        _acceptUndo = false;
+        _acceptAdded = false;
+        _acceptStage = null;
+        _acceptBefore = null;
+        _acceptAuthor = "";
+        _acceptSeenBefore = null;
+        _acceptWritten = null;
+    }
+
+    static Dictionary<string, string> CopySeen()
+    {
+        return new Dictionary<string, string>(SeenDates);
+    }
+
+    static void RestoreSeen(Dictionary<string, string> seen, int loads)
+    {
+        SeenDates.Clear();
+        _loadCount = loads;
+        if (seen == null)
+            return;
+        foreach (KeyValuePair<string, string> pair in seen)
+            SeenDates[pair.Key] = pair.Value;
+    }
+
+    static void DropCompanionsAfter(int before)
+    {
+        if (before < 0)
+            before = 0;
+        while (Companions.Count > before)
+        {
+            int last = Companions.Count - 1;
+            SharedCompanion companion = Companions[last];
+            Companions.RemoveAt(last);
+            if (companion != null && companion.Character != null && companion.Character.ImageTexture2D != null)
+                UnityEngine.Object.Destroy(companion.Character.ImageTexture2D);
+        }
+    }
+
+    static void DeleteWritten(List<string> written)
+    {
+        if (written == null)
+            return;
+        for (int i = 0; i < written.Count; i++)
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(written[i]) && File.Exists(written[i]))
+                    File.Delete(written[i]);
+            }
+            catch (Exception)
+            {
+            }
+        }
+    }
+
+    static SharedStageRecord CloneStage(SharedStageRecord stage)
+    {
+        SharedStageRecord copy = new SharedStageRecord();
+        RestoreStage(copy, stage);
+        copy.Key = stage.Key;
+        copy.Mine = stage.Mine;
+        return copy;
+    }
+
+    static void RestoreStage(SharedStageRecord into, SharedStageRecord from)
+    {
+        into.Key = from.Key;
+        into.StageId = from.StageId;
+        into.AuthorId = from.AuthorId;
+        into.AuthorName = from.AuthorName;
+        into.Name = from.Name;
+        into.Comment = from.Comment;
+        into.MainR = from.MainR;
+        into.MainG = from.MainG;
+        into.MainB = from.MainB;
+        into.Background = from.Background;
+        into.Revision = from.Revision;
+        into.CreatedAt = from.CreatedAt;
+        into.UpdatedAt = from.UpdatedAt;
+        into.ContentHash = from.ContentHash;
+        into.FileId = from.FileId;
+        into.Mine = from.Mine;
+        into.ClearedFloor = from.ClearedFloor;
+        into.RunBonus = from.RunBonus;
+        into.RunCap = from.RunCap;
+        into.Stars = from.Stars;
+        into.LevelBonus = from.LevelBonus;
+        into.SourceIds.Clear();
+        into.SourceCells.Clear();
+        into.Characters.Clear();
+        for (int i = 0; i < from.SourceIds.Count; i++)
+            into.SourceIds.Add(from.SourceIds[i]);
+        for (int i = 0; i < from.SourceCells.Count; i++)
+            into.SourceCells.Add(from.SourceCells[i]);
+        for (int i = 0; i < from.Characters.Count; i++)
+        {
+            SharedStageCharacterData source = from.Characters[i];
+            if (source == null)
+                continue;
+            into.Characters.Add(new SharedStageCharacterData
+            {
+                Slot = source.Slot,
+                Cell = source.Cell,
+                Name = source.Name,
+                Size = source.Size,
+                Level = source.Level,
+                FusionCount = source.FusionCount,
+                Attribute = source.Attribute,
+                PngHash = source.PngHash,
+                CharacterId = source.CharacterId,
+                SourceId = source.SourceId,
+                NoEnemyFlip = source.NoEnemyFlip
+            });
+        }
     }
 
     static bool CharacterLevelsDiffer(SharedStageRecord stage, PiquaDocument document)
@@ -1132,9 +1330,14 @@ public static class ShareStageLibrary
         {
             if (!Directory.Exists(directory))
                 Directory.CreateDirectory(directory);
+            if (!DecodedSize(character.Png, character.Size))
+            {
+                error = "不正なキャラクターデータです。";
+                return false;
+            }
             File.WriteAllBytes(path, character.Png);
             made = new CharacterClass();
-            if (!made.MakeCharacter(path, 39999, character.Name) || made.Size != character.Size)
+            if (!made.MakeCharacter(path, 39999, character.Name) || made.Size != character.Size || made.ImageTexture2D == null || made.ImageTexture2D.width != character.Size)
             {
                 error = "不正なキャラクターデータです。";
                 return false;
@@ -1190,6 +1393,24 @@ public static class ShareStageLibrary
         if (!ShareStageRules.IsUuid(stageId))
             return null;
         return Find("mine_" + stageId);
+    }
+
+    static SharedStageRecord FindMineByAuthor(string authorId)
+    {
+        if (!ShareStageRules.IsUuid(authorId))
+            return null;
+        SharedStageRecord found = null;
+        for (int i = 0; i < Stages.Count; i++)
+        {
+            SharedStageRecord stage = Stages[i];
+            if (stage == null || !stage.Mine)
+                continue;
+            if (!string.Equals(stage.AuthorId, authorId, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (found == null || string.CompareOrdinal(stage.UpdatedAt ?? "", found.UpdatedAt ?? "") > 0)
+                found = stage;
+        }
+        return found;
     }
 
     static SharedStageRecord FindPlayableByAuthor(string authorId)

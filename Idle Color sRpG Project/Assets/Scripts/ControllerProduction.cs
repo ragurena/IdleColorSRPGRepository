@@ -6651,9 +6651,9 @@ public class ControllerProduction : MonoBehaviour
             int itemId = BattleBalance.ResolveExpOrbItemId(document.Characters[i].Size);
             AddBattleItem(itemId, 10);
         }
-        GrantGradationPixels(100);
+        GrantGradationPixels(500);
         SaveGame();
-        return "経験値玉を、キャラクターごとに10個。全ピクセルを100個受け取りました。";
+        return "経験値玉を、キャラクターごとに10個。全ピクセルを500個受け取りました。";
     }
 
     public string RecruitSharedEnemy(uint characterId)

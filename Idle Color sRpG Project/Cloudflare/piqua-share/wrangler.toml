@@ -3,6 +3,11 @@ main = "src/index.js"
 compatibility_date = "2024-12-01"
 
 # バケットは非公開。鍵はアプリに置かない。Worker のバインドだけを使う。
+# SHARE_ENABLED を false にすると、投稿・取得・案内ページが 503 になる。
+# 本番の切り替えは、デプロイ後にダッシュボードの変数で行う。今回は値を変えていない。
+[vars]
+SHARE_ENABLED = "true"
+
 [[r2_buckets]]
 binding = "SHARE_BUCKET"
 bucket_name = "piqua-share"

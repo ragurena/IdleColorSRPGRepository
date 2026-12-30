@@ -390,7 +390,7 @@ public static class PiquaCodec
             if (!ValidCharacter(character, out error))
                 return false;
             byte[] png;
-            if (!files.TryGetValue(character.FileName, out png) || !LooksLikePng(png, character.Size))
+            if (!files.TryGetValue(character.FileName, out png) || !PiquaPng.TryDecode(png, character.Size))
             {
                 error = "不正なキャラクターデータです。";
                 return false;
@@ -476,7 +476,7 @@ public static class PiquaCodec
             error = "不正なキャラクターデータです。";
             return false;
         }
-        if (character.FusionCount < 0 || character.FusionCount > ShareStageRules.LevelMax)
+        if (character.FusionCount < 0 || character.FusionCount > ShareStageRules.FusionMax)
         {
             error = "不正なキャラクターデータです。";
             return false;
@@ -496,13 +496,7 @@ public static class PiquaCodec
 
     public static bool LooksLikePng(byte[] png, int size)
     {
-        if (png == null || png.Length < 24 || png.Length > ShareStageRules.MaxPngBytes)
-            return false;
-        if (png[0] != 137 || png[1] != 80 || png[2] != 78 || png[3] != 71)
-            return false;
-        int width = (png[16] << 24) | (png[17] << 16) | (png[18] << 8) | png[19];
-        int height = (png[20] << 24) | (png[21] << 16) | (png[22] << 8) | png[23];
-        return width == size && height == size && ShareStageRules.IsSize(size);
+        return PiquaPng.TryDecode(png, size);
     }
 
     static bool InByte(int value)

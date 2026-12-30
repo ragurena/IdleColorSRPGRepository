@@ -8,13 +8,35 @@ static class Program
 {
     static int _failures;
 
-    static void Main()
+    static void Main(string[] args)
     {
+        if (args != null && args.Length == 2 && args[0] == "--write-sample")
+        {
+            File.WriteAllBytes(args[1], PiquaCodec.Build(Sample()));
+            return;
+        }
+        if (args != null && args.Length == 4 && args[0] == "--write-samples")
+        {
+            PiquaDocument first = Sample();
+            File.WriteAllBytes(args[1], PiquaCodec.Build(first));
+            PiquaDocument other = Sample();
+            other.FileId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+            other.AuthorId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+            other.StageId = other.AuthorId;
+            other.AuthorName = "べつのひと";
+            File.WriteAllBytes(args[2], PiquaCodec.Build(other));
+            PiquaDocument conflict = Sample();
+            conflict.Comment = "ちがうなかみ";
+            File.WriteAllBytes(args[3], PiquaCodec.Build(conflict));
+            return;
+        }
         TestLevels();
         TestLoadCount();
         TestCharacterIds();
         TestRoundTrip();
         TestRejects();
+        TestIds();
+        TestLimits();
         if (_failures > 0)
         {
             Console.WriteLine("FAILED " + _failures);
@@ -93,14 +115,14 @@ static class Program
         string authorA = "11111111-1111-1111-1111-111111111111";
         string authorB = "22222222-2222-2222-2222-222222222222";
         string error;
-        True(ids.TryAdd(authorA, new[] { "a", "b", "c" }, out error));
+        True(ids.TryAdd(authorA, new[] { "a", "b", "c" }, new uint[] { 0, 0, 0 }, out error));
         Eq((int)ids.IdOf(authorA, "a"), 20000);
         Eq((int)ids.IdOf(authorA, "b"), 20001);
         Eq((int)ids.IdOf(authorA, "c"), 20002);
-        True(ids.TryAdd(authorB, new[] { "d", "e" }, out error));
+        True(ids.TryAdd(authorB, new[] { "d", "e" }, new uint[] { 0, 0 }, out error));
         Eq((int)ids.IdOf(authorB, "d"), 20050);
         Eq((int)ids.IdOf(authorB, "e"), 20051);
-        True(ids.TryAdd(authorA, new[] { "a", "c", "f", "g" }, out error));
+        True(ids.TryAdd(authorA, new[] { "a", "c", "f", "g" }, new uint[] { 0, 0, 0, 0 }, out error));
         Eq((int)ids.IdOf(authorA, "a"), 20000);
         Eq((int)ids.IdOf(authorA, "c"), 20002);
         Eq((int)ids.IdOf(authorA, "f"), 20003);
@@ -111,12 +133,12 @@ static class Program
         List<string> fifty = new List<string>();
         for (int i = 0; i < 50; i++)
             fifty.Add("n" + i.ToString());
-        True(more.TryAdd(authorA, fifty, out error));
+        True(more.TryAdd(authorA, fifty, Zeros(fifty.Count), out error));
         Eq((int)more.IdOf(authorA, "n0"), 20000);
         Eq((int)more.IdOf(authorA, "n49"), 20049);
-        True(more.TryAdd(authorB, new[] { "b0" }, out error));
+        True(more.TryAdd(authorB, new[] { "b0" }, new uint[] { 0 }, out error));
         Eq((int)more.IdOf(authorB, "b0"), 20050);
-        True(more.TryAdd(authorA, new[] { "n50", "n51" }, out error));
+        True(more.TryAdd(authorA, new[] { "n50", "n51" }, new uint[] { 0, 0 }, out error));
         Eq((int)more.IdOf(authorA, "n49"), 20049);
         Eq((int)more.IdOf(authorA, "n50"), 20100);
         Eq((int)more.IdOf(authorA, "n51"), 20101);
@@ -124,7 +146,7 @@ static class Program
         Eq(more.HashCount(authorA), 52);
         int blocks = more.AuthorCount;
         int open = more.OpenCount(authorA);
-        True(more.TryAdd(authorA, new[] { "n52" }, out error));
+        True(more.TryAdd(authorA, new[] { "n52" }, new uint[] { 0 }, out error));
         more.Revert(authorA, blocks, open);
         Eq((int)more.IdOf(authorA, "n52"), 0);
         Eq((int)more.IdOf(authorA, "n51"), 20101);
@@ -183,6 +205,22 @@ static class Program
         True(!PiquaCodec.TryParse(zip, out parsed, out error));
         Eq(error, "アプリのバージョンが古いため、このステージを読めません。");
 
+        document = Sample();
+        document.Characters[0].Level = 10000;
+        zip = PiquaCodec.Build(document);
+        True(!PiquaCodec.TryParse(zip, out parsed, out error));
+
+        document = Sample();
+        document.Characters[0].FusionCount = 10000;
+        zip = PiquaCodec.Build(document);
+        True(!PiquaCodec.TryParse(zip, out parsed, out error));
+
+        document = Sample();
+        document.Characters[0].Size = 128;
+        document.Characters[0].Png = RealPng(128);
+        zip = PiquaCodec.Build(document);
+        True(!PiquaCodec.TryParse(zip, out parsed, out error));
+
         True(!ShareStageRules.IsSafeEntryName("../stage.json"));
         True(!ShareStageRules.IsSafeEntryName("characters/../../stage.json"));
         True(ShareStageRules.IsSafeEntryName("characters/character_001.png"));
@@ -216,6 +254,8 @@ static class Program
         return new PiquaCharacter
         {
             Slot = slot,
+            Cell = slot,
+            SourceId = (uint)(10000 + slot),
             Name = "スライム",
             FileName = ShareStageRules.CharacterFileName(slot),
             Size = 8,
@@ -228,35 +268,156 @@ static class Program
             Spd = 4,
             Luc = 1,
             Obs = 2,
-            Png = TinyPng(8)
+            Png = RealPng(8)
         };
     }
 
-    static byte[] TinyPng(int size)
+    static void TestIds()
     {
-        byte[] png = new byte[24];
-        png[0] = 137;
-        png[1] = 80;
-        png[2] = 78;
-        png[3] = 71;
-        png[4] = 13;
-        png[5] = 10;
-        png[6] = 26;
-        png[7] = 10;
-        png[11] = 13;
-        png[12] = (byte)'I';
-        png[13] = (byte)'H';
-        png[14] = (byte)'D';
-        png[15] = (byte)'R';
-        png[16] = (byte)((size >> 24) & 255);
-        png[17] = (byte)((size >> 16) & 255);
-        png[18] = (byte)((size >> 8) & 255);
-        png[19] = (byte)(size & 255);
-        png[20] = png[16];
-        png[21] = png[17];
-        png[22] = png[18];
-        png[23] = png[19];
-        return png;
+        string author = "11111111-1111-1111-1111-111111111111";
+        Eq(author, author);
+        True(ShareStageRules.NewId() != ShareStageRules.NewId());
+        True(ShareStageRules.IsUuid(ShareStageRules.NewId()));
+        PiquaDocument first = Sample();
+        PiquaDocument second = Sample();
+        first.AuthorId = author;
+        first.StageId = author;
+        second.AuthorId = author;
+        second.StageId = author;
+        first.FileId = ShareStageRules.NewId();
+        second.FileId = ShareStageRules.NewId();
+        True(first.StageId == first.AuthorId);
+        True(second.StageId == second.AuthorId);
+        True(first.FileId != second.FileId);
+        byte[] zip = PiquaCodec.Build(first);
+        PiquaDocument parsed;
+        string error;
+        True(PiquaCodec.TryParse(zip, out parsed, out error));
+        Eq(parsed.StageId, parsed.AuthorId);
+        True(parsed.FileId != parsed.StageId);
+    }
+
+    static void TestLimits()
+    {
+        Eq(ShareStageRules.LevelMax, 9999);
+        Eq(ShareStageRules.FusionMax, 9999);
+        Eq(ShareStageRules.MaxZipBytes, 1024 * 1024);
+        Eq(ShareStageRules.MaxPixels, 64 * 64);
+        True(PiquaPng.TryDecode(RealPng(8), 8));
+        True(!PiquaPng.TryDecode(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, 8));
+        True(!PiquaPng.TryDecode(RealPng(8), 16));
+        byte[] huge = new byte[ShareStageRules.MaxZipBytes + 1];
+        PiquaDocument parsed;
+        string error;
+        True(!PiquaCodec.TryParse(huge, out parsed, out error));
+        Eq(error, "ファイル容量が上限を超えています。");
+    }
+
+    static byte[] RealPng(int size)
+    {
+        int stride = size * 4;
+        byte[] raw = new byte[(stride + 1) * size];
+        for (int y = 0; y < size; y++)
+        {
+            int row = y * (stride + 1);
+            raw[row] = 0;
+            for (int x = 0; x < size; x++)
+            {
+                int at = row + 1 + x * 4;
+                raw[at] = 40;
+                raw[at + 1] = 80;
+                raw[at + 2] = 120;
+                raw[at + 3] = 255;
+            }
+        }
+        byte[] deflated = Deflate(raw);
+        byte[] zlib = new byte[deflated.Length + 6];
+        zlib[0] = 0x78;
+        zlib[1] = 0x01;
+        Buffer.BlockCopy(deflated, 0, zlib, 2, deflated.Length);
+        uint adler = Adler(raw);
+        int tail = zlib.Length - 4;
+        zlib[tail] = (byte)((adler >> 24) & 255);
+        zlib[tail + 1] = (byte)((adler >> 16) & 255);
+        zlib[tail + 2] = (byte)((adler >> 8) & 255);
+        zlib[tail + 3] = (byte)(adler & 255);
+        using (MemoryStream png = new MemoryStream())
+        {
+            png.Write(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, 0, 8);
+            byte[] ihdr = new byte[13];
+            WriteInt(ihdr, 0, size);
+            WriteInt(ihdr, 4, size);
+            ihdr[8] = 8;
+            ihdr[9] = 6;
+            WriteChunk(png, "IHDR", ihdr);
+            WriteChunk(png, "IDAT", zlib);
+            WriteChunk(png, "IEND", new byte[0]);
+            return png.ToArray();
+        }
+    }
+
+    static byte[] Deflate(byte[] raw)
+    {
+        using (MemoryStream output = new MemoryStream())
+        {
+            using (DeflateStream deflate = new DeflateStream(output, CompressionMode.Compress, true))
+                deflate.Write(raw, 0, raw.Length);
+            return output.ToArray();
+        }
+    }
+
+    static uint Adler(byte[] data)
+    {
+        uint a = 1;
+        uint b = 0;
+        for (int i = 0; i < data.Length; i++)
+        {
+            a = (a + data[i]) % 65521;
+            b = (b + a) % 65521;
+        }
+        return (b << 16) | a;
+    }
+
+    static void WriteChunk(Stream stream, string type, byte[] data)
+    {
+        byte[] head = new byte[8];
+        WriteInt(head, 0, data.Length);
+        head[4] = (byte)type[0];
+        head[5] = (byte)type[1];
+        head[6] = (byte)type[2];
+        head[7] = (byte)type[3];
+        stream.Write(head, 0, head.Length);
+        stream.Write(data, 0, data.Length);
+        uint crc = Crc(head, 4, 4, data);
+        byte[] tail = new byte[4];
+        WriteInt(tail, 0, (int)crc);
+        stream.Write(tail, 0, 4);
+    }
+
+    static uint Crc(byte[] type, int typeOffset, int typeLength, byte[] data)
+    {
+        uint crc = 0xffffffff;
+        for (int i = 0; i < typeLength; i++)
+            crc = CrcStep(crc, type[typeOffset + i]);
+        for (int i = 0; i < data.Length; i++)
+            crc = CrcStep(crc, data[i]);
+        return crc ^ 0xffffffff;
+    }
+
+    static uint CrcStep(uint crc, byte value)
+    {
+        crc ^= value;
+        for (int i = 0; i < 8; i++)
+            crc = (crc & 1) != 0 ? (0xedb88320 ^ (crc >> 1)) : (crc >> 1);
+        return crc;
+    }
+
+    static void WriteInt(byte[] data, int offset, int value)
+    {
+        data[offset] = (byte)((value >> 24) & 255);
+        data[offset + 1] = (byte)((value >> 16) & 255);
+        data[offset + 2] = (byte)((value >> 8) & 255);
+        data[offset + 3] = (byte)(value & 255);
     }
 
     static bool LocalHeadersAreSized(byte[] zip)
@@ -318,6 +479,11 @@ static class Program
             }
             return output.ToArray();
         }
+    }
+
+    static uint[] Zeros(int count)
+    {
+        return new uint[count];
     }
 
     static void Eq(int actual, int expected)

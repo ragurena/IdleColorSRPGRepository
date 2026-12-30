@@ -26,3 +26,7 @@
 # OS自動生成ファイル
 .DS_Store
 Thumbs.db
+
+# Cloudflare のローカル状態。アカウント情報を含むことがある。
+.wrangler/
+**/.wrangler/
