@@ -139,6 +139,12 @@ public sealed class MessageDirector
             }
             else if (preview.Length == 0 && bond)
                 preview = _game.BondPreview(face.Id);
+            if (preview.Length == 0 && pending.Count > 0)
+            {
+                MessageOffer pendingOffer = FindOffer(talk, face.Id, pending[0]);
+                if (pendingOffer != null)
+                    preview = pendingOffer.Prompt ?? "";
+            }
             if (preview.Length == 0 && pending.Count == 0 && !storyReward && !bond)
                 continue;
             row.Preview = preview;
@@ -174,15 +180,22 @@ public sealed class MessageDirector
 
     void AddOfferRow(List<OfferRow> rows, MessageTalk talk, string talkId, int offerId, bool accepted)
     {
-        MessageOffer offer = FindOffer(talk, offerId);
+        MessageOffer offer = FindOffer(talk, talkId, offerId);
         if (offer == null)
             return;
         OfferRow item = new OfferRow();
         item.TalkId = talkId;
         item.OfferId = offer.Id;
-        item.Prompt = offer.Prompt;
+        item.Prompt = DisplayHoldPrompt(offer.Prompt);
         item.Detail = _game != null ? _game.MessageGiftDetail(offer.Gifts) : "";
-        item.Warning = _game != null ? _game.MessageGiftWarning(offer.Gifts) : "";
+        bool hold = Save.FindHold(offerId) != null && talkId == StoryState.PresentTalkId;
+        if (hold)
+        {
+            item.Warning = _game != null ? _game.GachaHoldWarning(offer.Gifts) : "";
+            item.AcceptLabel = "受け取る";
+        }
+        else
+            item.Warning = _game != null ? _game.MessageGiftWarning(offer.Gifts) : "";
         item.Accepted = accepted;
         item.Received = offer.Received ?? "";
         if (offer.Hook != null)
@@ -226,18 +239,34 @@ public sealed class MessageDirector
         if (_busy || _game == null)
             return false;
         MessageTalk talk = MessageScripts.Find(talkId);
-        MessageOffer offer = FindOffer(talk, offerId);
+        MessageOffer offer = FindOffer(talk, talkId, offerId);
         if (offer == null || !Save.Has(Save.PendingOf(talkId), offerId) || Save.Has(Save.DoneOf(talkId), offerId))
             return false;
         _busy = true;
         MessageMoment moment = _game.CaptureMessageMoment(offer.Gifts, null);
         try
         {
-            _game.MessageApply(offer.Gifts);
-            AppendHook(talkId, offer);
-            Save.PendingOf(talkId).Remove(offerId);
-            if (!Save.Has(Save.DoneOf(talkId), offerId))
-                Save.DoneOf(talkId).Add(offerId);
+            bool hold = talkId == StoryState.PresentTalkId && Save.FindHold(offerId) != null;
+            if (hold)
+            {
+                MessageGift[] rest = _game.ApplyGachaHoldGifts(offer.Gifts);
+                if (rest == null || rest.Length == 0)
+                {
+                    Save.PendingOf(talkId).Remove(offerId);
+                    if (!Save.Has(Save.DoneOf(talkId), offerId))
+                        Save.DoneOf(talkId).Add(offerId);
+                }
+                else
+                    Save.SetHoldGifts(offerId, rest);
+            }
+            else
+            {
+                _game.MessageApply(offer.Gifts);
+                AppendHook(talkId, offer);
+                Save.PendingOf(talkId).Remove(offerId);
+                if (!Save.Has(Save.DoneOf(talkId), offerId))
+                    Save.DoneOf(talkId).Add(offerId);
+            }
             CatchUp(talkId);
             if (!_game.SaveGame())
             {
@@ -598,17 +627,49 @@ public sealed class MessageDirector
         return null;
     }
 
-    static MessageOffer FindOffer(MessageTalk talk, int offerId)
+    public void HoldGachaOverflow(string prompt, MessageGift[] gifts)
     {
-        if (talk == null)
-            return null;
-        for (int i = 0; i < talk.Blocks.Length; i++)
+        if (gifts == null || gifts.Length == 0)
+            return;
+        int id = Save.NextHoldId;
+        if (id < 200001)
+            id = 200001;
+        Save.NextHoldId = id + 1;
+        GachaHoldPresent hold = Save.HoldOf(id);
+        hold.Prompt = string.IsNullOrEmpty(prompt) ? "抽選結果の素材です。最大値超過のため受取を保留しています。" : prompt;
+        hold.Gifts = gifts;
+        List<int> pending = Save.PendingOf(StoryState.PresentTalkId);
+        if (!Save.Has(pending, id))
+            pending.Add(id);
+        NoteFresh(StoryState.PresentTalkId);
+    }
+
+    MessageOffer FindOffer(MessageTalk talk, string talkId, int offerId)
+    {
+        if (talk != null)
         {
-            MessageOfferBlock block = talk.Blocks[i] as MessageOfferBlock;
-            if (block != null && block.Offer != null && block.Offer.Id == offerId)
-                return block.Offer;
+            for (int i = 0; i < talk.Blocks.Length; i++)
+            {
+                MessageOfferBlock block = talk.Blocks[i] as MessageOfferBlock;
+                if (block != null && block.Offer != null && block.Offer.Id == offerId)
+                    return block.Offer;
+            }
         }
-        return null;
+        if (talkId != StoryState.PresentTalkId)
+            return null;
+        GachaHoldPresent hold = Save.FindHold(offerId);
+        return hold != null ? hold.ToOffer() : null;
+    }
+
+    static string DisplayHoldPrompt(string prompt)
+    {
+        if (string.IsNullOrEmpty(prompt))
+            return "";
+        const string mark = "です。最大値超過のため受取を保留しています。";
+        int at = prompt.IndexOf(mark, StringComparison.Ordinal);
+        if (at < 0)
+            return prompt;
+        return prompt.Substring(0, at + 3) + "\n" + prompt.Substring(at + 3);
     }
 
     void AppendHook(string talkId, MessageOffer offer)

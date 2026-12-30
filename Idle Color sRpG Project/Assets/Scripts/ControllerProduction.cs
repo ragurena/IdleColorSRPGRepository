@@ -388,7 +388,7 @@ public class ControllerProduction : MonoBehaviour
         LogCurPixelsAllocation();
 #endif
         if (StartBackground == null)
-            StartBackground = Resources.Load<Sprite>("StartBackground");
+            StartBackground = LoadTitleStillSprite("始まりの春");
         _startScreen = StartScreen.Open(StartBackground);
     }
 
@@ -396,6 +396,42 @@ public class ControllerProduction : MonoBehaviour
     {
         if (_productionUiOwner == this)
             _productionUiOwner = null;
+    }
+
+    static Sprite LoadTitleStillSprite(string stillName)
+    {
+        if (string.IsNullOrEmpty(stillName))
+            return null;
+        string fileName = stillName + ".png";
+        byte[] bytes = null;
+#if UNITY_EDITOR
+        string editor = Path.Combine(Application.dataPath, "Images", "TitleStill", fileName);
+        if (File.Exists(editor))
+            bytes = File.ReadAllBytes(editor);
+#endif
+        if (bytes == null)
+        {
+            string persistent = Path.Combine(Application.persistentDataPath, "TitleStill", fileName);
+            if (File.Exists(persistent))
+                bytes = File.ReadAllBytes(persistent);
+        }
+        if (bytes == null)
+        {
+            string streaming = Path.Combine(Application.streamingAssetsPath, "TitleStill", fileName);
+            if (File.Exists(streaming))
+                bytes = File.ReadAllBytes(streaming);
+        }
+        if (bytes == null || bytes.Length == 0)
+            return null;
+        Texture2D texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+        if (!texture.LoadImage(bytes))
+        {
+            Destroy(texture);
+            return null;
+        }
+        texture.filterMode = FilterMode.Bilinear;
+        texture.wrapMode = TextureWrapMode.Clamp;
+        return Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f);
     }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -596,6 +632,7 @@ public class ControllerProduction : MonoBehaviour
         if (acceptedSave && SaveClass.IsOlderThan(acceptedVersion, "0.0.6"))
             SaveGame();
         EnsureQuestDefaults();
+        ApplyStillBonuses();
         for (int i = 1; i <= Constants.CHARACTERS_ALL_NUM; i++)
         {
             if (CharactersAll[i] != null)
@@ -766,6 +803,8 @@ public class ControllerProduction : MonoBehaviour
         _bootReady = true;
         ResumeSortie();
         RefreshBattleStandby();
+        if (ControllerBattle != null)
+            ControllerBattle.TryPlayOpening();
     }
 
     // Update is called once per frame
@@ -841,7 +880,7 @@ public class ControllerProduction : MonoBehaviour
             _rgbFxTint = RgbProduceFx.ChannelColor(0);
             ulong beforeR = CurR;
             ulong IncreaseValueRHelp = RgbSlotOutput(PersonIdHelpProductionR, CharactersIDHelpProductionR, 0, _onRgbSlot);
-            GainRgb(ref CurR, MaxR, AddUlong(IncreaseValueRHelp, EnhanceAutoAmount(EnhanceSkillId.AutoR)), 0);
+            GainRgb(ref CurR, MaxR, AddUlong(AddUlong(IncreaseValueRHelp, EnhanceAutoAmount(EnhanceSkillId.AutoR)), StillBonus.RgbAuto()), 0);
             if (CurR > beforeR)
                 autoProduced = true;
             UpdateRGBProductionOneColor(CurR, MaxR, TextR, SliderR, IncreaseValueR, CostIncreaseValueRUp, TextIncreaseValueRLeft, TextIncreaseValueRRight, TextCostIncreaseValueRUp, SliderCostIncreaseValueRUp, ButtonIncreaseValueRUp, CostMaxRUp, TextCostMaxRUp, SliderCostMaxRUp, ButtonMaxRUp);
@@ -851,7 +890,7 @@ public class ControllerProduction : MonoBehaviour
             _rgbFxTint = RgbProduceFx.ChannelColor(1);
             ulong beforeG = CurG;
             ulong IncreaseValueGHelp = RgbSlotOutput(PersonIdHelpProductionG, CharactersIDHelpProductionG, 1, _onRgbSlot);
-            GainRgb(ref CurG, MaxG, AddUlong(IncreaseValueGHelp, EnhanceAutoAmount(EnhanceSkillId.AutoG)), 1);
+            GainRgb(ref CurG, MaxG, AddUlong(AddUlong(IncreaseValueGHelp, EnhanceAutoAmount(EnhanceSkillId.AutoG)), StillBonus.RgbAuto()), 1);
             if (CurG > beforeG)
                 autoProduced = true;
             UpdateRGBProductionOneColor(CurG, MaxG, TextG, SliderG, IncreaseValueG, CostIncreaseValueGUp, TextIncreaseValueGLeft, TextIncreaseValueGRight, TextCostIncreaseValueGUp, SliderCostIncreaseValueGUp, ButtonIncreaseValueGUp, CostMaxGUp, TextCostMaxGUp, SliderCostMaxGUp, ButtonMaxGUp);
@@ -861,7 +900,7 @@ public class ControllerProduction : MonoBehaviour
             _rgbFxTint = RgbProduceFx.ChannelColor(2);
             ulong beforeB = CurB;
             ulong IncreaseValueBHelp = RgbSlotOutput(PersonIdHelpProductionB, CharactersIDHelpProductionB, 2, _onRgbSlot);
-            GainRgb(ref CurB, MaxB, AddUlong(IncreaseValueBHelp, EnhanceAutoAmount(EnhanceSkillId.AutoB)), 2);
+            GainRgb(ref CurB, MaxB, AddUlong(AddUlong(IncreaseValueBHelp, EnhanceAutoAmount(EnhanceSkillId.AutoB)), StillBonus.RgbAuto()), 2);
             if (CurB > beforeB)
                 autoProduced = true;
             UpdateRGBProductionOneColor(CurB, MaxB, TextB, SliderB, IncreaseValueB, CostIncreaseValueBUp, TextIncreaseValueBLeft, TextIncreaseValueBRight, TextCostIncreaseValueBUp, SliderCostIncreaseValueBUp, ButtonIncreaseValueBUp, CostMaxBUp, TextCostMaxBUp, SliderCostMaxBUp, ButtonMaxBUp);
@@ -1385,6 +1424,7 @@ public class ControllerProduction : MonoBehaviour
             ApplyCharacterLevelCap();
             ApplyFusionCountCap();
             Enhance.ClampToCaps(CharacterLevelCapInt());
+            ApplyStillBonuses();
             ApplyAcademyToAllCharacters();
             SaveBlocked = false;
             SetBattleSpeed(BattleSpeed);
@@ -1431,6 +1471,7 @@ public class ControllerProduction : MonoBehaviour
         Quests.Reset();
         Hospital.Reset();
         FusionBonus.ExtraPercent = 0;
+        StillBonus.Convex = 0;
         ImportedCharacters.SetImportCap(Constants.IMPORT_CHARACTER_CAP_INITIAL);
         if (BattlePartyCharacterIds != null)
             Array.Clear(BattlePartyCharacterIds, 0, BattlePartyCharacterIds.Length);
@@ -8178,6 +8219,18 @@ public class ControllerProduction : MonoBehaviour
 #endif
     }
 
+    // RELEASE_REMOVE_TEST_GRANTS: 設定画面のテストボタン。無料ガチャチケットを足す。
+    public void DebugGrantGachaTickets(int amount)
+    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (Gacha == null || amount <= 0)
+            return;
+        Gacha.AddFreeTickets(amount);
+        if (ControllerGacha != null)
+            ControllerGacha.RefreshIfVisible();
+#endif
+    }
+
     // RELEASE_REMOVE_TEST_GRANTS: 今のセーブを .icsave ファイルにして保存ダイアログを開く。エディタと Development Build だけ実行する。
     public void ExportTestSave(Action<string> onDone)
     {
@@ -9548,6 +9601,10 @@ public class ControllerProduction : MonoBehaviour
         PersonPortraits.CopyFromFolder(Application.streamingAssetsPath + "/human");
         ItemImages.CopyFromFolder(Application.streamingAssetsPath + "/item");
         StoryImages.CopyFromFolder(Application.streamingAssetsPath + "/story");
+        StillImages.CopyFromFolder(StillKind.Title, Application.streamingAssetsPath + "/TitleStill");
+        StillImages.CopyFromFolder(StillKind.Story, Application.streamingAssetsPath + "/story");
+        StillImages.CopyFromFolder(StillKind.Other, Application.streamingAssetsPath + "/still");
+        StillImages.ClearFrameCache();
         CopySceneIconsFolder(Application.streamingAssetsPath + "/icon");
 
 #elif UNITY_IPHONE
@@ -9565,6 +9622,10 @@ public class ControllerProduction : MonoBehaviour
     PersonPortraits.CopyFromFolder(Application.dataPath + "/Raw" + "/human");
     ItemImages.CopyFromFolder(Application.dataPath + "/Raw" + "/item");
     StoryImages.CopyFromFolder(Application.dataPath + "/Raw" + "/story");
+    StillImages.CopyFromFolder(StillKind.Title, Application.dataPath + "/Raw" + "/TitleStill");
+    StillImages.CopyFromFolder(StillKind.Story, Application.dataPath + "/Raw" + "/story");
+    StillImages.CopyFromFolder(StillKind.Other, Application.dataPath + "/Raw" + "/still");
+    StillImages.ClearFrameCache();
     CopySceneIconsFolder(Application.dataPath + "/Raw" + "/icon");
 
 #elif UNITY_ANDROID
@@ -9606,6 +9667,9 @@ public class ControllerProduction : MonoBehaviour
     yield return CopyHumanAndroid();
     yield return CopyItemAndroid();
     yield return CopyStoryAndroid();
+    yield return CopyStillKindAndroid(StillKind.Title);
+    yield return CopyStillKindAndroid(StillKind.Other);
+    StillImages.ClearFrameCache();
     yield return CopySceneIconsAndroid();
 #endif
 
@@ -9660,6 +9724,7 @@ public class ControllerProduction : MonoBehaviour
 
     IEnumerator CopyStoryAndroid()
     {
+        yield return CopyStillKindAndroid(StillKind.Story);
         string destDir = Application.persistentDataPath + "/story";
         if (!Directory.Exists(destDir))
             Directory.CreateDirectory(destDir);
@@ -9667,15 +9732,60 @@ public class ControllerProduction : MonoBehaviour
         for (int i = 0; i < fileNames.Length; i++)
         {
             string fileName = fileNames[i];
+            if (string.IsNullOrEmpty(fileName) || File.Exists(Path.Combine(destDir, fileName)))
+                continue;
             string path = Application.streamingAssetsPath + "/story/" + fileName;
             using (UnityWebRequest www = UnityWebRequest.Get(path))
             {
                 yield return www.SendWebRequest();
                 if (www.result == UnityWebRequest.Result.Success)
                     File.WriteAllBytes(Path.Combine(destDir, fileName), www.downloadHandler.data);
-                else
-                    Debug.LogError("ストーリー画像のコピーに失敗しました。 " + fileName + " " + www.error);
             }
+        }
+    }
+
+    IEnumerator CopyStillKindAndroid(StillKind kind)
+    {
+        string folder = StillImages.StreamingFolder(kind);
+        string destDir = Application.persistentDataPath + "/" + StillImages.PersistFolder(kind);
+        if (!Directory.Exists(destDir))
+            Directory.CreateDirectory(destDir);
+        StillDef[] all = StillCatalog.All;
+        if (all == null)
+            yield break;
+        for (int i = 0; i < all.Length; i++)
+        {
+            StillDef def = all[i];
+            if (def == null || def.Kind != kind || string.IsNullOrEmpty(def.Name))
+                continue;
+            bool copiedSingle = false;
+            yield return CopyStillFileAndroid(folder, destDir, def.Name + ".png", value => copiedSingle = value);
+            if (copiedSingle)
+                continue;
+            for (int frame = 1; frame <= 24; frame++)
+            {
+                bool copied = false;
+                yield return CopyStillFileAndroid(folder, destDir, def.Name + frame.ToString() + ".png", value => copied = value);
+                if (!copied)
+                    break;
+            }
+        }
+    }
+
+    IEnumerator CopyStillFileAndroid(string folder, string destDir, string fileName, System.Action<bool> done)
+    {
+        string path = Application.streamingAssetsPath + "/" + folder + "/" + fileName;
+        using (UnityWebRequest www = UnityWebRequest.Get(path))
+        {
+            yield return www.SendWebRequest();
+            if (www.result == UnityWebRequest.Result.Success)
+            {
+                File.WriteAllBytes(Path.Combine(destDir, fileName), www.downloadHandler.data);
+                if (done != null)
+                    done(true);
+            }
+            else if (done != null)
+                done(false);
         }
     }
 
@@ -9710,6 +9820,7 @@ public class ControllerProduction : MonoBehaviour
         uint createPixels = pixelPerson != null
             ? ToUint(pixelPerson.PixelAmount(pixelR, pixelG, pixelB, PersonBalance))
             : PixelCreateAmount(pixelWorker, pixelR, pixelG, pixelB);
+        createPixels = StillBonus.AddPixel(createPixels);
 
         if (pixelR == 0 && ProgressProductionPixel[argIndex, 1] == 0)
         {
@@ -14723,12 +14834,12 @@ public class ControllerProduction : MonoBehaviour
             PersonClass person = PersonAt((int)PersonIdProductionPixel[index]);
             if (person == null)
                 return 0;
-            return ToUint(person.PixelAmount(r, g, b, PersonBalance));
+            return StillBonus.AddPixel(ToUint(person.PixelAmount(r, g, b, PersonBalance)));
         }
         CharacterClass character = CharacterOf(CharactersIDProductionPixel[index]);
         if (character == null || character.ID == 0)
             return 0;
-        return PixelCreateAmount(character, r, g, b);
+        return StillBonus.AddPixel(PixelCreateAmount(character, r, g, b));
     }
 
     uint PixelCreateAmount(CharacterClass character, int r, int g, int b)
@@ -16516,8 +16627,7 @@ public class ControllerProduction : MonoBehaviour
             next = int.MaxValue;
         Quests.FusionEfficiency = (int)next;
         Quests.HasFusionEfficiency = true;
-        FusionBonus.ExtraPercent = Quests.FusionEfficiency;
-        RebuildAllCharacterStats();
+        ApplyStillBonuses();
     }
 
     // クエストからレベル上限を上げる。今より低い値では下がらない。
@@ -16897,6 +17007,7 @@ public class ControllerProduction : MonoBehaviour
         if (Quests.DefaultsApplied)
         {
             ApplyStoredImportCap();
+            ApplyStillBonuses();
             return;
         }
         if (!Quests.HasTotalR)
@@ -16917,7 +17028,7 @@ public class ControllerProduction : MonoBehaviour
             Quests.FusionUnlocked = ClearedBattleStage >= 1;
         if (!Quests.HasFusionEfficiency || Quests.FusionEfficiency < 0)
             Quests.FusionEfficiency = 0;
-        FusionBonus.ExtraPercent = Quests.FusionEfficiency;
+        ApplyStillBonuses();
         if (!Quests.HasImport || Quests.ImportCap < Constants.IMPORT_CHARACTER_CAP_INITIAL)
             Quests.ImportCap = Constants.IMPORT_CHARACTER_CAP_INITIAL;
         if (Quests.ImportCap > ImportSizeRules.MaxCount)
@@ -17019,6 +17130,19 @@ public class ControllerProduction : MonoBehaviour
         if (!character && record.Choice == 1)
             return amount;
         return 0;
+    }
+
+    void ApplyStillBonuses()
+    {
+        StillBonus.Convex = Stills != null ? Stills.TotalCopies() : 0;
+        long extra = (long)Quests.FusionEfficiency + StillBonus.FusionPercent();
+        if (extra < 0)
+            extra = 0;
+        if (extra > int.MaxValue)
+            extra = int.MaxValue;
+        FusionBonus.ExtraPercent = (int)extra;
+        RebuildAllCharacterStats();
+        ApplyAcademyToAllCharacters();
     }
 
     void RebuildAllCharacterStats()
@@ -17999,8 +18123,11 @@ public class ControllerProduction : MonoBehaviour
             ApplyGachaReward(batch.Rewards[i], seenOrbs);
         batch.SelectTicketsGained = Gacha.NoteDraws(draws);
         batch.Ok = true;
+        ApplyStillBonuses();
         SaveGame();
         UpdateRGBProductionScene();
+        RefreshMessages();
+        RefreshMessageButton();
         if (ControllerGacha != null)
             ControllerGacha.RefreshIfVisible();
         return batch;
@@ -18015,26 +18142,272 @@ public class ControllerProduction : MonoBehaviour
             Stills.TryAddCopy(reward.StillId);
             return;
         }
+        MessageGift[] overflow;
         if (reward.Category == GachaCategory.Rgb || reward.Kind == GachaRewardKind.Rgb)
         {
             int taps = reward.Amount > 0 ? reward.Amount : 250;
-            GainRgb(ref CurR, MaxR, TapBundle(EffectiveRgbTap(IncreaseValueR), taps), 0);
-            GainRgb(ref CurG, MaxG, TapBundle(EffectiveRgbTap(IncreaseValueG), taps), 1);
-            GainRgb(ref CurB, MaxB, TapBundle(EffectiveRgbTap(IncreaseValueB), taps), 2);
-            return;
+            overflow = GrantRgbWithHold(
+                TapBundle(EffectiveRgbTap(IncreaseValueR), taps),
+                TapBundle(EffectiveRgbTap(IncreaseValueG), taps),
+                TapBundle(EffectiveRgbTap(IncreaseValueB), taps));
         }
-        if (reward.Category == GachaCategory.Pixel || reward.Kind == GachaRewardKind.Pixel)
+        else if (reward.Category == GachaCategory.Pixel || reward.Kind == GachaRewardKind.Pixel)
         {
             int amount = reward.Amount > 0 ? reward.Amount : 100;
-            GrantGradationPixels((ulong)amount);
-            return;
+            overflow = GrantGradationPixelsWithHold((ulong)amount);
         }
-        int each = reward.Amount > 0 ? reward.Amount : 100;
-        List<int> sizes = seenOrbs;
-        if (sizes == null || sizes.Count == 0)
-            sizes = new List<int> { ItemIds.ExpOrb8 };
+        else
+        {
+            int each = reward.Amount > 0 ? reward.Amount : 100;
+            List<int> sizes = seenOrbs;
+            if (sizes == null || sizes.Count == 0)
+                sizes = new List<int> { ItemIds.ExpOrb8 };
+            overflow = GrantOrbsWithHold(sizes, each);
+        }
+        HoldGachaOverflow(reward, overflow);
+    }
+
+    void HoldGachaOverflow(GachaReward reward, MessageGift[] overflow)
+    {
+        if (_messages == null || overflow == null || overflow.Length == 0)
+            return;
+        string name = reward != null && !string.IsNullOrEmpty(reward.Label) ? reward.Label.Replace("\n", " ") : "素材";
+        _messages.HoldGachaOverflow("抽選結果の" + name + "です。最大値超過のため受取を保留しています。", overflow);
+    }
+
+    public MessageGift[] ApplyGachaHoldGifts(MessageGift[] gifts)
+    {
+        List<MessageGift> rest = new List<MessageGift>();
+        if (gifts == null)
+            return rest.ToArray();
+        for (int i = 0; i < gifts.Length; i++)
+        {
+            MessageGift gift = gifts[i];
+            if (gift == null)
+                continue;
+            MessageGift[] overflow = null;
+            if (gift.Kind == MessageGiftKind.Rgb)
+                overflow = GrantRgbWithHold(HoldAmount(gift.R), HoldAmount(gift.G), HoldAmount(gift.B));
+            else if (gift.Kind == MessageGiftKind.AllPixel)
+                overflow = GrantGradationPixelsWithHold(HoldAmount(gift.Count));
+            else if (gift.Kind == MessageGiftKind.Pixel)
+                overflow = GrantPixelWithHold((int)gift.R, (int)gift.G, (int)gift.B, HoldAmount(gift.Count));
+            else if (gift.Kind == MessageGiftKind.Item)
+            {
+                int count = gift.Count > int.MaxValue ? int.MaxValue : (int)(gift.Count > 0 ? gift.Count : 0);
+                overflow = GrantOrbsWithHold(new List<int> { gift.Choice }, count);
+            }
+            if (overflow == null)
+                continue;
+            for (int o = 0; o < overflow.Length; o++)
+            {
+                if (overflow[o] != null)
+                    rest.Add(overflow[o]);
+            }
+        }
+        return rest.ToArray();
+    }
+
+    public string GachaHoldWarning(MessageGift[] gifts)
+    {
+        if (gifts == null || gifts.Length == 0)
+            return "";
+        bool anyRoom = false;
+        bool anyClip = false;
+        for (int i = 0; i < gifts.Length; i++)
+        {
+            MessageGift gift = gifts[i];
+            if (gift == null)
+                continue;
+            if (gift.Kind == MessageGiftKind.Rgb)
+            {
+                ulong addR = HoldAmount(gift.R);
+                ulong addG = HoldAmount(gift.G);
+                ulong addB = HoldAmount(gift.B);
+                anyClip |= (addR > 0 && RgbChannelClips(CurR, MaxR, addR))
+                    || (addG > 0 && RgbChannelClips(CurG, MaxG, addG))
+                    || (addB > 0 && RgbChannelClips(CurB, MaxB, addB));
+                anyRoom |= RgbHasRoom(CurR, MaxR, addR)
+                    || RgbHasRoom(CurG, MaxG, addG)
+                    || RgbHasRoom(CurB, MaxB, addB);
+            }
+            else if (gift.Kind == MessageGiftKind.AllPixel)
+            {
+                bool clip;
+                bool room;
+                GradationHoldState(HoldAmount(gift.Count), out clip, out room);
+                anyClip |= clip;
+                anyRoom |= room;
+            }
+            else if (gift.Kind == MessageGiftKind.Pixel)
+            {
+                ulong have = PixelStock((int)gift.R, (int)gift.G, (int)gift.B);
+                ulong add = HoldAmount(gift.Count);
+                anyClip |= add > 0 && ulong.MaxValue - have < add;
+                anyRoom |= add > 0 && have < ulong.MaxValue;
+            }
+            else if (gift.Kind == MessageGiftKind.Item)
+            {
+                int have = GetItemCount(gift.Choice);
+                int add = gift.Count > int.MaxValue ? int.MaxValue : (int)(gift.Count > 0 ? gift.Count : 0);
+                anyClip |= add > 0 && have > int.MaxValue - add;
+                anyRoom |= add > 0 && have < int.MaxValue;
+            }
+        }
+        if (!anyClip)
+            return "";
+        if (!anyRoom)
+            return "まだ上限のため受け取れません";
+        return "上限を超える分は、受け取り後も保留されます";
+    }
+
+    MessageGift[] GrantRgbWithHold(ulong addR, ulong addG, ulong addB)
+    {
+        ulong overR = GainRgbKeepOverflow(ref CurR, MaxR, addR, 0);
+        ulong overG = GainRgbKeepOverflow(ref CurG, MaxG, addG, 1);
+        ulong overB = GainRgbKeepOverflow(ref CurB, MaxB, addB, 2);
+        if (overR == 0 && overG == 0 && overB == 0)
+            return new MessageGift[0];
+        return new MessageGift[] { Gift.Rgb(HoldLong(overR), HoldLong(overG), HoldLong(overB)) };
+    }
+
+    ulong GainRgbKeepOverflow(ref ulong current, ulong max, ulong amount, int channel)
+    {
+        ulong before = current;
+        GainRgb(ref current, max, amount, channel);
+        ulong gained = current > before ? current - before : 0;
+        return amount > gained ? amount - gained : 0;
+    }
+
+    MessageGift[] GrantGradationPixelsWithHold(ulong amount)
+    {
+        if (_pixels == null || amount == 0 || GameConfig.GRADATION_LEVELS <= 0)
+            return new MessageGift[0];
+        if (amount > (ulong)long.MaxValue)
+            amount = (ulong)long.MaxValue;
+        int[] colors = GradationColors();
+        List<MessageGift> overflow = new List<MessageGift>();
+        ulong sameOver = 0;
+        bool mixed = false;
+        bool anyOver = false;
+        for (int r = 0; r < colors.Length; r++)
+        {
+            for (int g = 0; g < colors.Length; g++)
+            {
+                for (int b = 0; b < colors.Length; b++)
+                {
+                    ulong left = AddPixelKeepOverflow(colors[r], colors[g], colors[b], amount);
+                    if (left == 0)
+                    {
+                        if (anyOver)
+                            mixed = true;
+                        continue;
+                    }
+                    if (!anyOver)
+                        sameOver = left;
+                    else if (left != sameOver)
+                        mixed = true;
+                    anyOver = true;
+                    overflow.Add(Gift.Pixel(colors[r], colors[g], colors[b], HoldLong(left)));
+                }
+            }
+        }
+        RefreshGradationPixelViews();
+        if (!anyOver)
+            return new MessageGift[0];
+        if (!mixed)
+            return new MessageGift[] { Gift.AllPixel(HoldLong(sameOver)) };
+        return overflow.ToArray();
+    }
+
+    MessageGift[] GrantPixelWithHold(int r, int g, int b, ulong amount)
+    {
+        ulong left = AddPixelKeepOverflow(r, g, b, amount);
+        if (left == 0)
+            return new MessageGift[0];
+        return new MessageGift[] { Gift.Pixel(r, g, b, HoldLong(left)) };
+    }
+
+    ulong AddPixelKeepOverflow(int r, int g, int b, ulong amount)
+    {
+        if (_pixels == null || amount == 0)
+            return 0;
+        ulong have = PixelStock(r, g, b);
+        ulong room = ulong.MaxValue - have;
+        ulong give = amount <= room ? amount : room;
+        if (give > (ulong)long.MaxValue)
+            give = (ulong)long.MaxValue;
+        if (give > 0)
+            AddBattlePixels(r, g, b, (long)give);
+        return amount - give;
+    }
+
+    void RefreshGradationPixelViews()
+    {
+        if (CharactersIDProductionPixel != null)
+        {
+            for (int i = 1; i < CharactersIDProductionPixel.Length; i++)
+                UpdateSliderPixelProduction(i);
+        }
+        RefreshPixelListCounts();
+    }
+
+    MessageGift[] GrantOrbsWithHold(List<int> sizes, int each)
+    {
+        List<MessageGift> overflow = new List<MessageGift>();
+        if (sizes == null || each <= 0)
+            return overflow.ToArray();
         for (int i = 0; i < sizes.Count; i++)
-            AddBattleItem(sizes[i], each);
+        {
+            int itemId = sizes[i];
+            int have = GetItemCount(itemId);
+            int room = have >= int.MaxValue ? 0 : int.MaxValue - have;
+            int give = each <= room ? each : room;
+            if (give > 0)
+                AddBattleItem(itemId, give);
+            int left = each - give;
+            if (left > 0)
+                overflow.Add(Gift.Item(itemId, left));
+        }
+        return overflow.ToArray();
+    }
+
+    void GradationHoldState(ulong amount, out bool clip, out bool room)
+    {
+        clip = false;
+        room = false;
+        if (amount == 0 || GameConfig.GRADATION_LEVELS <= 0)
+            return;
+        int[] colors = GradationColors();
+        for (int r = 0; r < colors.Length; r++)
+        {
+            for (int g = 0; g < colors.Length; g++)
+            {
+                for (int b = 0; b < colors.Length; b++)
+                {
+                    ulong have = PixelStock(colors[r], colors[g], colors[b]);
+                    if (have < ulong.MaxValue)
+                        room = true;
+                    if (ulong.MaxValue - have < amount)
+                        clip = true;
+                }
+            }
+        }
+    }
+
+    static bool RgbHasRoom(ulong current, ulong max, ulong amount)
+    {
+        return amount > 0 && current < max;
+    }
+
+    static ulong HoldAmount(long value)
+    {
+        return value > 0 ? (ulong)value : 0;
+    }
+
+    static long HoldLong(ulong value)
+    {
+        return value > (ulong)long.MaxValue ? long.MaxValue : (long)value;
     }
 
     public bool TryUseSelectTicket(int stillId, out string message)
@@ -18074,6 +18447,7 @@ public class ControllerProduction : MonoBehaviour
         }
         int copies = Stills.Copies(stillId);
         message = def.Title + " を獲得（" + copies.ToString() + "/" + StillCatalog.MaxCopies.ToString() + "凸）";
+        ApplyStillBonuses();
         SaveGame();
         if (ControllerGacha != null)
             ControllerGacha.RefreshIfVisible();
@@ -18919,6 +19293,14 @@ public class ControllerProduction : MonoBehaviour
             ControllerBattle.RefreshStoryButton();
     }
 
+    public void MarkOpeningSeen()
+    {
+        if (Story == null || Story.OpeningSeen)
+            return;
+        Story.MarkOpeningSeen();
+        SaveGame();
+    }
+
     public void NoteStoryPage(int chapterId, StoryPageDef page)
     {
         if (Story == null || page == null)
@@ -19758,8 +20140,7 @@ public class ControllerProduction : MonoBehaviour
     public void RefreshAfterMessage()
     {
         ApplyStoredImportCap();
-        FusionBonus.ExtraPercent = Quests.FusionEfficiency;
-        RebuildAllCharacterStats();
+        ApplyStillBonuses();
         ApplyFusionButtonLock();
         ApplyMainFeatureLocks();
         RefreshUnlockedProductionSlots();
@@ -20068,6 +20449,7 @@ public class ControllerProduction : MonoBehaviour
         });
         moment.Stocks = stocks.ToArray();
         moment.Pixels = CapturePixels(gifts, costs);
+        moment.Items = CaptureItems(gifts);
         moment.Messages = _messages != null ? _messages.Save.Copy() : new MessageSave();
         return moment;
     }
@@ -20117,6 +20499,11 @@ public class ControllerProduction : MonoBehaviour
                     continue;
                 _pixels.Set(pixel.R, pixel.G, pixel.B, pixel.Count);
             }
+        }
+        if (moment.Items != null && ItemCounts != null)
+        {
+            for (int i = 0; i < moment.Items.Length; i++)
+                ItemCounts[moment.Items[i].Id] = moment.Items[i].Count;
         }
         if (_messages != null && moment.Messages != null)
             _messages.Save.Replace(moment.Messages);
@@ -20168,6 +20555,17 @@ public class ControllerProduction : MonoBehaviour
             int amount = gift.Count > int.MaxValue ? int.MaxValue : (int)gift.Count;
             if (face != null)
                 AddAffectionPerson(face.PersonId, amount);
+            return;
+        }
+        if (gift.Kind == MessageGiftKind.Item)
+        {
+            int amount = gift.Count > int.MaxValue ? int.MaxValue : (int)(gift.Count > 0 ? gift.Count : 0);
+            AddBattleItem(gift.Choice, amount);
+            return;
+        }
+        if (gift.Kind == MessageGiftKind.AllPixel)
+        {
+            GrantGradationPixels(HoldAmount(gift.Count));
             return;
         }
         if (gift.Kind != MessageGiftKind.QuestReward)
@@ -20244,10 +20642,21 @@ public class ControllerProduction : MonoBehaviour
                 if (gifts[i].Kind == MessageGiftKind.QuestReward
                     && (gifts[i].Reward == QuestRewardKind.GrantPalette || gifts[i].Reward == QuestRewardKind.TapAndPalette))
                     palette = true;
+                if (gifts[i].Kind == MessageGiftKind.AllPixel)
+                    palette = true;
             }
         }
         if (palette)
         {
+            int[] colors = GradationColors();
+            for (int r = 0; r < colors.Length; r++)
+            {
+                for (int g = 0; g < colors.Length; g++)
+                {
+                    for (int b = 0; b < colors.Length; b++)
+                        RememberPixel(pixels, colors[r], colors[g], colors[b]);
+                }
+            }
             for (int r = 0; r < ProducibleChannels.Length; r++)
             {
                 for (int g = 0; g < ProducibleChannels.Length; g++)
@@ -20258,6 +20667,35 @@ public class ControllerProduction : MonoBehaviour
             }
         }
         return pixels.ToArray();
+    }
+
+    MessageItemSnap[] CaptureItems(MessageGift[] gifts)
+    {
+        List<MessageItemSnap> items = new List<MessageItemSnap>();
+        if (gifts == null)
+            return items.ToArray();
+        for (int i = 0; i < gifts.Length; i++)
+        {
+            if (gifts[i] == null || gifts[i].Kind != MessageGiftKind.Item)
+                continue;
+            int itemId = gifts[i].Choice;
+            bool seen = false;
+            for (int n = 0; n < items.Count; n++)
+            {
+                if (items[n].Id == itemId)
+                {
+                    seen = true;
+                    break;
+                }
+            }
+            if (seen)
+                continue;
+            MessageItemSnap snap = new MessageItemSnap();
+            snap.Id = itemId;
+            snap.Count = GetItemCount(itemId);
+            items.Add(snap);
+        }
+        return items.ToArray();
     }
 
     void RememberPixel(List<MessagePixelSnap> pixels, int r, int g, int b)
@@ -20344,6 +20782,10 @@ public class ControllerProduction : MonoBehaviour
             return CharacterLabel(gift.CharacterId) + " x" + gift.Count.ToString();
         if (gift.Kind == MessageGiftKind.Affection)
             return "好感度 +" + gift.Count.ToString();
+        if (gift.Kind == MessageGiftKind.Item)
+            return ItemIds.DisplayName(gift.Choice) + " x" + gift.Count.ToString();
+        if (gift.Kind == MessageGiftKind.AllPixel)
+            return "全ピクセル × " + gift.Count.ToString();
         if (gift.Kind == MessageGiftKind.QuestReward && gift.Reward == QuestRewardKind.GrantPalette)
             return "全ピクセル × " + gift.RewardAmount.ToString();
         if (gift.Kind == MessageGiftKind.QuestReward)

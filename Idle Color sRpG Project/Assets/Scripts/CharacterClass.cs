@@ -1219,8 +1219,8 @@ public class CharacterClass //: MonoBehaviour
         ulong fusionDef = FusionStatBonus(Stats[1].DEF, Stats[2].DEF);
         Stats[0].HPMax = SumCapped(Stats[1].HPMax, Stats[2].HPMax, Stats[3].HPMax, Stats[4].HPMax, fusionHp);
         Stats[0].HPCur = SumCapped(Stats[1].HPCur, Stats[2].HPCur, Stats[3].HPCur, Stats[4].HPCur, fusionHp);
-        Stats[0].ATK = SumCapped(Stats[1].ATK, Stats[2].ATK, Stats[3].ATK, Stats[4].ATK, fusionAtk);
-        Stats[0].DEF = SumCapped(Stats[1].DEF, Stats[2].DEF, Stats[3].DEF, Stats[4].DEF, fusionDef);
+        Stats[0].ATK = StillBonus.AddAtkDefPercent(SumCapped(Stats[1].ATK, Stats[2].ATK, Stats[3].ATK, Stats[4].ATK, fusionAtk));
+        Stats[0].DEF = StillBonus.AddAtkDefPercent(SumCapped(Stats[1].DEF, Stats[2].DEF, Stats[3].DEF, Stats[4].DEF, fusionDef));
         int totalSpd = Stats[1].SPD + Stats[2].SPD + Stats[3].SPD + Stats[4].SPD;
         totalSpd = (int)ClampSpd(totalSpd);
         Stats[0].SPD = (byte)totalSpd;

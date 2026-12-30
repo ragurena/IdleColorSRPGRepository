@@ -4,8 +4,8 @@ using UnityEngine;
 // 章IDとページIDは、一度付けたら変えない。ページIDは章をまたいで重ならないようにする。
 // ページの並びは配列の順。ページ番号は章の中で重ならないようにする。
 // 解放は、対象ステージの到達階が必要階層以上なら開く。ステージか階層が 0 のときは最初から開く。
-// 背景とバナーのファイル名は、Assets/StreamingAssets/story に置く PNG。空なら色だけを使う。
-// エディタでは Assets/Images/story も見る。
+// 背景とバナーはスチル名。画像は 名前.png、連番は 名前1.png から。空なら色だけを使う。
+// エディタでは Assets/Images/StoryStill と Assets/Images/story も見る。
 public static class StoryCatalog
 {
     public static readonly Color CommonBackground = new Color(0.10f, 0.12f, 0.16f, 1f);
@@ -14,24 +14,18 @@ public static class StoryCatalog
     {
         new StoryChapterDef(
             1,
-            "第1章",
-            "",
+            "トオルの話",
+            "今はここに3.png",
             true,
             new Color(0.15f, 0.20f, 0.28f, 1f),
             0,
             0,
             new StoryPageDef[]
             {
-                Page(101, 1, "朝の光が、机の上の絵を照らしていた。", 1, 10),
-                Still(102, 2, "", 1, 10),
-                Page(103, 3, "その絵は、まだ色を待っている。", 1, 10),
-                Page(104, 4, "森の風が、ページをめくった。", 1, 20),
-                Page(105, 5, "木の陰に、小さな影が立っていた。", 1, 20),
-                Page(106, 6, "影はこちらを見て、何も言わなかった。", 1, 20),
-                Page(107, 7, "道の先で、光が一つ増えていた。", 1, 30),
-                Page(108, 8, "足を止めても、道はそのまま残っている。", 1, 30),
-                Page(109, 9, "絵は、言葉より先に残ることがある。", 1, 30),
-                Page(110, 10, "続きは、次に開く頁の向こうにある。", 1, 30),
+                Page(101, 1, "いつもの駄弁り", "「もう描かないの？」\n\n「描かない…」", 0, 0),
+                Motion(102, 2, "今はここに", new float[] { 0.92f, 0.40f, 0f }, 0.3f, 0, 0),
+                Page(103, 3, "実習開始", "「スライム3体は受け取ったかな？\nいいね、じゃあ、\n早速RGBを生産するところから始めるよ」", 0, 0),
+                Page(111, 4, "実習開始", "高校生の続きのような基礎科目が終わり、\n実習に突入する２学期が始まった。", 0, 0),
             }),
     };
 
@@ -91,14 +85,19 @@ public static class StoryCatalog
         return -1;
     }
 
-    static StoryPageDef Page(int id, int number, string text, int stage, int floor)
+    static StoryPageDef Page(int id, int number, string fileName, string text, int stage, int floor)
     {
-        return new StoryPageDef(id, number, "", text, false, stage, floor);
+        return new StoryPageDef(id, number, fileName, text, false, stage, floor);
     }
 
     static StoryPageDef Still(int id, int number, string fileName, int stage, int floor)
     {
         return new StoryPageDef(id, number, fileName, "", true, stage, floor);
+    }
+
+    static StoryPageDef Motion(int id, int number, string stillName, float[] dims, float seconds, int stage, int floor)
+    {
+        return new StoryPageDef(id, number, stillName, "", true, stage, floor, stillName, dims, seconds);
     }
 }
 
@@ -140,8 +139,16 @@ public sealed class StoryPageDef
     public readonly bool Still;
     public readonly int UnlockStage;
     public readonly int UnlockFloor;
+    public readonly string MotionStillName;
+    public readonly float[] MotionDims;
+    public readonly float MotionSeconds;
 
     public StoryPageDef(int id, int number, string backgroundFile, string text, bool still, int unlockStage, int unlockFloor)
+        : this(id, number, backgroundFile, text, still, unlockStage, unlockFloor, "", null, 0f)
+    {
+    }
+
+    public StoryPageDef(int id, int number, string backgroundFile, string text, bool still, int unlockStage, int unlockFloor, string motionStillName, float[] motionDims, float motionSeconds)
     {
         Id = id;
         Number = number;
@@ -150,5 +157,18 @@ public sealed class StoryPageDef
         Still = still;
         UnlockStage = unlockStage;
         UnlockFloor = unlockFloor;
+        MotionStillName = motionStillName ?? "";
+        MotionDims = motionDims ?? new float[0];
+        MotionSeconds = motionSeconds > 0f ? motionSeconds : 0.3f;
+    }
+
+    public string[] MotionFiles
+    {
+        get { return StillImages.FrameFiles(StillKind.Story, MotionStillName); }
+    }
+
+    public bool HasMotion
+    {
+        get { return MotionFiles != null && MotionFiles.Length > 1; }
     }
 }

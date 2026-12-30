@@ -101,7 +101,7 @@ public static class GachaConfig
     {
         switch (category)
         {
-            case GachaCategory.Still: return "ストーリースチル";
+            case GachaCategory.Still: return "スチル";
             case GachaCategory.Rgb: return "RGB";
             case GachaCategory.Pixel: return "全ピクセル";
             case GachaCategory.ExpOrb: return "経験値玉";

@@ -17,6 +17,17 @@ public sealed class StoryState
     readonly HashSet<int> _claimed = new HashSet<int>();
     readonly List<StoryMail> _mails = new List<StoryMail>();
     int _claimSerial;
+    bool _openingSeen;
+
+    public bool OpeningSeen
+    {
+        get { return _openingSeen; }
+    }
+
+    public void MarkOpeningSeen()
+    {
+        _openingSeen = true;
+    }
 
     public void Clear()
     {
@@ -26,6 +37,7 @@ public sealed class StoryState
         _claimed.Clear();
         _mails.Clear();
         _claimSerial = 0;
+        _openingSeen = false;
     }
 
     public StoryState Copy()
@@ -42,6 +54,7 @@ public sealed class StoryState
         for (int i = 0; i < _mails.Count; i++)
             copy._mails.Add(new StoryMail(_mails[i].LineId, _mails[i].Text));
         copy._claimSerial = _claimSerial;
+        copy._openingSeen = _openingSeen;
         return copy;
     }
 
@@ -61,6 +74,7 @@ public sealed class StoryState
         for (int i = 0; i < source._mails.Count; i++)
             _mails.Add(new StoryMail(source._mails[i].LineId, source._mails[i].Text));
         _claimSerial = source._claimSerial;
+        _openingSeen = source._openingSeen;
     }
 
     public bool IsOpen(int pageId)
@@ -309,6 +323,8 @@ public sealed class StoryState
         WriteIds(sw, "StoryOpen", _open);
         WriteIds(sw, "StoryRead", _read);
         WriteIds(sw, "StoryClaimed", _claimed);
+        if (_openingSeen)
+            sw.WriteLine("StoryOpening,1");
         for (int i = 0; i < _mails.Count; i++)
         {
             StoryMail mail = _mails[i];
@@ -351,6 +367,11 @@ public sealed class StoryState
         if (key == "StoryClaimed")
         {
             ReadIds(values[1], _claimed);
+            return true;
+        }
+        if (key == "StoryOpening")
+        {
+            _openingSeen = values[1] == "1" || values[1] == "true";
             return true;
         }
         if (key.StartsWith("StoryMail[", StringComparison.Ordinal) && key.EndsWith("]", StringComparison.Ordinal))

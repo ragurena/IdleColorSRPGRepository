@@ -262,6 +262,7 @@ public sealed class OfferRow
     public bool Accepted;
     public int HookId;
     public string Received;
+    public string AcceptLabel;
 }
 
 public sealed class ThreadLine

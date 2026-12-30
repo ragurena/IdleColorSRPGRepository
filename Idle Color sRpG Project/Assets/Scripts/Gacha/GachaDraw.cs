@@ -63,10 +63,7 @@ public static class GachaDraw
     // 11連の最後。カテゴリ抽選をせず、スチル確定にする。全5凸のときだけ素材へ。
     public static GachaReward RollGuaranteedStill(StillState stills, IBattleRandom random, List<int> seenOrbSizes)
     {
-        GachaReward reward = RollStillOrFallback(stills, random, seenOrbSizes);
-        if (reward != null && !string.IsNullOrEmpty(reward.Label))
-            reward.Label = "確定・" + reward.Label;
-        return reward;
+        return RollStillOrFallback(stills, random, seenOrbSizes);
     }
 
     static GachaReward RollStillOrFallback(StillState stills, IBattleRandom random, List<int> seenOrbSizes)
@@ -137,7 +134,7 @@ public static class GachaDraw
         reward.StillCopiesAfter = before + 1;
         if (reward.StillCopiesAfter > StillCatalog.MaxCopies)
             reward.StillCopiesAfter = StillCatalog.MaxCopies;
-        reward.Label = def.Title + (isNew ? "（新規）" : "（重複 +" + reward.StillCopiesAfter.ToString() + "凸）");
+        reward.Label = def.Title + "\n" + (isNew ? "新規" : "重複 +" + reward.StillCopiesAfter.ToString() + "凸");
         return reward;
     }
 

@@ -2656,7 +2656,7 @@ public class ShareStageBoard : MonoBehaviour
         if (logo == null)
         {
             byte[] remote = null;
-            string streaming = Application.streamingAssetsPath + "/title/titlelogo.png";
+            string streaming = Application.streamingAssetsPath + "/TitleLogo/titlelogo.png";
             using (UnityWebRequest request = UnityWebRequest.Get(streaming))
             {
                 yield return request.SendWebRequest();
@@ -2916,11 +2916,11 @@ public class ShareStageBoard : MonoBehaviour
     static Texture2D LoadLogoTexture()
     {
 #if UNITY_EDITOR
-        string editor = Path.Combine(Application.dataPath, "Images", "title", "titlelogo.png");
+        string editor = Path.Combine(Application.dataPath, "Images", "TitleLogo", "titlelogo.png");
         if (File.Exists(editor))
             return TextureFromPng(File.ReadAllBytes(editor));
 #endif
-        string streaming = Application.streamingAssetsPath + "/title/titlelogo.png";
+        string streaming = Application.streamingAssetsPath + "/TitleLogo/titlelogo.png";
         if (!streaming.Contains("://") && File.Exists(streaming))
             return TextureFromPng(File.ReadAllBytes(streaming));
         return null;

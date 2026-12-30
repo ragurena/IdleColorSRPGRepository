@@ -2826,6 +2826,8 @@ public class ControllerBattleClass : MonoBehaviour
             _questBoard.Tick();
         if (_messages != null)
             _messages.Tick();
+        if (_storyBoard != null)
+            _storyBoard.Tick();
         if (!_stageWiping || _stageWipeMaterial == null)
             return;
         _stageWipeTime += Time.deltaTime;
@@ -4133,7 +4135,7 @@ public class ControllerBattleClass : MonoBehaviour
         _questBoard = new QuestBoard();
         _questBoard.Build(_questOverlay, _font, _production);
         _settings = new SettingsBoard();
-        _settings.Build(_questOverlay, _font, ApplySpeedCap, WatchBattleSpeed8, ApplyAdWatchConfirm, ApplyKeepAwake, ApplyReturnToBattleStage, PushSettingsSave, PushSettingsDeleteSave, PushSettingsTestRgb, PushSettingsTestPixels, PushSettingsTestOwned, PushSettingsTestExportSave, PushSettingsTestImportSave);
+        _settings.Build(_questOverlay, _font, ApplySpeedCap, WatchBattleSpeed8, ApplyAdWatchConfirm, ApplyKeepAwake, ApplyReturnToBattleStage, PushSettingsSave, PushSettingsDeleteSave, PushSettingsTestRgb, PushSettingsTestPixels, PushSettingsTestOwned, PushSettingsTestGachaTickets, PushSettingsTestExportSave, PushSettingsTestImportSave);
         _messages = new MessageBoard();
         _messages.Build(_questOverlay, _font, _production);
         _items = new ItemBoard();
@@ -4589,9 +4591,18 @@ public class ControllerBattleClass : MonoBehaviour
         story.anchoredPosition = new Vector2(above.anchoredPosition.x, y);
     }
 
+    public void TryPlayOpening()
+    {
+        if (_storyBoard == null || _production == null || _production.Story == null)
+            return;
+        if (_production.Story.OpeningSeen)
+            return;
+        _storyBoard.OpenOpening();
+    }
+
     void ToggleStory()
     {
-        if (_storyBoard == null)
+        if (_storyBoard == null || _storyBoard.IsOpening)
             return;
         if (_storyBoard.IsOpen)
             _storyBoard.Close();
@@ -4611,7 +4622,7 @@ public class ControllerBattleClass : MonoBehaviour
 
     void CloseStory()
     {
-        if (_storyBoard != null && _storyBoard.IsOpen)
+        if (_storyBoard != null && _storyBoard.IsOpen && !_storyBoard.IsOpening)
             _storyBoard.Close();
     }
 
@@ -4943,6 +4954,13 @@ public class ControllerBattleClass : MonoBehaviour
     {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         GrantFromSettings(() => _production.DebugGrantOwned(10), "所持数を+10しました");
+#endif
+    }
+
+    void PushSettingsTestGachaTickets()
+    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        GrantFromSettings(() => _production.DebugGrantGachaTickets(10), "ガチャチケットを+10しました");
 #endif
     }
 

@@ -882,7 +882,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             if (shown != null)
             {
                 perSecond = (long)GetCreatePixelTime(pixelColor, (uint)argCharacterIndex)
-                    * shown.GetCreatePixels((ushort)CharacterClass.ColorByte(pixelColor.r), (ushort)CharacterClass.ColorByte(pixelColor.g), (ushort)CharacterClass.ColorByte(pixelColor.b));
+                    * StillBonus.AddPixel(shown.GetCreatePixels((ushort)CharacterClass.ColorByte(pixelColor.r), (ushort)CharacterClass.ColorByte(pixelColor.g), (ushort)CharacterClass.ColorByte(pixelColor.b)));
             }
             if (perSecond < 0)
                 perSecond = 0;
@@ -2072,10 +2072,10 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             return;
         }
         int spd = character.Stats[0].SPD;
-        long create = character.GetCreatePixels(
+        long create = StillBonus.AddPixel(character.GetCreatePixels(
             (ushort)CharacterClass.ColorByte(color.r),
             (ushort)CharacterClass.ColorByte(color.g),
-            (ushort)CharacterClass.ColorByte(color.b));
+            (ushort)CharacterClass.ColorByte(color.b)));
         ShowPixelStats(spd, create, PixelOutput(color, spd, create));
     }
 
@@ -2087,11 +2087,11 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         Color color;
         if (PersonPixelColor(source, out color) && person != null)
         {
-            create = person.PixelAmount(
+            create = StillBonus.AddPixel(person.PixelAmount(
                 CharacterClass.ColorByte(color.r),
                 CharacterClass.ColorByte(color.g),
                 CharacterClass.ColorByte(color.b),
-                PersonBalance);
+                PersonBalance));
             perSecond = PixelOutput(color, spd, create);
         }
         ShowPixelStats(spd, create, perSecond);
@@ -2134,11 +2134,11 @@ public class ControllerCharacterSelectClass : MonoBehaviour
         Color color;
         if (person == null || !PersonPixelColor(source, out color))
             return 0;
-        long create = person.PixelAmount(
+        long create = StillBonus.AddPixel(person.PixelAmount(
             CharacterClass.ColorByte(color.r),
             CharacterClass.ColorByte(color.g),
             CharacterClass.ColorByte(color.b),
-            PersonBalance);
+            PersonBalance));
         return PixelOutput(color, PersonPixelSpd(person, source), create);
     }
 
@@ -3060,7 +3060,7 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             int r = CharacterClass.ColorByte(ColorProductionPixel[index].r);
             int g = CharacterClass.ColorByte(ColorProductionPixel[index].g);
             int b = CharacterClass.ColorByte(ColorProductionPixel[index].b);
-            return UiNumber.Format(person.PixelAmount(r, g, b, PersonBalance)) + " px";
+            return UiNumber.Format(StillBonus.AddPixel(person.PixelAmount(r, g, b, PersonBalance))) + " px";
         }
         if (source != null && source.name.Contains("ButtonCharacterProductionCharacter"))
             return UiNumber.Format(PersonPaintPerSecond(person, source)) + "\u3000" + ProducedStatNumber(source, true, 0, person.Id);
@@ -3368,10 +3368,10 @@ public class ControllerCharacterSelectClass : MonoBehaviour
             if (index >= 0 && index < ColorProductionPixel.Length)
             {
                 Color color = ColorProductionPixel[index];
-                long create = character.GetCreatePixels(
+                long create = StillBonus.AddPixel(character.GetCreatePixels(
                     (ushort)CharacterClass.ColorByte(color.r),
                     (ushort)CharacterClass.ColorByte(color.g),
-                    (ushort)CharacterClass.ColorByte(color.b));
+                    (ushort)CharacterClass.ColorByte(color.b)));
                 int spd = character.Stats != null && character.Stats[0] != null ? character.Stats[0].SPD : 0;
                 return PixelOutput(color, spd, create);
             }

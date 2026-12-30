@@ -50,7 +50,9 @@ public enum MessageGiftKind
     Pixel,
     Owned,
     Affection,
-    QuestReward
+    QuestReward,
+    Item,
+    AllPixel
 }
 
 public sealed class MessageFace
@@ -336,6 +338,35 @@ public sealed class MessageQuestState
     public readonly List<long> Baselines = new List<long>();
 }
 
+// ガチャで上限を超えた素材。プレゼントの差し出しとして残す。
+public sealed class GachaHoldPresent
+{
+    public int Id;
+    public string Prompt = "";
+    public MessageGift[] Gifts = new MessageGift[0];
+
+    public MessageOffer ToOffer()
+    {
+        return new MessageOffer(Id, new MessageCond[0], Prompt, Gifts, new MessageLine[0], "");
+    }
+
+    public GachaHoldPresent Copy()
+    {
+        GachaHoldPresent copy = new GachaHoldPresent();
+        copy.Id = Id;
+        copy.Prompt = Prompt ?? "";
+        if (Gifts == null || Gifts.Length == 0)
+        {
+            copy.Gifts = new MessageGift[0];
+            return copy;
+        }
+        copy.Gifts = new MessageGift[Gifts.Length];
+        for (int i = 0; i < Gifts.Length; i++)
+            copy.Gifts[i] = Gifts[i];
+        return copy;
+    }
+}
+
 public sealed class MessageSave
 {
     public readonly Dictionary<string, List<int>> Order = new Dictionary<string, List<int>>();
@@ -346,6 +377,8 @@ public sealed class MessageSave
     // 0 は未着手。1 は見たあとに画面を閉じた。2 は、そのあと条件のクリアが起きた。
     public readonly Dictionary<string, int> Gates = new Dictionary<string, int>();
     public readonly Dictionary<string, long> Activity = new Dictionary<string, long>();
+    public readonly List<GachaHoldPresent> Holds = new List<GachaHoldPresent>();
+    public int NextHoldId = 200001;
 
     public void Clear()
     {
@@ -356,6 +389,8 @@ public sealed class MessageSave
         Quests.Clear();
         Gates.Clear();
         Activity.Clear();
+        Holds.Clear();
+        NextHoldId = 200001;
     }
 
     public MessageSave Copy()
@@ -379,6 +414,12 @@ public sealed class MessageSave
             copy.Gates[pair.Key] = pair.Value;
         foreach (KeyValuePair<string, long> pair in Activity)
             copy.Activity[pair.Key] = pair.Value;
+        copy.NextHoldId = NextHoldId < 200001 ? 200001 : NextHoldId;
+        for (int i = 0; i < Holds.Count; i++)
+        {
+            if (Holds[i] != null)
+                copy.Holds.Add(Holds[i].Copy());
+        }
         return copy;
     }
 
@@ -405,6 +446,43 @@ public sealed class MessageSave
             Gates[pair.Key] = pair.Value;
         foreach (KeyValuePair<string, long> pair in source.Activity)
             Activity[pair.Key] = pair.Value;
+        NextHoldId = source.NextHoldId < 200001 ? 200001 : source.NextHoldId;
+        for (int i = 0; i < source.Holds.Count; i++)
+        {
+            if (source.Holds[i] != null)
+                Holds.Add(source.Holds[i].Copy());
+        }
+    }
+
+    public GachaHoldPresent FindHold(int id)
+    {
+        for (int i = 0; i < Holds.Count; i++)
+        {
+            if (Holds[i] != null && Holds[i].Id == id)
+                return Holds[i];
+        }
+        return null;
+    }
+
+    public GachaHoldPresent HoldOf(int id)
+    {
+        GachaHoldPresent hold = FindHold(id);
+        if (hold != null)
+            return hold;
+        hold = new GachaHoldPresent();
+        hold.Id = id;
+        Holds.Add(hold);
+        if (id >= NextHoldId)
+            NextHoldId = id + 1;
+        return hold;
+    }
+
+    public void SetHoldGifts(int id, MessageGift[] gifts)
+    {
+        GachaHoldPresent hold = FindHold(id);
+        if (hold == null)
+            return;
+        hold.Gifts = gifts ?? new MessageGift[0];
     }
 
     public List<int> OrderOf(string talkId)
@@ -517,6 +595,44 @@ public sealed class MessageSave
                 continue;
             sw.WriteLine("MessageActivity[" + pair.Key + "]," + pair.Value.ToString(CultureInfo.InvariantCulture));
         }
+        if (Holds.Count > 0 || NextHoldId > 200001)
+            sw.WriteLine("GachaHoldNext," + NextHoldId.ToString(CultureInfo.InvariantCulture));
+        for (int i = 0; i < Holds.Count; i++)
+        {
+            GachaHoldPresent hold = Holds[i];
+            if (hold == null || hold.Id <= 0)
+                continue;
+            sw.WriteLine("GachaHold," + hold.Id.ToString(CultureInfo.InvariantCulture) + "," + SafeHoldText(hold.Prompt));
+            if (hold.Gifts == null)
+                continue;
+            for (int g = 0; g < hold.Gifts.Length; g++)
+                WriteHoldGift(sw, hold.Id, hold.Gifts[g]);
+        }
+    }
+
+    static string SafeHoldText(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return "";
+        return text.Replace(",", "，").Replace("\r", "").Replace("\n", "");
+    }
+
+    static void WriteHoldGift(System.IO.StreamWriter sw, int holdId, MessageGift gift)
+    {
+        if (sw == null || gift == null)
+            return;
+        string line = "GachaHoldGift," + holdId.ToString(CultureInfo.InvariantCulture) + "," + gift.Kind.ToString();
+        if (gift.Kind == MessageGiftKind.Rgb)
+            line += "," + gift.R.ToString(CultureInfo.InvariantCulture) + "," + gift.G.ToString(CultureInfo.InvariantCulture) + "," + gift.B.ToString(CultureInfo.InvariantCulture);
+        else if (gift.Kind == MessageGiftKind.Pixel)
+            line += "," + gift.R.ToString(CultureInfo.InvariantCulture) + "," + gift.G.ToString(CultureInfo.InvariantCulture) + "," + gift.B.ToString(CultureInfo.InvariantCulture) + "," + gift.Count.ToString(CultureInfo.InvariantCulture);
+        else if (gift.Kind == MessageGiftKind.AllPixel)
+            line += "," + gift.Count.ToString(CultureInfo.InvariantCulture);
+        else if (gift.Kind == MessageGiftKind.Item)
+            line += "," + gift.Choice.ToString(CultureInfo.InvariantCulture) + "," + gift.Count.ToString(CultureInfo.InvariantCulture);
+        else
+            return;
+        sw.WriteLine(line);
     }
 
     public bool TryRead(string[] values)
@@ -585,7 +701,95 @@ public sealed class MessageSave
             Activity[talkId] = unixMs;
             return true;
         }
+        if (key == "GachaHoldNext")
+        {
+            int next;
+            if (values.Length >= 2 && int.TryParse(values[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out next) && next > NextHoldId)
+                NextHoldId = next;
+            return true;
+        }
+        if (key == "GachaHold")
+        {
+            if (values.Length < 2)
+                return true;
+            int id;
+            if (!int.TryParse(values[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out id) || id <= 0)
+                return true;
+            GachaHoldPresent hold = HoldOf(id);
+            string prompt = "";
+            for (int i = 2; i < values.Length; i++)
+            {
+                if (prompt.Length > 0)
+                    prompt += ",";
+                prompt += values[i];
+            }
+            hold.Prompt = prompt;
+            return true;
+        }
+        if (key == "GachaHoldGift")
+        {
+            ReadHoldGift(values);
+            return true;
+        }
         return false;
+    }
+
+    void ReadHoldGift(string[] values)
+    {
+        if (values == null || values.Length < 4)
+            return;
+        int id;
+        if (!int.TryParse(values[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out id) || id <= 0)
+            return;
+        MessageGiftKind kind;
+        if (!Enum.TryParse(values[2], out kind))
+            return;
+        MessageGift gift = null;
+        if (kind == MessageGiftKind.Rgb && values.Length >= 6)
+        {
+            long r;
+            long g;
+            long b;
+            long.TryParse(values[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out r);
+            long.TryParse(values[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out g);
+            long.TryParse(values[5], NumberStyles.Integer, CultureInfo.InvariantCulture, out b);
+            gift = new MessageGift(MessageGiftKind.Rgb, r, g, b, 0, 0, "", QuestRewardKind.RgbAll, 0, 0);
+        }
+        else if (kind == MessageGiftKind.Pixel && values.Length >= 7)
+        {
+            long r;
+            long g;
+            long b;
+            long count;
+            long.TryParse(values[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out r);
+            long.TryParse(values[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out g);
+            long.TryParse(values[5], NumberStyles.Integer, CultureInfo.InvariantCulture, out b);
+            long.TryParse(values[6], NumberStyles.Integer, CultureInfo.InvariantCulture, out count);
+            gift = new MessageGift(MessageGiftKind.Pixel, r, g, b, count, 0, "", QuestRewardKind.RgbAll, 0, 0);
+        }
+        else if (kind == MessageGiftKind.AllPixel && values.Length >= 4)
+        {
+            long count;
+            long.TryParse(values[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out count);
+            gift = new MessageGift(MessageGiftKind.AllPixel, 0, 0, 0, count, 0, "", QuestRewardKind.RgbAll, 0, 0);
+        }
+        else if (kind == MessageGiftKind.Item && values.Length >= 5)
+        {
+            int itemId;
+            long count;
+            int.TryParse(values[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out itemId);
+            long.TryParse(values[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out count);
+            gift = new MessageGift(MessageGiftKind.Item, 0, 0, 0, count, 0, "", QuestRewardKind.RgbAll, 0, itemId);
+        }
+        if (gift == null)
+            return;
+        GachaHoldPresent hold = HoldOf(id);
+        MessageGift[] current = hold.Gifts ?? new MessageGift[0];
+        MessageGift[] next = new MessageGift[current.Length + 1];
+        for (int i = 0; i < current.Length; i++)
+            next[i] = current[i];
+        next[current.Length] = gift;
+        hold.Gifts = next;
     }
 
     static void WriteIds(System.IO.StreamWriter sw, string name, Dictionary<string, List<int>> source)
@@ -666,6 +870,12 @@ public struct MessagePixelSnap
     public ulong Count;
 }
 
+public struct MessageItemSnap
+{
+    public int Id;
+    public int Count;
+}
+
 // 送信か受け取りの直前の所持。失敗したときにここへ戻す。
 public sealed class MessageMoment
 {
@@ -685,5 +895,6 @@ public sealed class MessageMoment
     public int[] Affection = new int[0];
     public MessageStockSnap[] Stocks = new MessageStockSnap[0];
     public MessagePixelSnap[] Pixels = new MessagePixelSnap[0];
+    public MessageItemSnap[] Items = new MessageItemSnap[0];
     public MessageSave Messages;
 }

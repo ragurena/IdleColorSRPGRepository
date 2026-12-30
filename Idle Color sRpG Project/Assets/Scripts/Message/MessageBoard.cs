@@ -2635,8 +2635,7 @@ public sealed class MessageBoard
     void CreateOffer(OfferRow offer)
     {
         List<string> lines = new List<string>();
-        if (!string.IsNullOrEmpty(offer.Prompt))
-            lines.Add(offer.Prompt);
+        AppendLines(lines, offer.Prompt);
         AppendLines(lines, offer.Detail);
         AppendLines(lines, offer.Warning);
         if (lines.Count == 0)
@@ -2670,13 +2669,14 @@ public sealed class MessageBoard
         for (int i = 0; i < lines.Count; i++)
             CreateOfferLine(bubble.transform, lines[i], i);
 
-        Button yes = CreateButton("ButtonMessageAccept_" + offer.TalkId + "_" + offer.OfferId.ToString(), bubble.transform, "はい", new Color(0.28f, 0.55f, 0.34f, 1f));
+        string acceptLabel = string.IsNullOrEmpty(offer.AcceptLabel) ? "はい" : offer.AcceptLabel;
+        Button yes = CreateButton("ButtonMessageAccept_" + offer.TalkId + "_" + offer.OfferId.ToString(), bubble.transform, acceptLabel, new Color(0.28f, 0.55f, 0.34f, 1f));
         RectTransform yesRect = yes.GetComponent<RectTransform>();
         yesRect.anchorMin = new Vector2(0.5f, 0f);
         yesRect.anchorMax = new Vector2(0.5f, 0f);
         yesRect.pivot = new Vector2(0.5f, 0f);
         yesRect.anchoredPosition = new Vector2(0f, 12f);
-        yesRect.sizeDelta = new Vector2(120f, 56f);
+        yesRect.sizeDelta = new Vector2(acceptLabel.Length > 2 ? 168f : 120f, 56f);
         string talkId = offer.TalkId;
         int offerId = offer.OfferId;
         if (offer.Accepted)

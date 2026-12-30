@@ -209,7 +209,7 @@ public sealed class PersonClass
     public static PersonClass[] CreateRoster()
     {
         PersonClass[] people = new PersonClass[PersonIds.Count + 1];
-        people[PersonIds.Protagonist] = Create(PersonIds.Protagonist, "主人公");
+        people[PersonIds.Protagonist] = Create(PersonIds.Protagonist, "トオル");
         people[PersonIds.TeacherBlack] = Create(PersonIds.TeacherBlack, "ゲンシロウ", CharacterAttribute.Dark);
         people[PersonIds.ClassmateGreen] = Create(PersonIds.ClassmateGreen, "チグサ", CharacterAttribute.Grass);
         people[PersonIds.ClassmateRed] = Create(PersonIds.ClassmateRed, "モア", CharacterAttribute.Fire);

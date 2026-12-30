@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
-// 章バナーとページ背景。エディタでは Assets/Images/story を優先し、端末では StreamingAssets/story からコピーしたものを読む。
+// 章バナーとページ背景。エディタでは Assets/Images/StoryStill と Assets/Images/story を優先し、端末では StreamingAssets/story からコピーしたものを読む。
 public static class StoryImages
 {
     static readonly Dictionary<string, Sprite> Sprites = new Dictionary<string, Sprite>();
@@ -11,10 +11,24 @@ public static class StoryImages
     {
         if (string.IsNullOrEmpty(fileName))
             return null;
+        Sprite still = StillImages.SpriteOf(StillKind.Story, fileName);
+        if (still != null)
+            return still;
+        if (!fileName.EndsWith(".png"))
+        {
+            string[] frames = StillImages.FrameFiles(StillKind.Story, fileName);
+            if (frames != null && frames.Length > 0)
+                return StillImages.SpriteOf(StillKind.Story, frames[0]);
+            still = StillImages.SpriteOf(StillKind.Story, fileName + ".png");
+            if (still != null)
+                return still;
+        }
         Sprite cached;
         if (Sprites.TryGetValue(fileName, out cached) && cached != null)
             return cached;
         Texture2D texture = Read(fileName);
+        if (texture == null && !fileName.EndsWith(".png"))
+            texture = Read(fileName + ".png");
         if (texture == null)
             return null;
         texture.filterMode = FilterMode.Bilinear;
@@ -35,14 +49,17 @@ public static class StoryImages
             StoryChapterDef chapter = chapters[c];
             if (chapter == null)
                 continue;
-            Add(names, chapter.BannerFile);
+            AddStillFiles(names, chapter.BannerFile);
             if (chapter.Pages == null)
                 continue;
             for (int i = 0; i < chapter.Pages.Length; i++)
             {
                 StoryPageDef page = chapter.Pages[i];
-                if (page != null)
-                    Add(names, page.BackgroundFile);
+                if (page == null)
+                    continue;
+                AddStillFiles(names, page.BackgroundFile);
+                if (!string.IsNullOrEmpty(page.MotionStillName))
+                    AddStillFiles(names, page.MotionStillName);
             }
         }
         return names.ToArray();
@@ -63,6 +80,23 @@ public static class StoryImages
         }
     }
 
+    static void AddStillFiles(List<string> names, string stillName)
+    {
+        if (string.IsNullOrEmpty(stillName))
+            return;
+        string[] frames = StillImages.FrameFiles(StillKind.Story, stillName);
+        if (frames != null && frames.Length > 0)
+        {
+            for (int i = 0; i < frames.Length; i++)
+                Add(names, frames[i]);
+            return;
+        }
+        if (stillName.EndsWith(".png"))
+            Add(names, stillName);
+        else
+            Add(names, stillName + ".png");
+    }
+
     static void Add(List<string> names, string fileName)
     {
         if (string.IsNullOrEmpty(fileName) || names.Contains(fileName))
@@ -73,6 +107,9 @@ public static class StoryImages
     static Texture2D Read(string fileName)
     {
 #if UNITY_EDITOR
+        string stills = Path.Combine(Application.dataPath, "Images", "StoryStill", fileName);
+        if (File.Exists(stills))
+            return Load(stills);
         string images = Path.Combine(Application.dataPath, "Images", "story", fileName);
         if (File.Exists(images))
             return Load(images);

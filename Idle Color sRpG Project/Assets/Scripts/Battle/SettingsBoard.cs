@@ -47,7 +47,7 @@ public sealed class SettingsBoard
     }
 
     // RELEASE_REMOVE_TEST_GRANTS: リリース用ビルドの前に、このテストボタンと呼び出しを消す。
-    public void Build(Transform parent, Font font, Action<int> onCap, Action onWatchSpeed8, Action<bool> onAdConfirm, Action<bool> onKeepAwake, Action<bool> onReturnToStage, Action onSave, Action onDeleteSave, Action onAddRgb, Action onAddPixels, Action onAddOwned, Action onExportSave, Action onImportSave)
+    public void Build(Transform parent, Font font, Action<int> onCap, Action onWatchSpeed8, Action<bool> onAdConfirm, Action<bool> onKeepAwake, Action<bool> onReturnToStage, Action onSave, Action onDeleteSave, Action onAddRgb, Action onAddPixels, Action onAddOwned, Action onAddGachaTickets, Action onExportSave, Action onImportSave)
     {
         _font = font;
         _onCap = onCap;
@@ -217,9 +217,10 @@ public sealed class SettingsBoard
         testLabel.text = "テスト用";
         testLabel.color = new Color(0.95f, 0.72f, 0.45f, 1f);
         PlaceBottomLabel(testLabel.rectTransform, 240f);
-        PlaceTestButton("ButtonSettingsTestRgb", "RGB+10000", 0, 3, 140f, onAddRgb);
-        PlaceTestButton("ButtonSettingsTestPixels", "全ピクセル+100", 1, 3, 140f, onAddPixels);
-        PlaceTestButton("ButtonSettingsTestOwned", "所持数+10", 2, 3, 140f, onAddOwned);
+        PlaceTestButton("ButtonSettingsTestRgb", "RGB+10000", 0, 4, 140f, onAddRgb, 18);
+        PlaceTestButton("ButtonSettingsTestPixels", "全ピクセル+100", 1, 4, 140f, onAddPixels, 18);
+        PlaceTestButton("ButtonSettingsTestOwned", "所持数+10", 2, 4, 140f, onAddOwned, 18);
+        PlaceTestButton("ButtonSettingsTestGachaTickets", "ガチャチケット+10", 3, 4, 140f, onAddGachaTickets, 18);
         PlaceTestButton("ButtonSettingsTestExportSave", "ファイル出力", 0, 2, 28f, onExportSave);
         PlaceTestButton("ButtonSettingsTestImportSave", "ファイル読込", 1, 2, 28f, onImportSave);
 #endif
@@ -665,7 +666,7 @@ public sealed class SettingsBoard
         return text;
     }
 
-    void PlaceTestButton(string name, string label, int index, int count, float bottom, Action onClick)
+    void PlaceTestButton(string name, string label, int index, int count, float bottom, Action onClick, int fontSize = 24)
     {
         Button button = CreateButton(name, _root.transform, label, new Color(0.42f, 0.32f, 0.14f, 1f));
         RectTransform rect = button.GetComponent<RectTransform>();
@@ -679,7 +680,7 @@ public sealed class SettingsBoard
         rect.offsetMax = new Vector2(-right, bottom + 88f);
         Text text = button.GetComponentInChildren<Text>();
         if (text != null)
-            text.fontSize = 24;
+            text.fontSize = fontSize;
         button.onClick.AddListener(() =>
         {
             if (onClick != null)

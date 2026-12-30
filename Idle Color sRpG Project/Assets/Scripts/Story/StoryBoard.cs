@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -5,7 +6,7 @@ using UnityEngine.UI;
 public sealed class StoryBoard
 {
     static readonly Color Ink = new Color(0.96f, 0.96f, 0.94f, 1f);
-    static readonly Color Dim = new Color(0f, 0f, 0f, 0.62f);
+    static readonly Color Dim = new Color(0f, 0f, 0f, 0.78f);
     static readonly Color Plate = new Color(0.93f, 0.94f, 0.96f, 1f);
     static readonly Color ButtonFill = new Color(0.12f, 0.14f, 0.18f, 0.9f);
 
@@ -16,6 +17,8 @@ public sealed class StoryBoard
     GameObject _reader;
     RectTransform _listContent;
     Image _background;
+    Image _backgroundNext;
+    Image _backdrop;
     Image _dim;
     Text _heading;
     Text _body;
@@ -23,8 +26,22 @@ public sealed class StoryBoard
     Text _lock;
     Button _prev;
     Button _next;
+    Button _back;
+    GameObject _openingTap;
     StoryChapterDef _chapter;
+    bool _opening;
+    int _openingStep;
+    float _blankLeft;
+    static readonly Dictionary<int, Sprite> BannerCrops = new Dictionary<int, Sprite>();
     int _pageIndex = -1;
+    StoryPageDef _motionPage;
+    int _motionFrame;
+    float _motionLeft;
+    bool _motionPlaying;
+    bool _motionFading;
+    float _motionFadeLeft;
+    float _dimFrom;
+    float _dimTo;
 
     public bool IsOpen
     {
@@ -44,9 +61,14 @@ public sealed class StoryBoard
         _root.SetActive(false);
     }
 
+    public bool IsOpening
+    {
+        get { return _opening && IsOpen; }
+    }
+
     public void Open()
     {
-        if (_root == null || _game == null)
+        if (_root == null || _game == null || _opening)
             return;
         _game.CatchUpStory();
         _root.SetActive(true);
@@ -55,18 +77,67 @@ public sealed class StoryBoard
             overlay.SetAsLastSibling();
         _root.transform.SetAsLastSibling();
         GameAudio.EnterStoryBgm();
+        SetOpeningChrome(false);
         ShowList();
+    }
+
+    public void OpenOpening()
+    {
+        if (_root == null || _game == null)
+            return;
+        _game.CatchUpStory();
+        _opening = true;
+        _openingStep = 0;
+        _root.SetActive(true);
+        Transform overlay = _root.transform.parent;
+        if (overlay != null)
+            overlay.SetAsLastSibling();
+        _root.transform.SetAsLastSibling();
+        if (_listPage != null)
+            _listPage.SetActive(false);
+        if (_reader != null)
+            _reader.SetActive(true);
+        GameAudio.EnterStoryBgm();
+        SetOpeningChrome(true);
+        ShowOpeningStep();
     }
 
     public void Close()
     {
+        if (_opening)
+            return;
         if (_reader != null)
             _reader.SetActive(false);
         if (_root != null)
             _root.SetActive(false);
         _chapter = null;
         _pageIndex = -1;
+        StopMotion();
         GameAudio.LeaveStoryBgm();
+    }
+
+    public void Tick()
+    {
+        if (!IsOpen)
+            return;
+        if (_opening)
+            TickOpeningBlank();
+        if (!_motionPlaying || _motionPage == null)
+            return;
+        if (_motionFading)
+        {
+            TickMotionFade();
+            return;
+        }
+        _motionLeft -= Time.deltaTime;
+        if (_motionLeft > 0f)
+            return;
+        if (_motionFrame + 1 >= _motionPage.MotionFiles.Length)
+        {
+            FinishMotion();
+            return;
+        }
+        BeginMotionFade(_motionPage, _motionFrame + 1);
     }
 
     void BuildList()
@@ -94,13 +165,22 @@ public sealed class StoryBoard
 
     void BuildReader()
     {
-        _reader = new GameObject("PageStoryReader", typeof(RectTransform));
+        _reader = new GameObject("PageStoryReader", typeof(RectTransform), typeof(RectMask2D));
         _reader.transform.SetParent(_root.transform, false);
         Stretch(_reader.GetComponent<RectTransform>());
+
+        _backdrop = CreateImage("ImageStoryBackdrop", _reader.transform, StoryCatalog.CommonBackground);
+        Stretch(_backdrop.rectTransform);
+        _backdrop.raycastTarget = false;
 
         _background = CreateImage("ImageStoryBackground", _reader.transform, StoryCatalog.CommonBackground);
         Stretch(_background.rectTransform);
         _background.raycastTarget = false;
+
+        _backgroundNext = CreateImage("ImageStoryBackgroundNext", _reader.transform, StoryCatalog.CommonBackground);
+        Stretch(_backgroundNext.rectTransform);
+        _backgroundNext.raycastTarget = false;
+        _backgroundNext.gameObject.SetActive(false);
 
         _dim = CreateImage("ImageStoryDim", _reader.transform, Dim);
         Stretch(_dim.rectTransform);
@@ -115,7 +195,7 @@ public sealed class StoryBoard
         headingRect.anchorMax = new Vector2(0.5f, 1f);
         headingRect.pivot = new Vector2(0.5f, 1f);
         headingRect.anchoredPosition = new Vector2(0f, -24f);
-        headingRect.sizeDelta = new Vector2(640f, 72f);
+        headingRect.sizeDelta = new Vector2(560f, 72f);
         Outline headingOutline = _heading.gameObject.AddComponent<Outline>();
         headingOutline.effectColor = new Color(0f, 0f, 0f, 0.85f);
         headingOutline.effectDistance = new Vector2(1.5f, -1.5f);
@@ -142,19 +222,20 @@ public sealed class StoryBoard
         lockRect.anchorMin = new Vector2(0.06f, 0f);
         lockRect.anchorMax = new Vector2(0.94f, 0f);
         lockRect.pivot = new Vector2(0.5f, 0f);
-        lockRect.offsetMin = new Vector2(0f, 128f);
-        lockRect.offsetMax = new Vector2(0f, 224f);
+        lockRect.offsetMin = new Vector2(0f, 168f);
+        lockRect.offsetMax = new Vector2(0f, 264f);
         Outline lockOutline = _lock.gameObject.AddComponent<Outline>();
         lockOutline.effectColor = new Color(0f, 0f, 0f, 0.85f);
         lockOutline.effectDistance = new Vector2(1.5f, -1.5f);
 
         Button back = CreateButton("ButtonStoryBack", _reader.transform, "章へ", ButtonFill);
+        _back = back;
         RectTransform backRect = back.GetComponent<RectTransform>();
         backRect.anchorMin = new Vector2(0f, 1f);
         backRect.anchorMax = new Vector2(0f, 1f);
         backRect.pivot = new Vector2(0f, 1f);
         backRect.anchoredPosition = new Vector2(24f, -24f);
-        backRect.sizeDelta = new Vector2(140f, 72f);
+        backRect.sizeDelta = new Vector2(210f, 108f);
         back.onClick.AddListener(ShowList);
 
         _pageCount = CreateText("TextStoryPage", _reader.transform, 30, TextAnchor.MiddleCenter);
@@ -178,6 +259,17 @@ public sealed class StoryBoard
         PlaceCorner(_next.GetComponent<RectTransform>(), false);
         _next.onClick.AddListener(PushNext);
 
+        GameObject tap = new GameObject("ButtonStoryOpeningTap", typeof(RectTransform), typeof(Image), typeof(Button));
+        tap.transform.SetParent(_reader.transform, false);
+        Stretch(tap.GetComponent<RectTransform>());
+        Image tapImage = tap.GetComponent<Image>();
+        tapImage.color = new Color(1f, 1f, 1f, 0.01f);
+        Button tapButton = tap.GetComponent<Button>();
+        tapButton.transition = Selectable.Transition.None;
+        tapButton.onClick.AddListener(OnOpeningTap);
+        _openingTap = tap;
+        _openingTap.SetActive(false);
+
         _reader.SetActive(false);
     }
 
@@ -185,6 +277,7 @@ public sealed class StoryBoard
     {
         _chapter = null;
         _pageIndex = -1;
+        StopMotion();
         if (_reader != null)
             _reader.SetActive(false);
         if (_listPage != null)
@@ -223,7 +316,9 @@ public sealed class StoryBoard
         bool fresh = _game.Story.ChapterHasNew(_game, chapter);
         string note = _game.Story.BannerNote(_game, chapter);
 
-        Image plate = CreateImage("Chapter_" + chapter.Id.ToString(), _listContent, chapter.BackgroundColor);
+        Sprite banner = CropBanner(StoryImages.SpriteOf(chapter.BannerFile));
+        Color plateColor = banner != null ? new Color(0.03f, 0.03f, 0.035f, 1f) : chapter.BackgroundColor;
+        Image plate = CreateImage("Chapter_" + chapter.Id.ToString(), _listContent, plateColor);
         LayoutElement element = plate.gameObject.AddComponent<LayoutElement>();
         element.minHeight = 240f;
         element.preferredHeight = 240f;
@@ -233,12 +328,28 @@ public sealed class StoryBoard
         button.onClick.AddListener(() => OpenChapter(chapterId));
         GameAudio.BindUi(button);
 
-        Sprite banner = StoryImages.SpriteOf(chapter.BannerFile);
         if (banner != null)
         {
-            plate.sprite = banner;
-            plate.color = open ? Color.white : new Color(0.55f, 0.55f, 0.58f, 1f);
-            plate.preserveAspect = false;
+            plate.gameObject.AddComponent<RectMask2D>();
+            Image art = CreateImage("Banner", plate.transform, open ? Color.white : new Color(0.55f, 0.55f, 0.58f, 1f));
+            art.sprite = banner;
+            art.preserveAspect = true;
+            art.raycastTarget = false;
+            RectTransform artRect = art.rectTransform;
+            artRect.anchorMin = new Vector2(1f, 0f);
+            artRect.anchorMax = new Vector2(1f, 1f);
+            artRect.pivot = new Vector2(1f, 0.5f);
+            artRect.anchoredPosition = Vector2.zero;
+            artRect.sizeDelta = Vector2.zero;
+            AspectRatioFitter fit = art.gameObject.AddComponent<AspectRatioFitter>();
+            fit.aspectMode = AspectRatioFitter.AspectMode.HeightControlsWidth;
+            fit.aspectRatio = banner.rect.height > 0f ? banner.rect.width / banner.rect.height : 1.5f;
+
+            Image fade = CreateImage("Fade", plate.transform, Color.white);
+            fade.raycastTarget = false;
+            Stretch(fade.rectTransform);
+            StoryBannerFade layout = fade.gameObject.AddComponent<StoryBannerFade>();
+            layout.Bind(plate.rectTransform, art.rectTransform, fade, fit.aspectRatio);
         }
         else if (!open)
             plate.color = new Color(chapter.BackgroundColor.r * 0.55f, chapter.BackgroundColor.g * 0.55f, chapter.BackgroundColor.b * 0.55f, 1f);
@@ -337,34 +448,30 @@ public sealed class StoryBoard
     void Paint(StoryPageDef page)
     {
         Canvas.ForceUpdateCanvases();
-        Color color = _chapter != null ? _chapter.BackgroundColor : StoryCatalog.CommonBackground;
-        Sprite sprite = StoryImages.SpriteOf(page.BackgroundFile);
-        if (sprite != null)
-        {
-            _background.sprite = sprite;
-            _background.color = Color.white;
-            _background.preserveAspect = true;
-            FitCover(_background.rectTransform, sprite);
-        }
+        StopMotion();
+        if (page.HasMotion)
+            StartMotion(page);
         else
-        {
-            _background.sprite = null;
-            _background.color = color;
-            _background.preserveAspect = false;
-            Stretch(_background.rectTransform);
-        }
+            PaintBackground(page.BackgroundFile, page.Still);
 
         if (_heading != null)
+        {
+            _heading.gameObject.SetActive(!_opening);
             _heading.text = _chapter != null ? _chapter.Title : "";
+        }
         if (_pageCount != null)
         {
+            _pageCount.gameObject.SetActive(!_opening);
             int total = _chapter != null && _chapter.Pages != null ? _chapter.Pages.Length : 0;
             _pageCount.text = page.Number.ToString() + " / " + total.ToString();
         }
 
         bool still = page.Still;
-        if (_dim != null)
+        if (_dim != null && !page.HasMotion)
+        {
+            _dim.color = Dim;
             _dim.gameObject.SetActive(!still);
+        }
         if (_body != null)
         {
             _body.gameObject.SetActive(!still);
@@ -375,17 +482,316 @@ public sealed class StoryBoard
             }
         }
 
+        PaintNav();
+    }
+
+    void PaintBackground(string fileName)
+    {
+        PaintBackground(fileName, true);
+    }
+
+    void PaintBackground(string fileName, bool fillScreen)
+    {
+        Color color = _chapter != null ? _chapter.BackgroundColor : StoryCatalog.CommonBackground;
+        if (_backdrop != null)
+            _backdrop.color = color;
+        Sprite sprite = StoryImages.SpriteOf(fileName);
+        HideMotionNext();
+        if (sprite != null)
+        {
+            PaintBackgroundImage(_background, sprite, fillScreen);
+        }
+        else
+        {
+            _background.sprite = null;
+            _background.color = color;
+            _background.preserveAspect = false;
+            Stretch(_background.rectTransform);
+        }
+    }
+
+    void PaintBackgroundImage(Image image, Sprite sprite, bool fillScreen)
+    {
+        if (image == null)
+            return;
+        image.sprite = sprite;
+        image.color = Color.white;
+        image.preserveAspect = true;
+        if (fillScreen)
+            FitCover(image.rectTransform, sprite);
+        else
+            FitHeightCenter(image.rectTransform, sprite);
+    }
+
+    void StartMotion(StoryPageDef page)
+    {
+        _motionPage = page;
+        _motionFrame = 0;
+        _motionLeft = page.MotionSeconds;
+        _motionPlaying = true;
+        _motionFading = false;
+        _motionFadeLeft = 0f;
+        ShowMotionFrame(page, 0);
+    }
+
+    void ShowMotionFrame(StoryPageDef page, int frame)
+    {
+        if (page == null || page.MotionFiles == null || frame < 0 || frame >= page.MotionFiles.Length)
+            return;
+        PaintBackground(page.MotionFiles[frame]);
+        ApplyMotionDim(MotionDim(page, frame));
+    }
+
+    void BeginMotionFade(StoryPageDef page, int frame)
+    {
+        if (page == null || page.MotionFiles == null || frame < 0 || frame >= page.MotionFiles.Length)
+            return;
+        Sprite sprite = StoryImages.SpriteOf(page.MotionFiles[frame]);
+        _dimFrom = MotionDim(page, _motionFrame);
+        _dimTo = MotionDim(page, frame);
+        _motionFrame = frame;
+        _motionFading = true;
+        _motionFadeLeft = page.MotionSeconds;
+        if (_backgroundNext == null || sprite == null)
+        {
+            ShowMotionFrame(page, frame);
+            EndMotionFade();
+            return;
+        }
+        PaintBackgroundImage(_backgroundNext, sprite, true);
+        _backgroundNext.color = new Color(1f, 1f, 1f, 0f);
+        _backgroundNext.gameObject.SetActive(true);
+        ApplyMotionDim(_dimFrom);
+    }
+
+    void TickMotionFade()
+    {
+        float seconds = _motionPage != null ? _motionPage.MotionSeconds : 0.3f;
+        if (seconds < 0.01f)
+            seconds = 0.01f;
+        _motionFadeLeft -= Time.deltaTime;
+        float t = 1f - _motionFadeLeft / seconds;
+        if (t < 0f)
+            t = 0f;
+        if (t > 1f)
+            t = 1f;
+        if (_backgroundNext != null)
+            _backgroundNext.color = new Color(1f, 1f, 1f, t);
+        ApplyMotionDim(Mathf.Lerp(_dimFrom, _dimTo, t));
+        if (_motionFadeLeft > 0f)
+            return;
+        EndMotionFade();
+    }
+
+    void EndMotionFade()
+    {
+        _motionFading = false;
+        _motionFadeLeft = 0f;
+        if (_motionPage != null)
+            ShowMotionFrame(_motionPage, _motionFrame);
+        if (_motionPage != null)
+            _motionLeft = _motionPage.MotionSeconds;
+    }
+
+    void FinishMotion()
+    {
+        _motionPlaying = false;
+        _motionFading = false;
+        if (_motionPage != null && _motionPage.MotionFiles != null && _motionPage.MotionFiles.Length > 0)
+            ShowMotionFrame(_motionPage, _motionPage.MotionFiles.Length - 1);
+        PaintNav();
+    }
+
+    void StopMotion()
+    {
+        _motionPlaying = false;
+        _motionFading = false;
+        _motionPage = null;
+        _motionFrame = 0;
+        _motionLeft = 0f;
+        _motionFadeLeft = 0f;
+        HideMotionNext();
+        if (_background != null)
+            _background.color = Color.white;
+    }
+
+    void HideMotionNext()
+    {
+        if (_backgroundNext == null)
+            return;
+        _backgroundNext.gameObject.SetActive(false);
+        _backgroundNext.sprite = null;
+        _backgroundNext.color = Color.white;
+    }
+
+    static float MotionDim(StoryPageDef page, int frame)
+    {
+        if (page == null || page.MotionDims == null || frame < 0 || frame >= page.MotionDims.Length)
+            return 0f;
+        return page.MotionDims[frame];
+    }
+
+    void ApplyMotionDim(float dim)
+    {
+        if (_dim == null)
+            return;
+        if (dim > 0.001f)
+        {
+            _dim.color = new Color(0f, 0f, 0f, dim);
+            _dim.gameObject.SetActive(true);
+        }
+        else
+            _dim.gameObject.SetActive(false);
+    }
+
+    void TickOpeningBlank()
+    {
+        if (_openingStep != 0 && _openingStep != 5)
+            return;
+        _blankLeft -= Time.deltaTime;
+        if (_blankLeft > 0f)
+            return;
+        AdvanceOpening();
+    }
+
+    void OnOpeningTap()
+    {
+        if (!_opening)
+            return;
+        if (_openingStep == 0 || _openingStep == 5)
+            return;
+        if (_motionPlaying)
+            return;
+        AdvanceOpening();
+    }
+
+    void AdvanceOpening()
+    {
+        _openingStep++;
+        if (_openingStep > 5)
+        {
+            FinishOpening();
+            return;
+        }
+        ShowOpeningStep();
+    }
+
+    void ShowOpeningStep()
+    {
+        StoryChapterDef chapter = StoryCatalog.Find(1);
+        _chapter = chapter;
+        if (_openingStep == 0 || _openingStep == 5)
+        {
+            PaintOpeningBlank();
+            _blankLeft = _openingStep == 5 ? 0.75f : 0.5f;
+            return;
+        }
+        int index = _openingStep - 1;
+        if (chapter == null || chapter.Pages == null || index < 0 || index >= chapter.Pages.Length || chapter.Pages[index] == null)
+        {
+            AdvanceOpening();
+            return;
+        }
+        _pageIndex = index;
+        Paint(chapter.Pages[index]);
+        if (_openingTap != null)
+            _openingTap.transform.SetAsLastSibling();
+    }
+
+    void PaintOpeningBlank()
+    {
+        Canvas.ForceUpdateCanvases();
+        StopMotion();
+        Color color = StoryCatalog.CommonBackground;
+        if (_backdrop != null)
+            _backdrop.color = color;
+        if (_background != null)
+        {
+            _background.sprite = null;
+            _background.color = color;
+            _background.preserveAspect = false;
+            Stretch(_background.rectTransform);
+        }
+        HideMotionNext();
+        if (_dim != null)
+            _dim.gameObject.SetActive(false);
+        if (_body != null)
+            _body.gameObject.SetActive(false);
+        HideOpeningChrome();
+        if (_openingTap != null)
+            _openingTap.transform.SetAsLastSibling();
+    }
+
+    void FinishOpening()
+    {
+        _opening = false;
+        _openingStep = 0;
+        _blankLeft = 0f;
+        SetOpeningChrome(false);
+        if (_game != null)
+            _game.MarkOpeningSeen();
+        Close();
+    }
+
+    void SetOpeningChrome(bool opening)
+    {
+        if (_openingTap != null)
+            _openingTap.SetActive(opening);
+        if (!opening)
+        {
+            if (_heading != null)
+                _heading.gameObject.SetActive(true);
+            if (_pageCount != null)
+                _pageCount.gameObject.SetActive(true);
+            if (_back != null)
+                _back.gameObject.SetActive(true);
+        }
+        else
+            HideOpeningChrome();
+    }
+
+    void HideOpeningChrome()
+    {
+        if (_heading != null)
+            _heading.gameObject.SetActive(false);
+        if (_pageCount != null)
+            _pageCount.gameObject.SetActive(false);
+        if (_back != null)
+            _back.gameObject.SetActive(false);
+        if (_prev != null)
+            _prev.gameObject.SetActive(false);
+        if (_next != null)
+            _next.gameObject.SetActive(false);
+        if (_lock != null)
+            _lock.gameObject.SetActive(false);
+        if (_openingTap != null)
+        {
+            _openingTap.SetActive(true);
+            _openingTap.transform.SetAsLastSibling();
+        }
+    }
+
+    void PaintNav()
+    {
+        if (_opening)
+        {
+            HideOpeningChrome();
+            return;
+        }
+        if (_chapter == null || _chapter.Pages == null || _game == null || _game.Story == null)
+            return;
         bool hasPrev = _pageIndex > 0 && _chapter.Pages[_pageIndex - 1] != null && _game.Story.IsOpen(_chapter.Pages[_pageIndex - 1].Id);
         if (_prev != null)
             _prev.gameObject.SetActive(hasPrev);
 
         StoryPageDef next = _pageIndex + 1 < _chapter.Pages.Length ? _chapter.Pages[_pageIndex + 1] : null;
         bool nextOpen = next != null && _game.Story.IsOpen(next.Id);
+        bool waiting = _motionPlaying;
         if (_next != null)
-            _next.gameObject.SetActive(nextOpen);
+            _next.gameObject.SetActive(nextOpen && !waiting);
         if (_lock != null)
         {
-            bool showLock = next != null && !nextOpen;
+            bool showLock = next != null && !nextOpen && !waiting;
             _lock.gameObject.SetActive(showLock);
             if (showLock)
                 _lock.text = StoryCatalog.UnlockLabel(next.UnlockStage, next.UnlockFloor);
@@ -452,6 +858,28 @@ public sealed class StoryBoard
             width = viewW;
             height = width / spriteAspect;
         }
+        PlaceCentered(rect, width, height);
+    }
+
+    void FitHeightCenter(RectTransform rect, Sprite sprite)
+    {
+        RectTransform view = _reader != null ? _reader.GetComponent<RectTransform>() : null;
+        float viewH = view != null ? view.rect.height : 0f;
+        if (viewH < 8f)
+            viewH = 1920f;
+        float spriteW = sprite.rect.width;
+        float spriteH = sprite.rect.height;
+        if (spriteW < 1f)
+            spriteW = 1f;
+        if (spriteH < 1f)
+            spriteH = 1f;
+        float height = viewH;
+        float width = height * (spriteW / spriteH);
+        PlaceCentered(rect, width, height);
+    }
+
+    static void PlaceCentered(RectTransform rect, float width, float height)
+    {
         rect.anchorMin = new Vector2(0.5f, 0.5f);
         rect.anchorMax = new Vector2(0.5f, 0.5f);
         rect.pivot = new Vector2(0.5f, 0.5f);
@@ -534,6 +962,22 @@ public sealed class StoryBoard
         return text;
     }
 
+    static Sprite CropBanner(Sprite source)
+    {
+        if (source == null || source.texture == null)
+            return source;
+        int key = source.texture.GetInstanceID();
+        Sprite cached;
+        if (BannerCrops.TryGetValue(key, out cached) && cached != null)
+            return cached;
+        Rect rect = source.rect;
+        float height = rect.height * 0.8f;
+        float y = rect.y + (rect.height - height) * 0.5f;
+        Sprite cropped = Sprite.Create(source.texture, new Rect(rect.x, y, rect.width, height), new Vector2(0.5f, 0.5f), source.pixelsPerUnit);
+        BannerCrops[key] = cropped;
+        return cropped;
+    }
+
     static Image CreateImage(string name, Transform parent, Color color)
     {
         GameObject obj = new GameObject(name, typeof(RectTransform), typeof(Image));
@@ -564,7 +1008,7 @@ public sealed class StoryBoard
         rect.anchorMax = new Vector2(left ? 0f : 1f, 0f);
         rect.pivot = new Vector2(left ? 0f : 1f, 0f);
         rect.anchoredPosition = new Vector2(left ? 24f : -24f, 28f);
-        rect.sizeDelta = new Vector2(180f, 84f);
+        rect.sizeDelta = new Vector2(270f, 126f);
     }
 
     static void Stretch(RectTransform rect)

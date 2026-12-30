@@ -35,6 +35,23 @@ public sealed class StillState
         return Copies(stillId) > 0;
     }
 
+    public int TotalCopies()
+    {
+        int total = 0;
+        foreach (KeyValuePair<int, int> pair in _copies)
+        {
+            int copies = pair.Value;
+            if (copies <= 0)
+                continue;
+            if (copies > StillCatalog.MaxCopies)
+                copies = StillCatalog.MaxCopies;
+            if (total > int.MaxValue - copies)
+                return int.MaxValue;
+            total += copies;
+        }
+        return total;
+    }
+
     public bool IsMaxed(int stillId)
     {
         return Copies(stillId) >= StillCatalog.MaxCopies;

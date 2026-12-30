@@ -174,11 +174,11 @@ public class StartScreen : MonoBehaviour
     static byte[] ReadLogoBytes()
     {
 #if UNITY_EDITOR
-        string editor = Path.Combine(Application.dataPath, "Images", "title", "titlelogo.png");
+        string editor = Path.Combine(Application.dataPath, "Images", "TitleLogo", "titlelogo.png");
         if (File.Exists(editor))
             return File.ReadAllBytes(editor);
 #endif
-        string streaming = Application.streamingAssetsPath + "/title/titlelogo.png";
+        string streaming = Application.streamingAssetsPath + "/TitleLogo/titlelogo.png";
         if (streaming.Contains("://"))
             return null;
         if (File.Exists(streaming))
@@ -188,7 +188,7 @@ public class StartScreen : MonoBehaviour
 
     IEnumerator LoadLogoLater()
     {
-        string url = Application.streamingAssetsPath + "/title/titlelogo.png";
+        string url = Application.streamingAssetsPath + "/TitleLogo/titlelogo.png";
         using (UnityWebRequest request = UnityWebRequest.Get(url))
         {
             yield return request.SendWebRequest();

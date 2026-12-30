@@ -48,19 +48,19 @@ public static class MessageScripts
         Talk("academy", new MessageQuest[0],
             Notice(new MessageCond[] { Cond.ProtagonistSpecialty(CharacterAttribute.Fire) },
                 Line.Say(1, "academy", "火属性のキャラを5体読み込んだか、モアを作者とするキャラが500回以上生成されました。"),
-                Line.Say(2, "academy", "条件を達成したので、主人公の得意属性に火が加わりました。")),
+                Line.Say(2, "academy", "条件を達成したので、トオルの得意属性に火が加わりました。")),
             Notice(new MessageCond[] { Cond.ProtagonistSpecialty(CharacterAttribute.Grass) },
                 Line.Say(3, "academy", "草属性のキャラを5体読み込んだか、チグサを作者とするキャラが500回以上生成されました。"),
-                Line.Say(4, "academy", "条件を達成したので、主人公の得意属性に草が加わりました。")),
+                Line.Say(4, "academy", "条件を達成したので、トオルの得意属性に草が加わりました。")),
             Notice(new MessageCond[] { Cond.ProtagonistSpecialty(CharacterAttribute.Water) },
                 Line.Say(5, "academy", "水属性のキャラを5体読み込んだか、ソウガを作者とするキャラが500回以上生成されました。"),
-                Line.Say(6, "academy", "条件を達成したので、主人公の得意属性に水が加わりました。")),
+                Line.Say(6, "academy", "条件を達成したので、トオルの得意属性に水が加わりました。")),
             Notice(new MessageCond[] { Cond.ProtagonistSpecialty(CharacterAttribute.Light) },
                 Line.Say(7, "academy", "光属性のキャラを5体読み込みました。"),
-                Line.Say(8, "academy", "条件を達成したので、主人公の得意属性に光が加わりました。")),
+                Line.Say(8, "academy", "条件を達成したので、トオルの得意属性に光が加わりました。")),
             Notice(new MessageCond[] { Cond.ProtagonistSpecialty(CharacterAttribute.Dark) },
                 Line.Say(9, "academy", "闇属性のキャラを5体読み込みました。"),
-                Line.Say(10, "academy", "条件を達成したので、主人公の得意属性に闇が加わりました。"))),
+                Line.Say(10, "academy", "条件を達成したので、トオルの得意属性に闇が加わりました。"))),
 
         Talk("itsumen", new MessageQuest[0],
             Chapter(new MessageCond[] { Cond.Always() },
@@ -384,6 +384,16 @@ public static class Gift
     public static MessageGift Reward(QuestRewardKind kind, long amount, int choice)
     {
         return new MessageGift(MessageGiftKind.QuestReward, 0, 0, 0, 0, 0, "", kind, amount, choice);
+    }
+
+    public static MessageGift Item(int itemId, long count)
+    {
+        return new MessageGift(MessageGiftKind.Item, 0, 0, 0, count, 0, "", QuestRewardKind.RgbAll, 0, itemId);
+    }
+
+    public static MessageGift AllPixel(long count)
+    {
+        return new MessageGift(MessageGiftKind.AllPixel, 0, 0, 0, count, 0, "", QuestRewardKind.RgbAll, 0, 0);
     }
 }
 
